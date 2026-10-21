@@ -67,14 +67,25 @@ You need to have `cmake` installed, as well as a reasonable compiler.
 The cmake options are as follows:
 
 ```
-BATTEUR_LV2     "Enable LV2 plug-in build [default: ON]"
+BATTEUR_LV2     "Enable LV2 plug-in build [default: OFF]"
 BATTEUR_TESTS   "Enable tests build [default: OFF]"
 BATTEUR_TOOLS   "Enable tools build [default: OFF]"
-BATTEUR_SHARED  "Enable the shared library build [default: ON]
-BATTEUR_STATIC  "Enable the static library build [default: ON]
+BATTEUR_SHARED  "Enable the shared library build [default: ON]"
+
+The static library is always built.
 ```
 
 Enabling the development tools requires the `fmt` library.
+
+To build the libraries and run the tests (from the build directory, where the test fixtures are copied):
+
+```sh
+cmake -S . -B build -DBATTEUR_TESTS=ON
+cmake --build build
+(cd build && ./tests/batteur_tests)
+```
+
+Vendored C++11-compatible headers: [`tl::optional` v1.1.0](https://github.com/TartanLlama/optional/tree/v1.1.0) in `src/tl/optional.hpp` and [Catch2 v2.13.10](https://github.com/catchorg/Catch2/tree/v2.13.10) in `tests/catch.hpp`. The atomic queue in `src/atomic_queue/` is an older vendored version with a small fix for modern Clang's template parsing.
 
 ## CI
 

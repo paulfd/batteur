@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.13)
 project (batteur VERSION 0.1.0 LANGUAGES CXX C)
 set (PROJECT_DESCRIPTION "A library to play backing drum parts live.")
 
