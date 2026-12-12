@@ -1,1 +1,0 @@
-/usr/bin/c++ -fPIC -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/batteur.dir/link.d -shared -Wl,-soname,libbatteur.so.0 -o libbatteur.so.0 CMakeFiles/batteur.dir/src/wrapper.cpp.o CMakeFiles/batteur_objects.dir/src/BeatDescription.cpp.o CMakeFiles/batteur_objects.dir/src/FileReadingHelpers.cpp.o CMakeFiles/batteur_objects.dir/src/Player.cpp.o  libbatteur_fmidi.a

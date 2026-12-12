@@ -1,2 +1,0 @@
-/usr/bin/ar qc libbatteur_fmidi.a CMakeFiles/batteur_fmidi.dir/external/fmidi/sources/fmidi/fmidi_mini.cpp.o
-/usr/bin/ranlib libbatteur_fmidi.a
