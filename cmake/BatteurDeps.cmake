@@ -129,6 +129,101 @@ if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY OR BATTEUR_TOOLS)
     endif()
 endif()
 
+# 5. Development UI (only when BATTEUR_UI is enabled): sfizz renders the SFZ
+#    instrument, Dear ImGui + GLFW + OpenGL draw the window, miniaudio plays the
+#    audio on the default output device and cxxopts parses the command line.
+#    These are development-only dependencies, always fetched with CPM (sfizz, imgui
+#    and miniaudio have no reliable system packages); CPM_SOURCE_CACHE and the
+#    offline flow still apply.
+if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY OR BATTEUR_UI)
+    if(BATTEUR_UI AND CMAKE_VERSION VERSION_LESS "3.23")
+        message(FATAL_ERROR
+            "BATTEUR_UI requires CMake 3.23+ to fetch the sfizz git submodules; found ${CMAKE_VERSION}")
+    endif()
+
+    # sfizz vendors its own dependencies as git submodules (abseil, simde, ...),
+    # so ask FetchContent to fetch them recursively.
+    CPMAddPackage(
+        NAME sfizz
+        VERSION 1.2.3
+        GITHUB_REPOSITORY sfztools/sfizz
+        GIT_TAG 1.2.3
+        GIT_SUBMODULES_RECURSE TRUE
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+        OPTIONS
+            "SFIZZ_SHARED OFF"
+            "SFIZZ_RENDER OFF"
+            "SFIZZ_JACK OFF"
+            "SFIZZ_TESTS OFF"
+            "SFIZZ_BENCHMARKS OFF"
+            "SFIZZ_DEMOS OFF"
+            "SFIZZ_DEVTOOLS OFF"
+            "ENABLE_LTO OFF"
+            # Pure-C wavpack: the MASM path breaks when batteur's global
+            # /Zc:__cplusplus leaks into the assembler flags
+            "WAVPACK_ENABLE_ASM OFF"
+    )
+
+    # Dear ImGui: the core sources and the GLFW/OpenGL3 backends are compiled
+    # directly by the ui/ target (see ui/CMakeLists.txt). ImGui releases ship no
+    # root CMakeLists.txt, which is fine: CPM only needs the sources then.
+    CPMAddPackage(
+        NAME imgui
+        VERSION 1.93.1
+        GITHUB_REPOSITORY ocornut/imgui
+        GIT_TAG v1.93.1
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+    )
+
+    CPMAddPackage(
+        NAME glfw
+        VERSION 3.4
+        GITHUB_REPOSITORY glfw/glfw
+        GIT_TAG 3.4
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+        OPTIONS
+            "GLFW_BUILD_EXAMPLES OFF"
+            "GLFW_BUILD_TESTS OFF"
+            "GLFW_BUILD_DOCS OFF"
+            "GLFW_INSTALL OFF"
+            "GLFW_BUILD_WAYLAND OFF"
+            "BUILD_SHARED_LIBS OFF"
+    )
+
+    # miniaudio: single-header audio playback; the implementation is compiled
+    # in ui/AudioEngine.cpp, only the include directory is needed here.
+    CPMAddPackage(
+        NAME miniaudio
+        VERSION 0.11.22
+        GITHUB_REPOSITORY mackron/miniaudio
+        GIT_TAG 0.11.22
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+    )
+
+    # cxxopts: command-line parsing for the UI tool
+    CPMAddPackage(
+        NAME cxxopts
+        VERSION 3.2.1
+        GITHUB_REPOSITORY jarro2783/cxxopts
+        GIT_TAG v3.2.1
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+        OPTIONS
+            "CXXOPTS_BUILD_EXAMPLES OFF"
+            "CXXOPTS_BUILD_TESTS OFF"
+            "CXXOPTS_ENABLE_INSTALL OFF"
+    )
+endif()
+
 if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
     return()
 endif()

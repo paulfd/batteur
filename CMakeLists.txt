@@ -15,6 +15,7 @@ set(BUILD_TESTING OFF CACHE BOOL "Disable third-party tests [default: OFF]")
 option (BATTEUR_LV2               "Enable LV2 plug-in build [default: OFF]" OFF)
 option (BATTEUR_TESTS             "Enable tests build [default: OFF]" OFF)
 option (BATTEUR_TOOLS             "Enable tools build [default: OFF]" OFF)
+option (BATTEUR_UI                "Enable the ImGui development UI tool (pulls in sfizz, imgui, glfw, miniaudio, cxxopts) [default: OFF]" OFF)
 option (BATTEUR_SHARED            "Build the library as a shared library [default: ON]" ON)
 option (BATTEUR_INSTALL           "Generate installation targets" ${PROJECT_IS_TOP_LEVEL})
 option (BATTEUR_EXAMPLES          "Enable examples build" ${PROJECT_IS_TOP_LEVEL})
@@ -103,6 +104,10 @@ endif()
 
 if (BATTEUR_TOOLS)
 add_subdirectory (tools)
+endif()
+
+if (BATTEUR_UI)
+add_subdirectory (ui)
 endif()
 
 if (BATTEUR_EXAMPLES)

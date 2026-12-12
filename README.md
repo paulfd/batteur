@@ -70,6 +70,7 @@ The cmake options are as follows:
 BATTEUR_LV2     "Enable LV2 plug-in build [default: OFF]"
 BATTEUR_TESTS   "Enable tests build [default: OFF]"
 BATTEUR_TOOLS   "Enable tools build [default: OFF]"
+BATTEUR_UI      "Enable the ImGui development UI tool [default: OFF]"
 BATTEUR_SHARED  "Build the library as a shared library [default: ON]"
 
 With `BATTEUR_SHARED=OFF` the library is built static instead.
@@ -95,6 +96,15 @@ packaged dependencies are fetched at configure time with [CPM](https://github.co
 - [tl::expected v1.3.1](https://github.com/TartanLlama/expected/tree/v1.3.1) — `std::expected` is C++23, we build with C++17
 - [Catch2 v3.8.0](https://github.com/catchorg/Catch2/tree/v3.8.0) — tests only
 - [fmt v11.2.0](https://github.com/fmtlib/fmt/tree/11.2.0) — development tools only
+
+With `BATTEUR_UI=ON`, additional development-only dependencies are fetched the same way
+(they require CMake 3.23+, to fetch the sfizz git submodules):
+
+- [sfizz v1.2.3](https://github.com/sfztools/sfizz/tree/1.2.3) — SFZ synth rendering the drum sounds
+- [Dear ImGui v1.93.1](https://github.com/ocornut/imgui/tree/v1.93.1) — the UI
+- [GLFW 3.4](https://github.com/glfw/glfw/tree/3.4) — window and OpenGL context
+- [miniaudio 0.11.22](https://github.com/mackron/miniaudio/tree/0.11.22) — playback on the default audio output
+- [cxxopts v3.2.1](https://github.com/jarro2783/cxxopts/tree/v3.2.1) — command-line parsing
 
 Set `CPM_SOURCE_CACHE` to a local directory to reuse downloads (an `external/cpm-cache`
 directory is picked up automatically), or `-DBATTEUR_USE_SYSTEM_DEPS=ON` to prefer
@@ -123,6 +133,35 @@ cmake -S . -B build -DBATTEUR_TESTS=ON
 cmake --build build
 (cd build && ./tests/batteur_tests)
 ```
+
+## Development UI
+
+With `BATTEUR_UI=ON` (needs CMake 3.23+; on Linux also the X11/OpenGL development
+packages, e.g. `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev`),
+an extra `batteur-ui` executable is built from `ui/`. It opens an ImGui window playing
+through the normal audio output: the beat description drives the player, and the notes
+are rendered by sfizz from a loaded SFZ instrument.
+
+```sh
+cmake --preset windows-x64-ci -DBATTEUR_UI=ON   # or any preset / plain configure
+cmake --build --preset windows-x64-ci-release --target batteur-ui
+./build/windows-x64-ci/Release/batteur-ui --beat beats/Rock.json --sfz /path/to/drums.sfz
+```
+
+Command-line flags:
+
+```
+-b, --beat FILE        batteur beat description file (JSON)
+-s, --sfz FILE         SFZ instrument file to load
+-r, --sample-rate N   audio sample rate in Hz [default: 48000]
+-h, --help             print usage
+```
+
+In the window you can also load both files with the text fields (or by dragging the
+files onto the window). The window shows the loaded SFZ file, the beat name and its
+contents (tempo, time signature, parts with their fills and transitions, intro/ending),
+the current part, a progress bar for the position in the bar, and — at the bottom —
+buttons to start, fill, move to the next part, end (play the ending) and all-off.
 
 ## Using batteur in another project
 
