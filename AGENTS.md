@@ -4,11 +4,12 @@
 
 Before modifying CMake scripts, dependencies, compiler flags, targets, or CI workflows, **read [`README.md`](README.md)**.
 
-- Respect all build avenues and CMake options documented in [`README.md`](README.md): `BATTEUR_LV2`, `BATTEUR_TESTS`, `BATTEUR_TOOLS`, `BATTEUR_SHARED` (the static library is always built).
-- Respect the CI matrix in [`.github/workflows/ci.yml`](.github/workflows/ci.yml): native amd64 and arm64 (ARMv8-A baseline) runners in Debian Bookworm containers.
+- Respect all build avenues and CMake options documented in [`README.md`](README.md): `BATTEUR_LV2`, `BATTEUR_TESTS`, `BATTEUR_TOOLS`, `BATTEUR_SHARED` (shared library by default, static with `BATTEUR_SHARED=OFF`).
+- Respect the CMake presets in [`CMakePresets.json`](CMakePresets.json) (`linux-ci`, `windows-x64-ci`, `macos-ci` and their `-release` build/test presets).
+- Respect the CI matrix in [`.github/workflows/ci.yml`](.github/workflows/ci.yml): native amd64 and arm64 (ARMv8-A baseline) Linux runners in Debian Bookworm containers, plus Windows x64 and macOS runners.
 - Dependencies are declared in [`cmake/BatteurDeps.cmake`](cmake/BatteurDeps.cmake): packaged ones via CPM (`cmake/CPM.cmake`, honoring `CPM_SOURCE_CACHE` and `BATTEUR_USE_SYSTEM_DEPS`), the rest vendored under `external/`. The project builds as C++17.
 - If a change requires altering, restricting, or dropping any documented avenue or requirement, **stop and ask the user to confirm first**, and update [`README.md`](README.md) once confirmed.
-- After modifying build scripts or dependencies, verify the affected paths locally using the commands in [`README.md`](README.md): configure with `-DBATTEUR_TESTS=ON -DBATTEUR_LV2=ON -DBATTEUR_TOOLS=ON`, build, and run `ctest`.
+- After modifying build scripts or dependencies, verify the affected paths locally using the commands in [`README.md`](README.md): `cmake --preset linux-ci`, `cmake --build --preset linux-ci-release`, `ctest --preset linux-ci-release`.
 
 ## Coding & Real-Time Audio Rules
 

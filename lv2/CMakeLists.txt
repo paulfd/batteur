@@ -11,8 +11,10 @@ set (LV2PLUGIN_TTL_SRC_FILES
     manifest.ttl.in
     ${PROJECT_NAME}.ttl.in
 )
-add_library (${LV2PLUGIN_PRJ_NAME} MODULE ${PROJECT_NAME}.c ${LV2PLUGIN_TTL_SRC_FILES})
-target_link_libraries (${LV2PLUGIN_PRJ_NAME} ${PROJECT_NAME}::${PROJECT_NAME})
+# The plug-in bundle is self-contained: it embeds the C wrapper and the
+# internal objects rather than linking the (possibly shared) library
+add_library (${LV2PLUGIN_PRJ_NAME} MODULE ${PROJECT_NAME}.c ${PROJECT_SOURCE_DIR}/src/wrapper.cpp ${LV2PLUGIN_TTL_SRC_FILES})
+target_link_libraries (${LV2PLUGIN_PRJ_NAME} batteur_objects)
 target_include_directories(${LV2PLUGIN_PRJ_NAME} PRIVATE .)
 
 # Explicitely strip all symbols on Linux but lv2_descriptor()

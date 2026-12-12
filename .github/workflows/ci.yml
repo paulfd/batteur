@@ -9,9 +9,12 @@ on:
 permissions:
   contents: read
 
+env:
+  CPM_SOURCE_CACHE: ${{ runner.temp }}/cpm-cache
+
 jobs:
-  build-and-test:
-    name: Debian Bookworm (${{ matrix.arch }})
+  linux:
+    name: Linux Debian Bookworm (${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
@@ -32,14 +35,54 @@ jobs:
           test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
           uname -m
           apt-get update
-          apt-get install -y --no-install-recommends build-essential cmake git ca-certificates
+          apt-get install -y --no-install-recommends build-essential cmake ninja-build git ca-certificates
       - uses: actions/checkout@v4
-      - name: Configure (libraries, LV2, tools, tests)
+      - name: Cache CPM dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CPM_SOURCE_CACHE }}
+          key: cpm-Linux-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake') }}
+      - name: Configure
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_FLAGS="${{ matrix.cpu_flags }}" -DCMAKE_CXX_FLAGS="${{ matrix.cpu_flags }}" \
-            -DBATTEUR_TESTS=ON -DBATTEUR_LV2=ON -DBATTEUR_TOOLS=ON
+          cmake --preset linux-ci \
+            -DCMAKE_C_FLAGS="${{ matrix.cpu_flags }}" -DCMAKE_CXX_FLAGS="${{ matrix.cpu_flags }}"
       - name: Build
-        run: cmake --build build --parallel 2
+        run: cmake --build --preset linux-ci-release --parallel 2
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --preset linux-ci-release
+
+  windows:
+    name: Windows (x64)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache CPM dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CPM_SOURCE_CACHE }}
+          key: cpm-Windows-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake') }}
+      - name: Configure
+        run: cmake --preset windows-x64-ci
+      - name: Build
+        run: cmake --build --preset windows-x64-ci-release --parallel 2
+      - name: Test
+        run: ctest --preset windows-x64-ci-release
+
+  macos:
+    name: macOS (arm64)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache CPM dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CPM_SOURCE_CACHE }}
+          key: cpm-macOS-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake') }}
+      - name: Configure
+        run: cmake --preset macos-ci
+      - name: Build
+        run: cmake --build --preset macos-ci-release --parallel 2
+      - name: Test
+        run: ctest --preset macos-ci-release

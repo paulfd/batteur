@@ -11,7 +11,7 @@ set(BUILD_TESTING OFF CACHE BOOL "Disable third-party tests [default: OFF]")
 option (BATTEUR_LV2               "Enable LV2 plug-in build [default: OFF]" OFF)
 option (BATTEUR_TESTS             "Enable tests build [default: OFF]" OFF)
 option (BATTEUR_TOOLS             "Enable tools build [default: OFF]" OFF)
-option (BATTEUR_SHARED            "Enable shared library build [default: ON]" ON)
+option (BATTEUR_SHARED            "Build the library as a shared library [default: ON]" ON)
 
 # Third-party dependencies (CPM + vendored external/)
 include (BatteurDeps)
@@ -23,6 +23,8 @@ set (BATTEUR_SOURCES
     src/Player.cpp
 )
 
+# Internal object library, linked into the tests and the LV2 plug-in
+# (which must stay self-contained and not depend on exported symbols)
 add_library(batteur_objects OBJECT ${BATTEUR_SOURCES})
 if (MSVC)
     target_compile_definitions(batteur_objects PUBLIC NOMINMAX)
@@ -36,29 +38,29 @@ target_link_libraries(batteur_objects PUBLIC
 target_include_directories(batteur_objects PUBLIC src)
 set_target_properties(batteur_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-add_library(batteur_static STATIC src/wrapper.cpp)
-target_link_libraries(batteur_static PRIVATE batteur_objects)
-target_include_directories(batteur_static PUBLIC src)
-set_target_properties(batteur_static PROPERTIES POSITION_INDEPENDENT_CODE ON)
-add_library(batteur::batteur ALIAS batteur_static)
-
 if (BATTEUR_SHARED)
-    add_library(batteur_shared SHARED src/wrapper.cpp)
-    target_link_libraries(batteur_shared PRIVATE batteur_objects)
-    target_include_directories(batteur_shared PUBLIC src)
-    target_compile_definitions(batteur_shared PRIVATE BATTEUR_EXPORT_SYMBOLS)
-    set_target_properties (batteur_shared PROPERTIES 
-        SOVERSION ${PROJECT_VERSION_MAJOR} 
+    add_library(batteur SHARED src/wrapper.cpp)
+    target_compile_definitions(batteur PRIVATE BATTEUR_EXPORT_SYMBOLS)
+    set_target_properties (batteur PROPERTIES
+        SOVERSION ${PROJECT_VERSION_MAJOR}
         OUTPUT_NAME batteur
         PUBLIC_HEADER "src/batteur.h"
     )
-    if (NOT MSVC)
-        install (TARGETS batteur_shared
-            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-            ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-            LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-            COMPONENT "runtime")
-    endif()
+else()
+    add_library(batteur STATIC src/wrapper.cpp)
+endif()
+target_link_libraries(batteur PRIVATE batteur_objects)
+target_include_directories(batteur PUBLIC src)
+set_target_properties(batteur PROPERTIES POSITION_INDEPENDENT_CODE ON)
+add_library(batteur::batteur ALIAS batteur)
+
+if (BATTEUR_SHARED AND NOT MSVC)
+    install (TARGETS batteur
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+        COMPONENT "runtime")
 endif()
 
 if (BATTEUR_TESTS)

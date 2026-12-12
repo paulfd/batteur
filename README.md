@@ -70,9 +70,20 @@ The cmake options are as follows:
 BATTEUR_LV2     "Enable LV2 plug-in build [default: OFF]"
 BATTEUR_TESTS   "Enable tests build [default: OFF]"
 BATTEUR_TOOLS   "Enable tools build [default: OFF]"
-BATTEUR_SHARED  "Enable the shared library build [default: ON]"
+BATTEUR_SHARED  "Build the library as a shared library [default: ON]"
 
-The static library is always built.
+With `BATTEUR_SHARED=OFF` the library is built static instead.
+
+CMake presets (Ninja Multi-Config) are provided for the common configurations,
+see `CMakePresets.json`: `linux-ci`, `windows-x64-ci` and `macos-ci` build the
+library, tools and tests (plus the LV2 plug-in on Linux) and have matching
+build/test presets, e.g.:
+
+```sh
+cmake --preset linux-ci
+cmake --build --preset linux-ci-release
+ctest --preset linux-ci-release
+```
 ```
 
 ## Dependencies
@@ -102,16 +113,19 @@ cmake --build build
 
 ## CI
 
-GitHub Actions builds the libraries, LV2 plug-in, tools, and tests on native x86-64
-and ARM64 runners in Debian Bookworm containers. The ARM64 job targets the
-ARMv8-A baseline (Raspberry Pi 3/4/5 in 64-bit mode), with a Debian userspace
-similar to Raspberry Pi OS 64-bit. It does not test 32-bit Raspberry Pi OS.
+GitHub Actions builds the library, tools, and tests on Linux, Windows, and macOS
+(`cmake --preset linux-ci` / `windows-x64-ci` / `macos-ci` with matching
+build/test presets; the LV2 plug-in is built on Linux only). The Linux job runs
+on native x86-64 and ARM64 runners in Debian Bookworm containers; the ARM64 job
+targets the ARMv8-A baseline (Raspberry Pi 3/4/5 in 64-bit mode), with a Debian
+userspace similar to Raspberry Pi OS 64-bit. It does not test 32-bit Raspberry Pi OS.
+CPM dependencies are cached between runs via `CPM_SOURCE_CACHE`.
 
 To run the same checks locally on Debian Bookworm (install `build-essential`,
-`cmake`, and `git` first):
+`cmake`, `ninja-build`, and `git` first):
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBATTEUR_TESTS=ON -DBATTEUR_LV2=ON -DBATTEUR_TOOLS=ON
-cmake --build build --parallel 2
-ctest --test-dir build --output-on-failure
+cmake --preset linux-ci
+cmake --build --preset linux-ci-release --parallel 2
+ctest --preset linux-ci-release
 ```
