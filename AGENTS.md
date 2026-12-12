@@ -1,0 +1,18 @@
+# Agent Guidelines for `batteur`
+
+## Build & Integration Contracts
+
+Before modifying CMake scripts, dependencies, compiler flags, targets, or CI workflows, **read [`README.md`](README.md)**.
+
+- Respect all build avenues and CMake options documented in [`README.md`](README.md): `BATTEUR_LV2`, `BATTEUR_TESTS`, `BATTEUR_TOOLS`, `BATTEUR_SHARED` (the static library is always built).
+- Respect the CI matrix in [`.github/workflows/ci.yml`](.github/workflows/ci.yml): native amd64 and arm64 (ARMv8-A baseline) runners in Debian Bookworm containers.
+- If a change requires altering, restricting, or dropping any documented avenue or requirement, **stop and ask the user to confirm first**, and update [`README.md`](README.md) once confirmed.
+- After modifying build scripts or dependencies, verify the affected paths locally using the commands in [`README.md`](README.md): configure with `-DBATTEUR_TESTS=ON -DBATTEUR_LV2=ON -DBATTEUR_TOOLS=ON`, build, and run `ctest`.
+
+## Coding & Real-Time Audio Rules
+
+Follow the C++ coding style in [`.clang-format`](.clang-format) (WebKit-based, 4-space indent, no column limit).
+
+- The LV2 `run()` callback drives `Player::tick()` on the real-time audio thread: never allocate heap memory, throw exceptions, perform I/O, or block on locks there. Control changes go through the lock-free SPSC queue (`Player::messages`), and the note callback is guarded with `std::try_to_lock` and skipped when the lock is unavailable.
+- Keep the public C header [`src/batteur.h`](src/batteur.h) free of C++ and third-party header dependencies.
+- Add a blank line after unbraced single-statement `if`, `for`, or `while` statements before any following statement (unless immediately followed by a closing `}`).
