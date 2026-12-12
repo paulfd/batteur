@@ -39,7 +39,7 @@ jobs:
       - name: Cache CPM dependencies
         uses: actions/cache@v4
         with:
-          path: ${{ env.CPM_SOURCE_CACHE }}
+          path: ${{ runner.temp }}/cpm-cache
           key: cpm-Linux-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake') }}
       - name: Configure
         run: |
@@ -61,7 +61,7 @@ jobs:
       - name: Cache CPM dependencies
         uses: actions/cache@v4
         with:
-          path: ${{ env.CPM_SOURCE_CACHE }}
+          path: ${{ runner.temp }}/cpm-cache
           key: cpm-Windows-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake') }}
       - name: Configure
         run: cmake --preset windows-x64-ci
@@ -81,7 +81,7 @@ jobs:
       - name: Cache CPM dependencies
         uses: actions/cache@v4
         with:
-          path: ${{ env.CPM_SOURCE_CACHE }}
+          path: ${{ runner.temp }}/cpm-cache
           key: cpm-macOS-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake') }}
       - name: Configure
         run: cmake --preset macos-ci

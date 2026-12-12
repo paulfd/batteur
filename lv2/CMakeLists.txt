@@ -21,7 +21,7 @@ target_include_directories(${LV2PLUGIN_PRJ_NAME} PRIVATE .)
 # MacOS linker does not support this apparently https://bugs.webkit.org/show_bug.cgi?id=144555
 if (${CMAKE_SYSTEM_NAME} MATCHES "Linux")
     file(COPY lv2.version DESTINATION ${CMAKE_BINARY_DIR}/lv2)
-    target_link_libraries(${LV2PLUGIN_PRJ_NAME} "-Wl,--version-script=lv2.version")
+    target_link_libraries(${LV2PLUGIN_PRJ_NAME} "-Wl,--version-script=${CMAKE_BINARY_DIR}/lv2/lv2.version")
 endif()
 if (MINGW)
     set_target_properties (${LV2PLUGIN_PRJ_NAME} PROPERTIES LINK_FLAGS "-static")

@@ -53,15 +53,23 @@
             "name": "linux-ci",
             "displayName": "Linux CI (library, LV2 plug-in, tools, tests)",
             "description": "Same configuration as the Linux CI job",
-            "inherits": ["linux", "ci"],
+            "inherits": [
+                "linux",
+                "ci"
+            ],
             "cacheVariables": {
+                "BATTEUR_TESTS": "ON",
+                "BATTEUR_TOOLS": "ON",
                 "BATTEUR_LV2": "ON"
             }
         },
         {
             "name": "linux-system-deps",
             "hidden": true,
-            "inherits": ["linux-ci", "system-deps"]
+            "inherits": [
+                "linux-ci",
+                "system-deps"
+            ]
         },
         {
             "name": "windows-x64",
@@ -84,7 +92,15 @@
         {
             "name": "windows-x64-ci",
             "displayName": "Windows x64 CI (library, tools, tests)",
-            "inherits": ["windows-x64", "ci"]
+            "inherits": [
+                "windows-x64",
+                "ci"
+            ],
+            "cacheVariables": {
+                "BATTEUR_TESTS": "ON",
+                "BATTEUR_TOOLS": "ON",
+                "BATTEUR_LV2": "OFF"
+            }
         },
         {
             "name": "macos",
@@ -99,7 +115,15 @@
         {
             "name": "macos-ci",
             "displayName": "macOS CI (library, tools, tests)",
-            "inherits": ["macos", "ci"]
+            "inherits": [
+                "macos",
+                "ci"
+            ],
+            "cacheVariables": {
+                "BATTEUR_TESTS": "ON",
+                "BATTEUR_TOOLS": "ON",
+                "BATTEUR_LV2": "OFF"
+            }
         }
     ],
     "buildPresets": [
