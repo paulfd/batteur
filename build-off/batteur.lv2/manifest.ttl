@@ -1,0 +1,112 @@
+@prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
+@prefix pset: <http://lv2plug.in/ns/ext/presets#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix state: <http://lv2plug.in/ns/ext/state#> .
+
+<https://github.com/paulfd/batteur>
+  a lv2:Plugin ;
+  lv2:binary <batteur.so> ;
+  rdfs:seeAlso <batteur.ttl>, <modgui.ttl>.
+
+  <https://github.com/paulfd/batteur#BluesJump>
+  a pset:Preset ;
+  rdfs:label "Blues Jump" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Blues%20Jump.json> ].
+
+  <https://github.com/paulfd/batteur#BluesShuffle>
+  a pset:Preset ;
+  rdfs:label "Blues Shuffle" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Blues%20Shuffle.json> ].
+
+  <https://github.com/paulfd/batteur#BluesSlow>
+  a pset:Preset ;
+  rdfs:label "Blues Slow" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Blues%20Slow.json> ].
+
+  <https://github.com/paulfd/batteur#Blues>
+  a pset:Preset ;
+  rdfs:label "Blues" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Blues.json> ].
+
+  <https://github.com/paulfd/batteur#Funk>
+  a pset:Preset ;
+  rdfs:label "Funk" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Funk.json> ].
+
+  <https://github.com/paulfd/batteur#JazzBallad>
+  a pset:Preset ;
+  rdfs:label "Jazz Ballad" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Jazz%20Ballad.json> ].
+
+  <https://github.com/paulfd/batteur#JazzJumpSwing>
+  a pset:Preset ;
+  rdfs:label "Jazz Jump Swing" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Jazz%20Jump%20Swing.json> ].
+
+  <https://github.com/paulfd/batteur#JazzLightShuffle>
+  a pset:Preset ;
+  rdfs:label "Jazz Light Shuffle" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Jazz%20Light%20Shuffle.json> ].
+
+  <https://github.com/paulfd/batteur#JazzShuffle>
+  a pset:Preset ;
+  rdfs:label "Jazz Shuffle" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Jazz%20Shuffle.json> ].
+
+  <https://github.com/paulfd/batteur#JazzSwing>
+  a pset:Preset ;
+  rdfs:label "Jazz Swing" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Jazz%20Swing.json> ].
+
+  <https://github.com/paulfd/batteur#Pop>
+  a pset:Preset ;
+  rdfs:label "Pop" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Pop.json> ].
+
+  <https://github.com/paulfd/batteur#PopBallad>
+  a pset:Preset ;
+  rdfs:label "Pop Ballad" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Pop%20Ballad.json> ].
+
+  <https://github.com/paulfd/batteur#Rock>
+  a pset:Preset ;
+  rdfs:label "Rock" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Rock.json> ].
+
+  <https://github.com/paulfd/batteur#Rock2>
+  a pset:Preset ;
+  rdfs:label "Rock 2" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Rock%202.json> ].
+
+  <https://github.com/paulfd/batteur#Rock3>
+  a pset:Preset ;
+  rdfs:label "Rock 3" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Rock%203.json> ].
+
+  <https://github.com/paulfd/batteur#Rock4>
+  a pset:Preset ;
+  rdfs:label "Rock 4" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Rock%204.json> ].
+
+  <https://github.com/paulfd/batteur#RockBallad>
+  a pset:Preset ;
+  rdfs:label "Rock Ballad" ;
+  lv2:appliesTo <https://github.com/paulfd/batteur> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Rock%20Ballad.json> ].
+

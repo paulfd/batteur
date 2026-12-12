@@ -18,6 +18,16 @@ include(CPM)
 
 option(BATTEUR_USE_SYSTEM_DEPS "Prefer system packages for CPM dependencies" OFF)
 
+if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
+    if(NOT CPM_SOURCE_CACHE AND NOT DEFINED ENV{CPM_SOURCE_CACHE})
+        message(WARNING "BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY is ON, but CPM_SOURCE_CACHE is not set.")
+    endif()
+    set(CPM_USE_LOCAL_PACKAGES OFF)
+    set(CPM_LOCAL_PACKAGES_ONLY OFF)
+elseif(BATTEUR_USE_SYSTEM_DEPS)
+    set(CPM_USE_LOCAL_PACKAGES ON)
+endif()
+
 # CMake 3.24+ supports find_package(... GLOBAL); on 3.19-3.23 promote imported targets manually
 set(_batteur_fp_global "")
 set(_batteur_fp_config_global "CONFIG")
@@ -40,7 +50,7 @@ function(_batteur_promote_imported_global)
 endfunction()
 
 # 1. nlohmann/json (JSON beat descriptions)
-if(BATTEUR_USE_SYSTEM_DEPS)
+if(NOT BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY AND BATTEUR_USE_SYSTEM_DEPS)
     find_package(nlohmann_json REQUIRED ${_batteur_fp_config_global})
     _batteur_promote_imported_global(nlohmann_json::nlohmann_json)
 else()
@@ -52,6 +62,7 @@ else()
         FIND_PACKAGE_ARGUMENTS "${_batteur_fp_config_global}"
         EXCLUDE_FROM_ALL YES
         SYSTEM YES
+        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
         OPTIONS
             "JSON_BuildTests OFF"
             "JSON_Install OFF"
@@ -66,13 +77,14 @@ CPMAddPackage(
     GIT_TAG v1.3.1
     EXCLUDE_FROM_ALL YES
     SYSTEM YES
+    DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
     OPTIONS
         "EXPECTED_BUILD_TESTS OFF"
 )
 
 # 3. Catch2 v3 (only needed when tests are enabled)
-if(BATTEUR_TESTS)
-    if(BATTEUR_USE_SYSTEM_DEPS)
+if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY OR BATTEUR_TESTS)
+    if(NOT BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY AND BATTEUR_USE_SYSTEM_DEPS)
         find_package(Catch2 3 REQUIRED ${_batteur_fp_config_global})
         _batteur_promote_imported_global(Catch2::Catch2)
     else()
@@ -84,6 +96,7 @@ if(BATTEUR_TESTS)
             FIND_PACKAGE_ARGUMENTS "${_batteur_fp_config_global}"
             EXCLUDE_FROM_ALL YES
             SYSTEM YES
+            DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
             OPTIONS
                 "CATCH_INSTALL_DOCS OFF"
                 "CATCH_INSTALL_EXTRAS OFF"
@@ -93,8 +106,8 @@ if(BATTEUR_TESTS)
 endif()
 
 # 4. fmt (only needed when the development tools are enabled)
-if(BATTEUR_TOOLS)
-    if(BATTEUR_USE_SYSTEM_DEPS)
+if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY OR BATTEUR_TOOLS)
+    if(NOT BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY AND BATTEUR_USE_SYSTEM_DEPS)
         find_package(fmt REQUIRED ${_batteur_fp_config_global})
         _batteur_promote_imported_global(fmt::fmt)
     else()
@@ -106,6 +119,7 @@ if(BATTEUR_TOOLS)
             FIND_PACKAGE_ARGUMENTS "${_batteur_fp_config_global}"
             EXCLUDE_FROM_ALL YES
             SYSTEM YES
+            DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
             OPTIONS
                 "FMT_TEST OFF"
                 "FMT_DOC OFF"
@@ -113,6 +127,10 @@ if(BATTEUR_TOOLS)
                 "BUILD_SHARED_LIBS OFF"
         )
     endif()
+endif()
+
+if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
+    return()
 endif()
 
 # Vendored: fmidi (jpcima/fmidi) in external/fmidi

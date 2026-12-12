@@ -103,6 +103,19 @@ system-installed packages. Dependencies without usable packages stay vendored un
 [moodycamel atomic_queue](https://github.com/cameron314/concurrentqueue) SPSC queue in
 `external/atomic_queue`.
 
+For offline builds, populate a CPM cache once (e.g. to bundle it into a release tarball
+as `external/cpm-cache`):
+
+```sh
+cmake -S . -B build-warm -DBATTEUR_DOWNLOAD_DEPENDENCIES_ONLY=ON -DCPM_SOURCE_CACHE=external/cpm-cache
+```
+
+then build without any network access:
+
+```sh
+cmake --preset linux-ci -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+```
+
 To build the libraries and run the tests (from the build directory, where the test fixtures are copied):
 
 ```sh
@@ -119,7 +132,9 @@ build/test presets; the LV2 plug-in is built on Linux only). The Linux job runs
 on native x86-64 and ARM64 runners in Debian Bookworm containers; the ARM64 job
 targets the ARMv8-A baseline (Raspberry Pi 3/4/5 in 64-bit mode), with a Debian
 userspace similar to Raspberry Pi OS 64-bit. It does not test 32-bit Raspberry Pi OS.
-CPM dependencies are cached between runs via `CPM_SOURCE_CACHE`.
+CPM dependencies are cached between runs via `CPM_SOURCE_CACHE`, and a dedicated
+`linux-offline` job proves the build works fully offline (`-DFETCHCONTENT_FULLY_DISCONNECTED=ON`)
+from a warmed CPM cache.
 
 To run the same checks locally on Debian Bookworm (install `build-essential`,
 `cmake`, `ninja-build`, and `git` first):

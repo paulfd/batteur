@@ -12,9 +12,13 @@ option (BATTEUR_LV2               "Enable LV2 plug-in build [default: OFF]" OFF)
 option (BATTEUR_TESTS             "Enable tests build [default: OFF]" OFF)
 option (BATTEUR_TOOLS             "Enable tools build [default: OFF]" OFF)
 option (BATTEUR_SHARED            "Build the library as a shared library [default: ON]" ON)
+option (BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY "Only download dependencies into the CPM cache if needed" OFF)
 
 # Third-party dependencies (CPM + vendored external/)
 include (BatteurDeps)
+if (BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
+    return()
+endif()
 
 ### Main lib
 set (BATTEUR_SOURCES

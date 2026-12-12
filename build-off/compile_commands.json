@@ -1,0 +1,740 @@
+[
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off",
+  "command": "/usr/bin/c++ -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -O3 -DNDEBUG -std=gnu++17 -fPIC -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur_fmidi.dir/external/fmidi/sources/fmidi/fmidi_mini.cpp.o -c /workspace/github__paulfd__batteur/external/fmidi/sources/fmidi/fmidi_mini.cpp",
+  "file": "/workspace/github__paulfd__batteur/external/fmidi/sources/fmidi/fmidi_mini.cpp",
+  "output": "CMakeFiles/batteur_fmidi.dir/external/fmidi/sources/fmidi/fmidi_mini.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off",
+  "command": "/usr/bin/c++ -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -O3 -DNDEBUG -std=gnu++17 -fPIC -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur_objects.dir/src/BeatDescription.cpp.o -c /workspace/github__paulfd__batteur/src/BeatDescription.cpp",
+  "file": "/workspace/github__paulfd__batteur/src/BeatDescription.cpp",
+  "output": "CMakeFiles/batteur_objects.dir/src/BeatDescription.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off",
+  "command": "/usr/bin/c++ -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -O3 -DNDEBUG -std=gnu++17 -fPIC -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur_objects.dir/src/FileReadingHelpers.cpp.o -c /workspace/github__paulfd__batteur/src/FileReadingHelpers.cpp",
+  "file": "/workspace/github__paulfd__batteur/src/FileReadingHelpers.cpp",
+  "output": "CMakeFiles/batteur_objects.dir/src/FileReadingHelpers.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off",
+  "command": "/usr/bin/c++ -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -O3 -DNDEBUG -std=gnu++17 -fPIC -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur_objects.dir/src/Player.cpp.o -c /workspace/github__paulfd__batteur/src/Player.cpp",
+  "file": "/workspace/github__paulfd__batteur/src/Player.cpp",
+  "output": "CMakeFiles/batteur_objects.dir/src/Player.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off",
+  "command": "/usr/bin/c++ -DBATTEUR_EXPORT_SYMBOLS -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -Dbatteur_EXPORTS -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -O3 -DNDEBUG -std=gnu++17 -fPIC -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur.dir/src/wrapper.cpp.o -c /workspace/github__paulfd__batteur/src/wrapper.cpp",
+  "file": "/workspace/github__paulfd__batteur/src/wrapper.cpp",
+  "output": "CMakeFiles/batteur.dir/src/wrapper.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/benchmark/catch_chronometer.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/benchmark/catch_chronometer.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/benchmark/catch_chronometer.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/benchmark/catch_chronometer.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/benchmark/detail/catch_analyse.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/benchmark/detail/catch_analyse.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/benchmark/detail/catch_analyse.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/benchmark/detail/catch_analyse.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/benchmark/detail/catch_benchmark_function.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/benchmark/detail/catch_benchmark_function.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/benchmark/detail/catch_benchmark_function.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/benchmark/detail/catch_benchmark_function.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/benchmark/detail/catch_run_for_at_least.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/benchmark/detail/catch_run_for_at_least.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/benchmark/detail/catch_run_for_at_least.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/benchmark/detail/catch_run_for_at_least.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/benchmark/detail/catch_stats.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/benchmark/detail/catch_stats.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/benchmark/detail/catch_stats.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/benchmark/detail/catch_stats.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/generators/catch_generator_exception.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/generators/catch_generator_exception.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/generators/catch_generator_exception.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/generators/catch_generator_exception.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/generators/catch_generators.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/generators/catch_generators.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/generators/catch_generators.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/generators/catch_generators.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/generators/catch_generators_random.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/generators/catch_generators_random.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/generators/catch_generators_random.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/generators/catch_generators_random.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_automake.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_automake.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_automake.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_automake.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_common_base.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_common_base.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_common_base.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_common_base.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_compact.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_compact.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_compact.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_compact.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_console.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_console.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_console.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_console.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_cumulative_base.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_cumulative_base.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_cumulative_base.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_cumulative_base.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_event_listener.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_event_listener.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_event_listener.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_event_listener.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_helpers.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_helpers.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_helpers.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_helpers.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_json.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_json.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_json.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_json.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_junit.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_junit.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_junit.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_junit.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_multi.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_multi.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_multi.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_multi.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_registrars.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_registrars.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_registrars.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_registrars.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_sonarqube.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_sonarqube.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_sonarqube.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_sonarqube.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_streaming_base.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_streaming_base.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_streaming_base.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_streaming_base.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_tap.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_tap.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_tap.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_tap.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_teamcity.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_teamcity.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_teamcity.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_teamcity.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_xml.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_xml.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/reporters/catch_reporter_xml.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/reporters/catch_reporter_xml.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_capture.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_capture.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_capture.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_capture.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_config.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_config.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_config.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_config.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_exception.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_exception.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_exception.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_exception.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_generatortracker.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_generatortracker.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_generatortracker.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_generatortracker.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_registry_hub.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_registry_hub.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_registry_hub.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_registry_hub.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_reporter.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_reporter.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_reporter.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_reporter.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_reporter_factory.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_reporter_factory.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_reporter_factory.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_reporter_factory.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_testcase.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_testcase.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/interfaces/catch_interfaces_testcase.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/interfaces/catch_interfaces_testcase.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_approx.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_approx.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_approx.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_approx.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_assertion_result.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_assertion_result.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_assertion_result.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_assertion_result.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_config.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_config.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_config.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_config.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_get_random_seed.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_get_random_seed.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_get_random_seed.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_get_random_seed.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_message.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_message.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_message.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_message.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_registry_hub.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_registry_hub.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_registry_hub.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_registry_hub.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_session.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_session.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_session.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_session.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_tag_alias_autoregistrar.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_tag_alias_autoregistrar.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_tag_alias_autoregistrar.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_tag_alias_autoregistrar.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_test_case_info.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_test_case_info.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_test_case_info.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_test_case_info.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_test_spec.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_test_spec.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_test_spec.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_test_spec.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_timer.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_timer.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_timer.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_timer.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_tostring.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_tostring.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_tostring.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_tostring.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_totals.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_totals.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_totals.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_totals.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_translate_exception.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_translate_exception.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_translate_exception.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_translate_exception.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/catch_version.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/catch_version.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/catch_version.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/catch_version.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_assertion_handler.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_assertion_handler.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_assertion_handler.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_assertion_handler.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_case_insensitive_comparisons.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_case_insensitive_comparisons.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_case_insensitive_comparisons.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_case_insensitive_comparisons.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_clara.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_clara.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_clara.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_clara.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_commandline.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_commandline.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_commandline.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_commandline.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_console_colour.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_console_colour.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_console_colour.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_console_colour.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_context.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_context.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_context.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_context.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_debug_console.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_debug_console.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_debug_console.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_debug_console.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_debugger.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_debugger.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_debugger.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_debugger.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_decomposer.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_decomposer.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_decomposer.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_decomposer.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_enforce.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_enforce.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_enforce.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_enforce.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_enum_values_registry.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_enum_values_registry.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_enum_values_registry.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_enum_values_registry.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_errno_guard.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_errno_guard.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_errno_guard.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_errno_guard.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_exception_translator_registry.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_exception_translator_registry.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_exception_translator_registry.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_exception_translator_registry.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_fatal_condition_handler.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_fatal_condition_handler.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_fatal_condition_handler.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_fatal_condition_handler.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_floating_point_helpers.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_floating_point_helpers.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_floating_point_helpers.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_floating_point_helpers.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_getenv.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_getenv.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_getenv.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_getenv.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_istream.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_istream.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_istream.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_istream.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_jsonwriter.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_jsonwriter.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_jsonwriter.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_jsonwriter.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_lazy_expr.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_lazy_expr.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_lazy_expr.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_lazy_expr.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_leak_detector.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_leak_detector.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_leak_detector.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_leak_detector.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_list.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_list.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_list.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_list.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_message_info.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_message_info.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_message_info.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_message_info.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_output_redirect.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_output_redirect.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_output_redirect.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_output_redirect.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_parse_numbers.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_parse_numbers.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_parse_numbers.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_parse_numbers.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_polyfills.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_polyfills.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_polyfills.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_polyfills.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_random_number_generator.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_random_number_generator.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_random_number_generator.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_random_number_generator.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_random_seed_generation.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_random_seed_generation.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_random_seed_generation.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_random_seed_generation.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_reporter_registry.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_reporter_registry.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_reporter_registry.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_reporter_registry.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_reporter_spec_parser.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_reporter_spec_parser.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_reporter_spec_parser.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_reporter_spec_parser.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_reusable_string_stream.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_reusable_string_stream.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_reusable_string_stream.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_reusable_string_stream.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_run_context.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_run_context.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_run_context.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_run_context.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_section.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_section.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_section.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_section.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_singletons.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_singletons.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_singletons.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_singletons.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_source_line_info.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_source_line_info.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_source_line_info.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_source_line_info.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_startup_exception_registry.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_startup_exception_registry.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_startup_exception_registry.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_startup_exception_registry.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_stdstreams.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_stdstreams.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_stdstreams.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_stdstreams.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_string_manip.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_string_manip.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_string_manip.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_string_manip.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_stringref.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_stringref.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_stringref.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_stringref.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_tag_alias_registry.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_tag_alias_registry.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_tag_alias_registry.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_tag_alias_registry.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_test_case_info_hasher.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_test_case_info_hasher.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_test_case_info_hasher.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_test_case_info_hasher.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_test_case_registry_impl.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_test_case_registry_impl.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_test_case_registry_impl.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_test_case_registry_impl.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_test_case_tracker.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_test_case_tracker.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_test_case_tracker.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_test_case_tracker.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_test_failure_exception.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_test_failure_exception.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_test_failure_exception.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_test_failure_exception.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_test_registry.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_test_registry.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_test_registry.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_test_registry.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_test_spec_parser.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_test_spec_parser.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_test_spec_parser.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_test_spec_parser.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_textflow.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_textflow.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_textflow.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_textflow.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_uncaught_exceptions.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_uncaught_exceptions.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_uncaught_exceptions.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_uncaught_exceptions.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_wildcard_pattern.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_wildcard_pattern.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_wildcard_pattern.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_wildcard_pattern.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/internal/catch_xmlwriter.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_xmlwriter.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_xmlwriter.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/internal/catch_xmlwriter.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_container_properties.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_container_properties.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_container_properties.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_container_properties.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_exception.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_exception.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_exception.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_exception.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_floating_point.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_floating_point.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_floating_point.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_floating_point.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_predicate.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_predicate.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_predicate.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_predicate.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_quantifiers.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_quantifiers.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_quantifiers.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_quantifiers.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_string.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_string.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_string.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_string.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_templated.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_templated.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/catch_matchers_templated.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/matchers/catch_matchers_templated.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/catch2/2f3d/src/catch2/.. -I/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2.dir/catch2/matchers/internal/catch_matchers_impl.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/internal/catch_matchers_impl.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/matchers/internal/catch_matchers_impl.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2.dir/catch2/matchers/internal/catch_matchers_impl.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/catch2-build/src",
+  "command": "/usr/bin/c++  -isystem /tmp/cpm-cache/catch2/2f3d/src/catch2/.. -isystem /workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -ffile-prefix-map=/tmp/cpm-cache/catch2/2f3d/= -o CMakeFiles/Catch2WithMain.dir/catch2/internal/catch_main.cpp.o -c /tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_main.cpp",
+  "file": "/tmp/cpm-cache/catch2/2f3d/src/catch2/internal/catch_main.cpp",
+  "output": "_deps/catch2-build/src/CMakeFiles/Catch2WithMain.dir/catch2/internal/catch_main.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/fmt-build",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/fmt/dbab/include -O3 -DNDEBUG -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/fmt.dir/src/format.cc.o -c /tmp/cpm-cache/fmt/dbab/src/format.cc",
+  "file": "/tmp/cpm-cache/fmt/dbab/src/format.cc",
+  "output": "_deps/fmt-build/CMakeFiles/fmt.dir/src/format.cc.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/_deps/fmt-build",
+  "command": "/usr/bin/c++  -I/tmp/cpm-cache/fmt/dbab/include -O3 -DNDEBUG -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/fmt.dir/src/os.cc.o -c /tmp/cpm-cache/fmt/dbab/src/os.cc",
+  "file": "/tmp/cpm-cache/fmt/dbab/src/os.cc",
+  "output": "_deps/fmt-build/CMakeFiles/fmt.dir/src/os.cc.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/tests",
+  "command": "/usr/bin/c++ -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -isystem /tmp/cpm-cache/catch2/2f3d/src/catch2/.. -isystem /workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur_tests.dir/FilesT.cpp.o -c /workspace/github__paulfd__batteur/tests/FilesT.cpp",
+  "file": "/workspace/github__paulfd__batteur/tests/FilesT.cpp",
+  "output": "tests/CMakeFiles/batteur_tests.dir/FilesT.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/tests",
+  "command": "/usr/bin/c++ -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -isystem /tmp/cpm-cache/catch2/2f3d/src/catch2/.. -isystem /workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur_tests.dir/FileReadingT.cpp.o -c /workspace/github__paulfd__batteur/tests/FileReadingT.cpp",
+  "file": "/workspace/github__paulfd__batteur/tests/FileReadingT.cpp",
+  "output": "tests/CMakeFiles/batteur_tests.dir/FileReadingT.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/tests",
+  "command": "/usr/bin/c++ -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -isystem /tmp/cpm-cache/catch2/2f3d/src/catch2/.. -isystem /workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur_tests.dir/HelpersT.cpp.o -c /workspace/github__paulfd__batteur/tests/HelpersT.cpp",
+  "file": "/workspace/github__paulfd__batteur/tests/HelpersT.cpp",
+  "output": "tests/CMakeFiles/batteur_tests.dir/HelpersT.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/tests",
+  "command": "/usr/bin/c++ -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -isystem /tmp/cpm-cache/catch2/2f3d/src/catch2/.. -isystem /workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur_tests.dir/PlayerT.cpp.o -c /workspace/github__paulfd__batteur/tests/PlayerT.cpp",
+  "file": "/workspace/github__paulfd__batteur/tests/PlayerT.cpp",
+  "output": "tests/CMakeFiles/batteur_tests.dir/PlayerT.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/tests",
+  "command": "/usr/bin/c++ -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -isystem /tmp/cpm-cache/catch2/2f3d/src/catch2/.. -isystem /workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur_tests.dir/WrapperT.cpp.o -c /workspace/github__paulfd__batteur/tests/WrapperT.cpp",
+  "file": "/workspace/github__paulfd__batteur/tests/WrapperT.cpp",
+  "output": "tests/CMakeFiles/batteur_tests.dir/WrapperT.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/tests",
+  "command": "/usr/bin/c++ -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -isystem /tmp/cpm-cache/catch2/2f3d/src/catch2/.. -isystem /workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur_tests.dir/__/src/wrapper.cpp.o -c /workspace/github__paulfd__batteur/src/wrapper.cpp",
+  "file": "/workspace/github__paulfd__batteur/src/wrapper.cpp",
+  "output": "tests/CMakeFiles/batteur_tests.dir/__/src/wrapper.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/tests",
+  "command": "/usr/bin/c++ -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -isystem /tmp/cpm-cache/catch2/2f3d/src/catch2/.. -isystem /workspace/github__paulfd__batteur/build-off/_deps/catch2-build/generated-includes -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur_tests.dir/main.cpp.o -c /workspace/github__paulfd__batteur/tests/main.cpp",
+  "file": "/workspace/github__paulfd__batteur/tests/main.cpp",
+  "output": "tests/CMakeFiles/batteur_tests.dir/main.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/lv2",
+  "command": "/usr/bin/cc -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -Dbatteur_lv2_EXPORTS -I/workspace/github__paulfd__batteur/lv2/. -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -O3 -DNDEBUG -std=gnu99 -fPIC -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur_lv2.dir/batteur.c.o -c /workspace/github__paulfd__batteur/lv2/batteur.c",
+  "file": "/workspace/github__paulfd__batteur/lv2/batteur.c",
+  "output": "lv2/CMakeFiles/batteur_lv2.dir/batteur.c.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/lv2",
+  "command": "/usr/bin/c++ -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -Dbatteur_lv2_EXPORTS -I/workspace/github__paulfd__batteur/lv2/. -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -O3 -DNDEBUG -std=gnu++17 -fPIC -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur_lv2.dir/__/src/wrapper.cpp.o -c /workspace/github__paulfd__batteur/src/wrapper.cpp",
+  "file": "/workspace/github__paulfd__batteur/src/wrapper.cpp",
+  "output": "lv2/CMakeFiles/batteur_lv2.dir/__/src/wrapper.cpp.o"
+},
+{
+  "directory": "/workspace/github__paulfd__batteur/build-off/tools",
+  "command": "/usr/bin/c++ -DFMIDI_DISABLE_DESCRIBE_API=1 -DFMIDI_STATIC=1 -I/workspace/github__paulfd__batteur/src -isystem /workspace/github__paulfd__batteur/external/fmidi/sources -isystem /workspace/github__paulfd__batteur/external/atomic_queue/include -isystem /tmp/cpm-cache/nlohmann_json/b88c/include -isystem /tmp/cpm-cache/expected/e88a/include -isystem /tmp/cpm-cache/fmt/dbab/include -O3 -DNDEBUG -std=gnu++17 -Wall -Wextra -fno-omit-frame-pointer -msse2 -o CMakeFiles/batteur-serialize.dir/serialize.cpp.o -c /workspace/github__paulfd__batteur/tools/serialize.cpp",
+  "file": "/workspace/github__paulfd__batteur/tools/serialize.cpp",
+  "output": "tools/CMakeFiles/batteur-serialize.dir/serialize.cpp.o"
+}
+]

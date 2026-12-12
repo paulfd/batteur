@@ -50,6 +50,35 @@ jobs:
       - name: Test
         run: ctest --preset linux-ci-release
 
+  linux-offline:
+    name: Linux Debian Bookworm (amd64, offline)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: debian:bookworm
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential cmake ninja-build git ca-certificates
+      - uses: actions/checkout@v4
+      - name: Set CPM cache path
+        run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
+      - name: Cache CPM dependencies
+        id: cpm-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/cpm-cache
+          key: cpm-Linux-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake') }}
+      - name: Populate CPM cache on miss
+        if: steps.cpm-cache.outputs.cache-hit != 'true'
+        run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DBATTEUR_DOWNLOAD_DEPENDENCIES_ONLY=ON
+      - name: Configure (offline)
+        run: cmake --preset linux-ci -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+      - name: Build
+        run: cmake --build --preset linux-ci-release --parallel 2
+      - name: Test
+        run: ctest --preset linux-ci-release
+
   windows:
     name: Windows (x64)
     runs-on: windows-latest

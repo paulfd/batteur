@@ -1,0 +1,22 @@
+Start testing: Dec 12 10:51 UTC
+----------------------------------------------------------
+1/1 Testing: batteur_tests
+1/1 Test: batteur_tests
+Command: "/workspace/github__paulfd__batteur/build-off/tests/batteur_tests"
+Directory: /workspace/github__paulfd__batteur/build-off
+"batteur_tests" start time: Dec 12 10:51 UTC
+Output:
+----------------------------------------------------------
+Randomness seeded to: 4173316605
+===============================================================================
+All tests passed (1010 assertions in 72 test cases)
+
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"batteur_tests" end time: Dec 12 10:51 UTC
+"batteur_tests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 12 10:51 UTC
