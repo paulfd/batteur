@@ -9,9 +9,6 @@ on:
 permissions:
   contents: read
 
-env:
-  CPM_SOURCE_CACHE: ${{ runner.temp }}/cpm-cache
-
 jobs:
   linux:
     name: Linux Debian Bookworm (${{ matrix.arch }})
@@ -37,6 +34,8 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends build-essential cmake ninja-build git ca-certificates
       - uses: actions/checkout@v4
+      - name: Set CPM cache path
+        run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
       - name: Cache CPM dependencies
         uses: actions/cache@v4
         with:
@@ -57,6 +56,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Set CPM cache path
+        run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
       - name: Cache CPM dependencies
         uses: actions/cache@v4
         with:
@@ -75,6 +76,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Set CPM cache path
+        run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
       - name: Cache CPM dependencies
         uses: actions/cache@v4
         with:
