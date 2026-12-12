@@ -54,6 +54,16 @@ add_custom_command(TARGET ${LV2PLUGIN_PRJ_NAME} POST_BUILD
 
 # Installation
 if (NOT MSVC)
-    install (DIRECTORY ${PROJECT_BINARY_DIR} DESTINATION ${LV2PLUGIN_INSTALL_DIR}
+    install (TARGETS ${LV2PLUGIN_PRJ_NAME}
+        LIBRARY DESTINATION "${LV2PLUGIN_INSTALL_DIR}/${LV2PLUGIN_NAME}.lv2"
         COMPONENT "lv2")
+    install (FILES
+        "${PROJECT_BINARY_DIR}/manifest.ttl"
+        "${PROJECT_BINARY_DIR}/${PROJECT_NAME}.ttl"
+        "${PROJECT_BINARY_DIR}/modgui.ttl"
+        DESTINATION "${LV2PLUGIN_INSTALL_DIR}/${LV2PLUGIN_NAME}.lv2")
+    install (DIRECTORY
+        "${PROJECT_SOURCE_DIR}/lv2/modgui"
+        "${PROJECT_SOURCE_DIR}/beats"
+        DESTINATION "${LV2PLUGIN_INSTALL_DIR}/${LV2PLUGIN_NAME}.lv2")
 endif()

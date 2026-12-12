@@ -124,6 +124,47 @@ cmake --build build
 (cd build && ./tests/batteur_tests)
 ```
 
+## Using batteur in another project
+
+The library exports a single CMake target, `batteur::batteur`, with a pure C public
+header (`batteur.h`). All of the following consumption paths are supported (and the
+`consumer` CI job verifies the installed-package path against `examples/`):
+
+With [CPM](https://github.com/cpm-cmake/CPM.cmake):
+
+```cmake
+CPMAddPackage(
+    NAME batteur
+    GITHUB_REPOSITORY paulfd/batteur
+    GIT_TAG master
+    OPTIONS "BATTEUR_TESTS OFF" "BATTEUR_LV2 OFF" "BATTEUR_TOOLS OFF" "BATTEUR_EXAMPLES OFF"
+)
+target_link_libraries(my_app PRIVATE batteur::batteur)
+```
+
+With FetchContent:
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(batteur GIT_REPOSITORY https://github.com/paulfd/batteur GIT_TAG master)
+set(BATTEUR_TESTS OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(batteur)
+target_link_libraries(my_app PRIVATE batteur::batteur)
+```
+
+As a subdirectory: `add_subdirectory(batteur)` then link `batteur::batteur`.
+
+From an installed package (`cmake --install`):
+
+```cmake
+find_package(batteur CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE batteur::batteur)
+```
+
+A minimal wiring example lives in [`examples/play_beat.c`](examples/play_beat.c): load a
+beat description, create a player, set the sample rate and a note callback, start, and
+call `batteur_tick()` from your audio/MIDI thread.
+
 ## CI
 
 GitHub Actions builds the library, tools, and tests on Linux, Windows, and macOS

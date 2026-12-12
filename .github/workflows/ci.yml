@@ -79,6 +79,46 @@ jobs:
       - name: Test
         run: ctest --preset linux-ci-release
 
+  consumer:
+    name: Linux Debian Bookworm (amd64, installed-package consumer)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: debian:bookworm
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential cmake ninja-build git ca-certificates
+      - uses: actions/checkout@v4
+      - name: Set CPM cache path
+        run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
+      - name: Cache CPM dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/cpm-cache
+          key: cpm-Linux-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake') }}
+      - name: Build and install batteur
+        run: |
+          cmake --preset linux-ci -DBATTEUR_EXAMPLES=OFF
+          cmake --build --preset linux-ci-release --parallel 2
+          cmake --install build/linux-ci --prefix "${{ runner.temp }}/batteur-install" --config Release
+      - name: Build the example against the installed package
+        run: |
+          cmake -S examples -B build-example -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ runner.temp }}/batteur-install"
+          cmake --build build-example --parallel 2
+      - name: Run the example on a minimal beat
+        run: |
+          cat > "${{ runner.temp }}/beat.json" <<'EOF'
+          { "name": "Example", "bpm": 120, "quarters_per_bar": 4,
+            "parts": [ { "name": "Drums",
+              "sequence": { "notes": [
+                { "time": 0.0, "duration": 0.25, "number": 36, "velocity": 1.0 },
+                { "time": 1.0, "duration": 0.25, "number": 38, "velocity": 0.8 } ] } } ] }
+          EOF
+          ./build-example/batteur-example "${{ runner.temp }}/beat.json" 2.0 | tee "${{ runner.temp }}/out.txt"
+          grep -q "note  36" "${{ runner.temp }}/out.txt"
+
   windows:
     name: Windows (x64)
     runs-on: windows-latest
