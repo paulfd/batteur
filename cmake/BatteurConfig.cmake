@@ -1,4 +1,4 @@
-set(CMAKE_CXX_STANDARD 11 CACHE STRING "C++ standard to be used")
+set(CMAKE_CXX_STANDARD 17 CACHE STRING "C++ standard to be used")
 set(CMAKE_C_STANDARD 99 CACHE STRING "C standard to be used")
 
 # Export the compile_commands.json file
@@ -35,13 +35,12 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         add_compile_options(-msse2)
     endif()
 elseif (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
-    set(CMAKE_CXX_STANDARD 17)
     add_compile_options(/Zc:__cplusplus)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
-# If we build with Clang use libc++
-if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT ANDROID)
+# If we build with Clang on Linux use libc++ (libc++ is already the default on macOS)
+if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT ANDROID AND NOT APPLE)
 set(USE_LIBCPP ON CACHE BOOL "Use libc++ with clang")
 if (USE_LIBCPP)
 add_compile_options(-stdlib=libc++)
@@ -49,21 +48,6 @@ add_compile_options(-stdlib=libc++)
 add_link_options(-stdlib=libc++)   # New command on CMake master, not in 3.12 release
 add_link_options(-lc++abi)   # New command on CMake master, not in 3.12 release
 endif()
-endif()
-
-include (CheckLibraryExists)
-add_library (batteur-atomic INTERFACE)
-if (UNIX AND NOT APPLE)
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/check_libatomic")
-    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/check_libatomic/check_libatomic.c" "int main() { return 0; }")
-    try_compile(BATTEUR_LINK_LIBATOMIC "${CMAKE_CURRENT_BINARY_DIR}/check_libatomic"
-        SOURCES "${CMAKE_CURRENT_BINARY_DIR}/check_libatomic/check_libatomic.c"
-        LINK_LIBRARIES "atomic")
-    if (BATTEUR_LINK_LIBATOMIC)
-        target_link_libraries (batteur-atomic INTERFACE "atomic")
-    endif()
-else()
-    set(BATTEUR_LINK_LIBATOMIC FALSE)
 endif()
 
 # Don't show build information when building a different project

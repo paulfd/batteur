@@ -2,11 +2,11 @@
 #include <vector>
 #include <string>
 #include <fstream>
-#include "filesystem.hpp"
+#include <filesystem>
+#include <optional>
 #include "Debug.h"
-#include "tl/optional.hpp"
 
-namespace fs = ghc::filesystem;
+namespace fs = std::filesystem;
 
 namespace batteur {
 
@@ -28,7 +28,7 @@ struct Part {
     std::string name;
     Sequence mainLoop;
     std::vector<Sequence> fills;
-    tl::optional<Sequence> transition;
+    std::optional<Sequence> transition;
 };
 
 struct TimeSignature {
@@ -42,9 +42,9 @@ struct BeatDescription {
     float bpm;
     double quartersPerBar;
     TimeSignature signature;
-    tl::optional<Sequence> intro;
+    std::optional<Sequence> intro;
     std::vector<Part> parts;
-    tl::optional<Sequence> ending;
+    std::optional<Sequence> ending;
     static std::unique_ptr<BeatDescription> buildFromFile(const fs::path& file, std::error_code& error);
     static std::unique_ptr<BeatDescription> buildFromString(const fs::path& virtualFile, const std::string& string, std::error_code& error);
 };

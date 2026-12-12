@@ -1,7 +1,7 @@
 #pragma once
-#include "json.hpp"
-#include "tl/expected.hpp"
-#include "tl/optional.hpp"
+#include <nlohmann/json.hpp>
+#include <tl/expected.hpp>
+#include <optional>
 #include "BeatDescription.h"
 #include "fmidi/fmidi.h"
 
@@ -40,5 +40,5 @@ tl::expected<batteur::Sequence, ReadingError> readSequence(const nlohmann::json&
 tl::expected<double, BPMError> checkBPM(const nlohmann::json& bpm);
 tl::expected<double, QuartersPerBarError> checkQuartersPerBar(const nlohmann::json& qpb);
 
-tl::optional<double> getQuarterPerBars(const fmidi_event_t& evt);
-tl::optional<double> getSecondsPerQuarter(const fmidi_event_t& evt);
+std::optional<double> getQuarterPerBars(const fmidi_event_t& evt);
+std::optional<double> getSecondsPerQuarter(const fmidi_event_t& evt);

@@ -3,7 +3,7 @@
 #include "MidiHelpers.h"
 #include <algorithm>
 
-tl::optional<double> getQuarterPerBars(const fmidi_event_t& evt)
+std::optional<double> getQuarterPerBars(const fmidi_event_t& evt)
 {
     if (evt.data[0] != 0x58)
         return {};
@@ -11,7 +11,7 @@ tl::optional<double> getQuarterPerBars(const fmidi_event_t& evt)
     return static_cast<double>(evt.data[1]) / static_cast<double>(1 << (evt.data[2] - 2));
 }
 
-tl::optional<double> getSecondsPerQuarter(const fmidi_event_t& evt)
+std::optional<double> getSecondsPerQuarter(const fmidi_event_t& evt)
 {
     if (evt.data[0] != 0x51 || evt.datalen != 4)
         return {};
@@ -25,7 +25,7 @@ tl::expected<batteur::Sequence, ReadingError> readSequenceFromFile(const nlohman
 {
     fs::path filepath = rootDirectory / json["filename"].get<std::string>();
 
-    fmidi_smf_u midiFile { fmidi_smf_file_read(filepath.c_str()) };
+    fmidi_smf_u midiFile { fmidi_smf_file_read(filepath.string().c_str()) };
     if (!midiFile) {
         return tl::make_unexpected(ReadingError::MidiFileError);
     }

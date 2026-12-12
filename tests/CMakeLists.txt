@@ -10,7 +10,7 @@ set(BATTEUR_TEST_SOURCES
     main.cpp
 )
 add_executable(batteur_tests ${BATTEUR_TEST_SOURCES})
-target_link_libraries(batteur_tests PRIVATE batteur_objects)
+target_link_libraries(batteur_tests PRIVATE batteur_objects Catch2::Catch2)
 
 file(COPY "files" DESTINATION ${CMAKE_BINARY_DIR}/tests)
 file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/../beats" DESTINATION ${CMAKE_BINARY_DIR})

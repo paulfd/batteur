@@ -1,9 +1,9 @@
 #include "BeatDescription.h"
 #include "MathHelpers.h"
 #include <fmidi/fmidi.h>
-#include "tl/expected.hpp"
+#include <tl/expected.hpp>
 #include "FileReadingHelpers.h"
-#include "json.hpp"
+#include <nlohmann/json.hpp>
 
 using nlohmann::json;
 
@@ -173,7 +173,7 @@ std::unique_ptr<BeatDescription> BeatDescription::buildFromFile(const fs::path& 
         return {};
     }
 
-    fs::fstream inputStream { file, std::ios::ios_base::in };
+    std::fstream inputStream { file, std::ios::ios_base::in };
     nlohmann::json json;
     inputStream >> json;
     return buildDescriptionFromJson(file, json, error);

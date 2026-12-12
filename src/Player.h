@@ -2,6 +2,7 @@
 #include "BeatDescription.h"
 #include "atomic_queue/atomic_queue.h"
 #include <atomic>
+#include <functional>
 #include <mutex>
 
 namespace batteur {

@@ -11,15 +11,17 @@ set (LV2PLUGIN_TTL_SRC_FILES
     manifest.ttl.in
     ${PROJECT_NAME}.ttl.in
 )
-add_library (${LV2PLUGIN_PRJ_NAME} MODULE ${PROJECT_NAME}.c ${LV2PLUGIN_TTL_SRC_FILES})
-target_link_libraries (${LV2PLUGIN_PRJ_NAME} ${PROJECT_NAME}::${PROJECT_NAME})
+# The plug-in bundle is self-contained: it embeds the C wrapper and the
+# internal objects rather than linking the (possibly shared) library
+add_library (${LV2PLUGIN_PRJ_NAME} MODULE ${PROJECT_NAME}.c ${PROJECT_SOURCE_DIR}/src/wrapper.cpp ${LV2PLUGIN_TTL_SRC_FILES})
+target_link_libraries (${LV2PLUGIN_PRJ_NAME} batteur_objects)
 target_include_directories(${LV2PLUGIN_PRJ_NAME} PRIVATE .)
 
 # Explicitely strip all symbols on Linux but lv2_descriptor()
 # MacOS linker does not support this apparently https://bugs.webkit.org/show_bug.cgi?id=144555
 if (${CMAKE_SYSTEM_NAME} MATCHES "Linux")
     file(COPY lv2.version DESTINATION ${CMAKE_BINARY_DIR}/lv2)
-    target_link_libraries(${LV2PLUGIN_PRJ_NAME} "-Wl,--version-script=lv2.version")
+    target_link_libraries(${LV2PLUGIN_PRJ_NAME} "-Wl,--version-script=${CMAKE_BINARY_DIR}/lv2/lv2.version")
 endif()
 if (MINGW)
     set_target_properties (${LV2PLUGIN_PRJ_NAME} PROPERTIES LINK_FLAGS "-static")
@@ -52,6 +54,16 @@ add_custom_command(TARGET ${LV2PLUGIN_PRJ_NAME} POST_BUILD
 
 # Installation
 if (NOT MSVC)
-    install (DIRECTORY ${PROJECT_BINARY_DIR} DESTINATION ${LV2PLUGIN_INSTALL_DIR}
+    install (TARGETS ${LV2PLUGIN_PRJ_NAME}
+        LIBRARY DESTINATION "${LV2PLUGIN_INSTALL_DIR}/${LV2PLUGIN_NAME}.lv2"
         COMPONENT "lv2")
+    install (FILES
+        "${PROJECT_BINARY_DIR}/manifest.ttl"
+        "${PROJECT_BINARY_DIR}/${PROJECT_NAME}.ttl"
+        "${PROJECT_BINARY_DIR}/modgui.ttl"
+        DESTINATION "${LV2PLUGIN_INSTALL_DIR}/${LV2PLUGIN_NAME}.lv2")
+    install (DIRECTORY
+        "${PROJECT_SOURCE_DIR}/lv2/modgui"
+        "${PROJECT_SOURCE_DIR}/beats"
+        DESTINATION "${LV2PLUGIN_INSTALL_DIR}/${LV2PLUGIN_NAME}.lv2")
 endif()

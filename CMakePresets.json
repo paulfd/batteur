@@ -1,0 +1,178 @@
+{
+    "version": 3,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 21,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "displayName": "Base Configuration",
+            "description": "Default build using Ninja Multi-Config generator",
+            "generator": "Ninja Multi-Config",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "BATTEUR_TESTS": "OFF",
+                "BATTEUR_LV2": "OFF",
+                "BATTEUR_TOOLS": "OFF"
+            }
+        },
+        {
+            "name": "ci",
+            "hidden": true,
+            "displayName": "CI Configuration",
+            "description": "Build the library, tools and tests",
+            "inherits": "base",
+            "cacheVariables": {
+                "BATTEUR_TESTS": "ON",
+                "BATTEUR_TOOLS": "ON"
+            }
+        },
+        {
+            "name": "system-deps",
+            "hidden": true,
+            "displayName": "System Dependencies Configuration",
+            "description": "Use system packages for packaged CPM dependencies",
+            "cacheVariables": {
+                "BATTEUR_USE_SYSTEM_DEPS": "ON"
+            }
+        },
+        {
+            "name": "linux",
+            "displayName": "Linux",
+            "inherits": "base",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "linux-ci",
+            "displayName": "Linux CI (library, LV2 plug-in, tools, tests)",
+            "description": "Same configuration as the Linux CI job",
+            "inherits": [
+                "linux",
+                "ci"
+            ],
+            "cacheVariables": {
+                "BATTEUR_TESTS": "ON",
+                "BATTEUR_TOOLS": "ON",
+                "BATTEUR_LV2": "ON"
+            }
+        },
+        {
+            "name": "linux-system-deps",
+            "hidden": true,
+            "inherits": [
+                "linux-ci",
+                "system-deps"
+            ]
+        },
+        {
+            "name": "windows-x64",
+            "displayName": "Windows (x64)",
+            "inherits": "base",
+            "architecture": {
+                "value": "x64",
+                "strategy": "external"
+            },
+            "toolset": {
+                "value": "host=x64",
+                "strategy": "external"
+            },
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            }
+        },
+        {
+            "name": "windows-x64-ci",
+            "displayName": "Windows x64 CI (library, tools, tests)",
+            "inherits": [
+                "windows-x64",
+                "ci"
+            ],
+            "cacheVariables": {
+                "BATTEUR_TESTS": "ON",
+                "BATTEUR_TOOLS": "ON",
+                "BATTEUR_LV2": "OFF"
+            }
+        },
+        {
+            "name": "macos",
+            "displayName": "macOS",
+            "inherits": "base",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Darwin"
+            }
+        },
+        {
+            "name": "macos-ci",
+            "displayName": "macOS CI (library, tools, tests)",
+            "inherits": [
+                "macos",
+                "ci"
+            ],
+            "cacheVariables": {
+                "BATTEUR_TESTS": "ON",
+                "BATTEUR_TOOLS": "ON",
+                "BATTEUR_LV2": "OFF"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "linux-ci-release",
+            "displayName": "Linux CI (Release)",
+            "configurePreset": "linux-ci",
+            "configuration": "Release"
+        },
+        {
+            "name": "windows-x64-ci-release",
+            "displayName": "Windows x64 CI (Release)",
+            "configurePreset": "windows-x64-ci",
+            "configuration": "Release"
+        },
+        {
+            "name": "macos-ci-release",
+            "displayName": "macOS CI (Release)",
+            "configurePreset": "macos-ci",
+            "configuration": "Release"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "linux-ci-release",
+            "displayName": "Linux CI (Release)",
+            "configurePreset": "linux-ci",
+            "configuration": "Release",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "windows-x64-ci-release",
+            "displayName": "Windows x64 CI (Release)",
+            "configurePreset": "windows-x64-ci",
+            "configuration": "Release",
+            "output": {
+                "outputOnFailure": true
+            }
+        },
+        {
+            "name": "macos-ci-release",
+            "displayName": "macOS CI (Release)",
+            "configurePreset": "macos-ci",
+            "configuration": "Release",
+            "output": {
+                "outputOnFailure": true
+            }
+        }
+    ]
+}

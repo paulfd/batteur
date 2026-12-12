@@ -1,9 +1,12 @@
 #include "FileReadingHelpers.h"
-#include "catch.hpp"
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators_all.hpp>
 #include <algorithm>
 #include <string>
 
 using namespace Catch::literals;
+using Catch::Approx;
 using namespace nlohmann;
 
 namespace {

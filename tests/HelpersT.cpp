@@ -2,10 +2,13 @@
 #include "FileReadingHelpers.h"
 #include "MathHelpers.h"
 #include "MidiHelpers.h"
-#include "catch.hpp"
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators_all.hpp>
 #include <cstddef>
 
 using namespace Catch::literals;
+using Catch::Approx;
 using namespace batteur;
 
 namespace {
