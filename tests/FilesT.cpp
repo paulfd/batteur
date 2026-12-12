@@ -1,9 +1,12 @@
 #include "BeatDescription.h"
-#include "catch.hpp"
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators_all.hpp>
 #include <sstream>
 #include <string>
 
 using namespace Catch::literals;
+using Catch::Approx;
 using namespace batteur;
 
 namespace {
@@ -67,7 +70,7 @@ TEST_CASE("[Files] Reading from a string matches reading from the file")
     // buildFromString resolves the relative MIDI filenames against the
     // virtual path it is handed, so both paths must agree on the same text.
     const auto path = testFile("shuffle.json");
-    fs::ifstream stream { path };
+    std::ifstream stream { path };
     std::stringstream buffer;
     buffer << stream.rdbuf();
 

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.19)
 project (batteur VERSION 0.1.0 LANGUAGES CXX C)
 set (PROJECT_DESCRIPTION "A library to play backing drum parts live.")
 
@@ -6,15 +6,15 @@ set (PROJECT_DESCRIPTION "A library to play backing drum parts live.")
 set (CMAKE_MODULE_PATH "${CMAKE_MODULE_PATH};${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include (BatteurConfig)
 
+set(BUILD_TESTING OFF CACHE BOOL "Disable third-party tests [default: OFF]")
+
 option (BATTEUR_LV2               "Enable LV2 plug-in build [default: OFF]" OFF)
 option (BATTEUR_TESTS             "Enable tests build [default: OFF]" OFF)
 option (BATTEUR_TOOLS             "Enable tools build [default: OFF]" OFF)
 option (BATTEUR_SHARED            "Enable shared library build [default: ON]" ON)
 
-add_library(fmidi STATIC "src/fmidi/fmidi_mini.cpp")
-target_include_directories(fmidi PUBLIC "src")
-target_compile_definitions(fmidi PUBLIC "FMIDI_STATIC=1" "FMIDI_DISABLE_DESCRIBE_API=1")
-set_target_properties(fmidi PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# Third-party dependencies (CPM + vendored external/)
+include (BatteurDeps)
 
 ### Main lib
 set (BATTEUR_SOURCES
@@ -27,7 +27,12 @@ add_library(batteur_objects OBJECT ${BATTEUR_SOURCES})
 if (MSVC)
     target_compile_definitions(batteur_objects PUBLIC NOMINMAX)
 endif()
-target_link_libraries(batteur_objects PUBLIC fmidi)
+target_link_libraries(batteur_objects PUBLIC
+    batteur::fmidi
+    batteur::atomic_queue
+    nlohmann_json::nlohmann_json
+    tl::expected
+)
 target_include_directories(batteur_objects PUBLIC src)
 set_target_properties(batteur_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

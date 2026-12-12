@@ -1,11 +1,15 @@
 #include "batteur.h"
-#include "filesystem.hpp"
-#include "catch.hpp"
+#include <filesystem>
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators_all.hpp>
+#include <algorithm>
 #include <string>
 #include <vector>
 
 using namespace Catch::literals;
-namespace fs = ghc::filesystem;
+using Catch::Approx;
+namespace fs = std::filesystem;
 
 namespace {
 

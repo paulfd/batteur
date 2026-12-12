@@ -1,4 +1,3 @@
-find_package(fmt)
 add_executable(batteur-serialize serialize.cpp)
 target_link_libraries (batteur-serialize ${PROJECT_NAME}::${PROJECT_NAME} fmt::fmt)
 

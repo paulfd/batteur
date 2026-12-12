@@ -63,7 +63,7 @@ Double pressing the main switch will trigger the ending, which acts as a fill.
 
 ## Compilation
 
-You need to have `cmake` installed, as well as a reasonable compiler.
+You need to have `cmake` (3.19+) installed, as well as a C++17 compiler.
 The cmake options are as follows:
 
 ```
@@ -75,7 +75,22 @@ BATTEUR_SHARED  "Enable the shared library build [default: ON]"
 The static library is always built.
 ```
 
-Enabling the development tools requires the `fmt` library.
+## Dependencies
+
+Third-party dependencies are managed like in [sfizz](https://github.com/sfztools/sfizz):
+packaged dependencies are fetched at configure time with [CPM](https://github.com/cpm-cmake/CPM.cmake) (`cmake/CPM.cmake`, declared in `cmake/BatteurDeps.cmake`):
+
+- [nlohmann/json v3.12.0](https://github.com/nlohmann/json/tree/v3.12.0) — JSON beat descriptions
+- [tl::expected v1.3.1](https://github.com/TartanLlama/expected/tree/v1.3.1) — `std::expected` is C++23, we build with C++17
+- [Catch2 v3.8.0](https://github.com/catchorg/Catch2/tree/v3.8.0) — tests only
+- [fmt v11.2.0](https://github.com/fmtlib/fmt/tree/11.2.0) — development tools only
+
+Set `CPM_SOURCE_CACHE` to a local directory to reuse downloads (an `external/cpm-cache`
+directory is picked up automatically), or `-DBATTEUR_USE_SYSTEM_DEPS=ON` to prefer
+system-installed packages. Dependencies without usable packages stay vendored under
+`external/`: [fmidi](https://github.com/jpcima/fmidi) in `external/fmidi` and the
+[moodycamel atomic_queue](https://github.com/cameron314/concurrentqueue) SPSC queue in
+`external/atomic_queue`.
 
 To build the libraries and run the tests (from the build directory, where the test fixtures are copied):
 
@@ -85,8 +100,6 @@ cmake --build build
 (cd build && ./tests/batteur_tests)
 ```
 
-Vendored C++11-compatible headers: [`tl::optional` v1.1.0](https://github.com/TartanLlama/optional/tree/v1.1.0) in `src/tl/optional.hpp` and [Catch2 v2.13.10](https://github.com/catchorg/Catch2/tree/v2.13.10) in `tests/catch.hpp`. The atomic queue in `src/atomic_queue/` is an older vendored version with a small fix for modern Clang's template parsing.
-
 ## CI
 
 GitHub Actions builds the libraries, LV2 plug-in, tools, and tests on native x86-64
@@ -95,7 +108,7 @@ ARMv8-A baseline (Raspberry Pi 3/4/5 in 64-bit mode), with a Debian userspace
 similar to Raspberry Pi OS 64-bit. It does not test 32-bit Raspberry Pi OS.
 
 To run the same checks locally on Debian Bookworm (install `build-essential`,
-`cmake`, and `libfmt-dev` first):
+`cmake`, and `git` first):
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBATTEUR_TESTS=ON -DBATTEUR_LV2=ON -DBATTEUR_TOOLS=ON

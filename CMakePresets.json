@@ -1,0 +1,44 @@
+{
+    "version": 3,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 21,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "displayName": "Base Configuration",
+            "description": "Default build using Ninja Multi-Config generator",
+            "generator": "Ninja Multi-Config",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "BATTEUR_TESTS": "OFF",
+                "BATTEUR_LV2": "OFF",
+                "BATTEUR_TOOLS": "OFF"
+            }
+        },
+        {
+            "name": "ci",
+            "displayName": "CI (libraries, LV2 plug-in, tools, tests)",
+            "description": "Same configuration as the CI workflow",
+            "inherits": "base",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "BATTEUR_TESTS": "ON",
+                "BATTEUR_LV2": "ON",
+                "BATTEUR_TOOLS": "ON"
+            }
+        },
+        {
+            "name": "system-deps",
+            "hidden": true,
+            "displayName": "System Dependencies Configuration",
+            "description": "Use system packages for packaged CPM dependencies",
+            "cacheVariables": {
+                "BATTEUR_USE_SYSTEM_DEPS": "ON"
+            }
+        }
+    ]
+}
