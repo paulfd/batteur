@@ -25,7 +25,7 @@ tl::expected<batteur::Sequence, ReadingError> readSequenceFromFile(const nlohman
 {
     fs::path filepath = rootDirectory / json["filename"].get<std::string>();
 
-    fmidi_smf_u midiFile { fmidi_smf_file_read(filepath.c_str()) };
+    fmidi_smf_u midiFile { fmidi_smf_file_read(filepath.string().c_str()) };
     if (!midiFile) {
         return tl::make_unexpected(ReadingError::MidiFileError);
     }
