@@ -104,6 +104,80 @@ TEST_CASE("[Sty] Read a Yamaha style file")
     }
 }
 
+TEST_CASE("[Sty] Multi-channel pro styles: percussion auto-detection and main tempo")
+{
+    std::error_code ec;
+    const auto beat = batteur::BeatDescription::buildFromStyFile(testFiles() / "test_style_multichannel.sty", ec);
+    REQUIRE( !ec );
+    REQUIRE( beat != nullptr );
+
+    SECTION("The main tempo wins over a closing ritardando")
+    {
+        // 120 bpm for the whole main section, 60 bpm only in the last bar
+        REQUIRE( beat->bpm == Approx(120.0) );
+    }
+
+    SECTION("Notes come from both rhythm channels and percussion-like channels")
+    {
+        REQUIRE( beat->parts.size() == 1 );
+        const auto& mainA = beat->parts[0].mainLoop;
+
+        // Rhythm Main (MIDI channel 10): kick and snare
+        REQUIRE( findNote(mainA, 36, 0.0) != nullptr );
+        REQUIRE( findNote(mainA, 38, 2.0) != nullptr );
+        REQUIRE( findNote(mainA, 36, 4.0) != nullptr );
+        REQUIRE( findNote(mainA, 38, 6.0) != nullptr );
+
+        // Rhythm Sub (MIDI channel 9): hi-hat
+        REQUIRE( findNote(mainA, 42, 0.0) != nullptr );
+        REQUIRE( findNote(mainA, 42, 7.0) != nullptr );
+
+        // A non-rhythm channel whose notes are all in the GM percussion range
+        REQUIRE( findNote(mainA, 60, 0.0) != nullptr );
+
+        // XG notes on the rhythm channels are folded into the GM range:
+        // 27 -> 38 (snare), 15 -> 36 (kick)
+        REQUIRE( findNote(mainA, 38, 1.0) != nullptr );
+        REQUIRE( findNote(mainA, 36, 0.5) != nullptr );
+
+        // Accompaniment channels are excluded: low bass notes, and high
+        // notes on a channel that uses pitch bend
+        for (const auto& note : mainA) {
+            REQUIRE( note.number != 24 );
+            REQUIRE( note.number != 28 );
+            REQUIRE( note.number != 65 );
+            REQUIRE( note.number != 15 ); // remapped to 36
+            REQUIRE( note.number != 27 ); // remapped to 38
+        }
+    }
+
+    SECTION("Ending")
+    {
+        REQUIRE( beat->ending.has_value() );
+        REQUIRE( findNote(*beat->ending, 49, 0.0) != nullptr );
+    }
+}
+
+TEST_CASE("[Sty] CASM drum part names decide the percussion channels")
+{
+    // Same music as test_style_multichannel.sty, but with a CASM section
+    // naming only channels 8/9 as drum parts: the content-based fallback must
+    // not add the accompaniment channel 2.
+    std::error_code ec;
+    const auto beat = batteur::BeatDescription::buildFromStyFile(testFiles() / "test_style_casm.sty", ec);
+    REQUIRE( !ec );
+    REQUIRE( beat != nullptr );
+    REQUIRE( beat->parts.size() == 1 );
+
+    const auto& mainA = beat->parts[0].mainLoop;
+    REQUIRE( findNote(mainA, 36, 0.0) != nullptr );
+    REQUIRE( findNote(mainA, 42, 0.0) != nullptr );
+    REQUIRE( findNote(mainA, 38, 1.0) != nullptr ); // remapped from XG note 27
+
+    for (const auto& note : mainA)
+        REQUIRE( note.number != 60 ); // channel 2 is not a CASM drum part
+}
+
 TEST_CASE("[Sty] buildFromFile dispatches .sty files to the style reader")
 {
     std::error_code ec;
