@@ -123,7 +123,11 @@ TEST_CASE("[Sty] Multi-channel pro styles: percussion auto-detection and main te
         const auto& mainA = beat->parts[0].mainLoop;
 
         // Rhythm Main (MIDI channel 10): kick and snare
-        REQUIRE( findNote(mainA, 36, 0.0) != nullptr );
+        const auto kick = findNote(mainA, 36, 0.0);
+        REQUIRE( kick != nullptr );
+        // This fixture's average velocity is below the built-in beats', so the
+        // style loader boosts it (velocities are normalized, never lowered)
+        REQUIRE( kick->velocity > 100.0f / 127.0f );
         REQUIRE( findNote(mainA, 38, 2.0) != nullptr );
         REQUIRE( findNote(mainA, 36, 4.0) != nullptr );
         REQUIRE( findNote(mainA, 38, 6.0) != nullptr );

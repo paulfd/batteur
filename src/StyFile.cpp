@@ -105,7 +105,10 @@ void closeNote(batteur::Sequence& notes, uint8_t number, double time)
 {
     for (auto it = notes.rbegin(); it != notes.rend(); ++it) {
         if (it->number == number) {
-            it->duration = max(0.0, time - it->timestamp);
+            // Style drum hits are one-shots gated at a few ticks; keep a small
+            // minimum duration so note-off never lands on the same tick as
+            // the note-on (which can mute the hit in some samplers)
+            it->duration = max(0.05, time - it->timestamp);
             return;
         }
     }
@@ -266,6 +269,7 @@ std::unique_ptr<BeatDescription> BeatDescription::buildFromStyFile(const fs::pat
         unsigned noteOns { 0 };
         unsigned drumRangeNotes { 0 }; // note-ons in the GM percussion range 35..81
         unsigned pitchBends { 0 };
+        float sumVelocity { 0.0f };
     };
     std::array<ChannelStats, 16> channelStats {};
 
@@ -298,6 +302,7 @@ std::unique_ptr<BeatDescription> BeatDescription::buildFromStyFile(const fs::pat
                 ++stats.noteOns;
                 if (evt->data[1] >= 35 && evt->data[1] <= 81)
                     ++stats.drumRangeNotes;
+                stats.sumVelocity += evt->data[2] / 127.0f;
             }
             break;
         case midi::pitchBend:
@@ -347,6 +352,22 @@ std::unique_ptr<BeatDescription> BeatDescription::buildFromStyFile(const fs::pat
         }
     }
 
+    // Yamaha style parts are written with velocity headroom for the arranger's
+    // part volume (plus a CC7 channel volume on top), so their hits land well
+    // below the scale of the built-in beats. Rescale the percussion velocities
+    // so their average matches the built-in beats (~0.72), capped at 2x so a
+    // quiet file is not boosted into distortion.
+    float sumPercVelocity { 0.0f };
+    unsigned percNoteCount { 0 };
+    for (unsigned channel = 0; channel < channelStats.size(); ++channel) {
+        if (isPercussionChannel[channel]) {
+            sumPercVelocity += channelStats[channel].sumVelocity;
+            percNoteCount += channelStats[channel].noteOns;
+        }
+    }
+    const float avgPercVelocity = percNoteCount > 0 ? sumPercVelocity / percNoteCount : 1.0f;
+    const float velocityGain = std::min(2.0f, std::max(1.0f, 0.72f / std::max(avgPercVelocity, 1e-6f)));
+
     std::vector<StySection> sections;
     StySection current; // kind None until the first recognized section marker
     double secondsPerQuarter { defaultSecondsPerQuarter };
@@ -391,7 +412,7 @@ std::unique_ptr<BeatDescription> BeatDescription::buildFromStyFile(const fs::pat
         case midi::noteOff:
             closeNote(current.notes, noteNumber, timeInQuarters);
             break;
-        case midi::noteOn:
+        case midi::noteOn: {
             // It's a note-off
             if (evt->data[2] == 0) {
                 closeNote(current.notes, noteNumber, timeInQuarters);
@@ -399,8 +420,10 @@ std::unique_ptr<BeatDescription> BeatDescription::buildFromStyFile(const fs::pat
             }
 
             // It's a real note-on
-            current.notes.push_back({ timeInQuarters, 0.0, noteNumber, ((float)evt->data[2]) / 127.0f });
+            const float velocity = std::min(1.0f, (evt->data[2] / 127.0f) * velocityGain);
+            current.notes.push_back({ timeInQuarters, 0.0, noteNumber, velocity });
             break;
+        }
         default:
             break;
         }
@@ -419,8 +442,13 @@ std::unique_ptr<BeatDescription> BeatDescription::buildFromStyFile(const fs::pat
     };
 
     auto finalize = [&timestampComparator](StySection& section) {
-        for (auto& note : section.notes)
+        for (auto& note : section.notes) {
             note.timestamp -= section.startQuarter;
+            // Notes never closed by a note-off (e.g. cut at a section
+            // boundary) would stay zero-length; give them the same minimum
+            // gate as closed hits
+            note.duration = std::max(note.duration, 0.05);
+        }
 
         std::sort(section.notes.begin(), section.notes.end(), timestampComparator);
     };
