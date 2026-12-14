@@ -4,6 +4,8 @@
 #include <tl/expected.hpp>
 #include "FileReadingHelpers.h"
 #include <nlohmann/json.hpp>
+#include <algorithm>
+#include <cctype>
 
 using nlohmann::json;
 
@@ -175,6 +177,14 @@ std::unique_ptr<BeatDescription> BeatDescription::buildFromFile(const fs::path& 
         error = BeatDescriptionError::NonexistentFile;
         return {};
     }
+
+    // Yamaha style files (.sty, and .prs "pro styles" which share the same
+    // MIDI-based layout) are read directly, other files are JSON descriptions
+    auto extension = file.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (extension == ".sty" || extension == ".prs")
+        return buildFromStyFile(file, error);
 
     std::fstream inputStream { file, std::ios::ios_base::in };
     nlohmann::json json;

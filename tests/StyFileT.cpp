@@ -104,6 +104,28 @@ TEST_CASE("[Sty] Read a Yamaha style file")
     }
 }
 
+TEST_CASE("[Sty] buildFromFile dispatches .sty files to the style reader")
+{
+    std::error_code ec;
+    const auto beat = batteur::BeatDescription::buildFromFile(testFiles() / "test_style.sty", ec);
+    REQUIRE( !ec );
+    REQUIRE( beat != nullptr );
+    REQUIRE( beat->name == "Test Style" );
+    REQUIRE( beat->parts.size() == 2 );
+
+    SECTION(".prs pro styles share the same layout")
+    {
+        const auto prs = testFiles() / "test_style.prs";
+        fs::copy_file(testFiles() / "test_style.sty", prs, fs::copy_options::overwrite_existing);
+        const auto pro = batteur::BeatDescription::buildFromFile(prs, ec);
+        REQUIRE( !ec );
+        REQUIRE( pro != nullptr );
+        REQUIRE( pro->name == "Test Style" );
+        REQUIRE( pro->parts.size() == 2 );
+        fs::remove(prs);
+    }
+}
+
 TEST_CASE("[Sty] Style file errors")
 {
     std::error_code ec;

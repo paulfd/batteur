@@ -70,8 +70,9 @@ and `quarters_per_bar` of the beat, and converted beats are grouped under
 `"Yamaha"`.
 
 A `.sty` file can also be loaded directly, without converting it first:
-`batteur_load_beat()` (and therefore the LV2 plug-in) accepts `.sty` files
-alongside JSON beat descriptions.
+`batteur_load_beat()` (and therefore the LV2 plug-in and the development
+UI) accepts `.sty` files — and `.prs` "pro styles", which share the same
+MIDI-based layout — alongside JSON beat descriptions.
 
 ## LV2 plugin behavior
 
@@ -171,7 +172,7 @@ cmake --build --preset windows-x64-ci-release --target batteur-ui
 Command-line flags:
 
 ```
--b, --beat FILE        batteur beat description file (JSON)
+-b, --beat FILE        batteur beat description file (JSON, Yamaha .sty or .prs)
 -s, --sfz FILE         SFZ instrument file to load
 -r, --sample-rate N   audio sample rate in Hz [default: 48000]
 -h, --help             print usage
