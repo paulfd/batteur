@@ -8,6 +8,9 @@ extern "C" {
 
 batteur_beat_t* batteur_load_beat(const char* filename)
 {
+    if (!filename)
+        return NULL;
+
     std::error_code ec;
     auto beat = batteur::BeatDescription::buildFromFile(filename, ec);
     if (ec)

@@ -322,7 +322,7 @@ int main(int argc, char** argv)
     cxxopts::Options options("batteur-ui",
         "Batteur development UI: plays a beat description through an SFZ instrument on the default audio output.");
     options.add_options()
-        ("b,beat", "Batteur beat description file (JSON)", cxxopts::value<std::string>())
+        ("b,beat", "Batteur beat description file (JSON or Yamaha style)", cxxopts::value<std::string>())
         ("s,sfz", "SFZ instrument file to load", cxxopts::value<std::string>())
         ("r,sample-rate", "Audio sample rate in Hz", cxxopts::value<double>()->default_value("48000"))
         ("h,help", "Print this help");

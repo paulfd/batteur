@@ -49,9 +49,46 @@ This is how it should look for now:
 }
 ```
 
+A sequence lasts up to the end of the bar holding its last note. `"bars"`
+gives it an explicit length instead, that can end with silent bars. MIDI files
+are cut after that many bars (once `"ignore_bars"` are skipped); for notes
+described within the JSON file (see below), a length too short for them is
+ignored.
+An intro, fill or transition with an explicit length is played in full, the
+next sequence starting on the following bar; without one, the next sequence
+takes over right after its last note, at the same place in the bar.
+
 You can also use a description within the JSON file.
 Check out the included beats in the `beats` directory for this.
-There is a development tool that serialize a JSON with midi files to a *monolithic* JSON file in `tools/serialize`.
+There is a development tool that serialize a JSON with midi files to a *monolithic* JSON file in `tools/serialize`:
+
+```sh
+batteur-serialize Beat.json Monolithic.json   # or print to the standard output
+```
+
+Yamaha style files (`.sty`, `.prs` "pro styles" and the other SFF variants)
+can be loaded directly: `batteur_load_beat()`, and therefore the LV2 plug-in
+and the development UI, recognize them by their content and accept them
+alongside JSON beat descriptions. `batteur-serialize` converts them to the
+JSON format:
+
+```sh
+batteur-serialize MyStyle.sty MyStyle.json
+```
+
+Only the MIDI part of the style is read, and only its two rhythm parts: MIDI
+channels 9 and 10, or the channels that the style's CASM chunk routes to them.
+Drum sounds of the Yamaha (XG) drum map that have a General MIDI counterpart
+are played by it. The sections delimited by the style markers become the
+beat: `Main A`..`Main D` are the parts, `Fill In XX` sections are fills of
+part X, `Fill In XY` sections (such as `Fill In BA`) are the transition from
+part X to the next part, and the first `Intro` and `Ending` sections with
+drums become the intro and ending. Every section keeps its length, rounded up
+to whole bars, even when it ends with silent bars. The time
+signature of the style and its initial tempo set those of the beat, quiet
+styles are brought to the loudness of the built-in beats, and converted beats
+are grouped under `"Yamaha"`. The test styles are written by
+`tests/files/make_test_styles.py`.
 
 ## LV2 plugin behavior
 
@@ -151,7 +188,7 @@ cmake --build --preset windows-x64-ci-release --target batteur-ui
 Command-line flags:
 
 ```
--b, --beat FILE        batteur beat description file (JSON)
+-b, --beat FILE        batteur beat description file (JSON or Yamaha style)
 -s, --sfz FILE         SFZ instrument file to load
 -r, --sample-rate N   audio sample rate in Hz [default: 48000]
 -h, --help             print usage

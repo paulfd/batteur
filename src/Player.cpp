@@ -1,6 +1,7 @@
 #include "Player.h"
 #include "BeatDescription.h"
 #include "MathHelpers.h"
+#include <algorithm>
 #include <cmath>
 
 namespace batteur {
@@ -187,14 +188,30 @@ void Player::tick(int sampleCount)
     
         if (noteIt == current->end()) {
             if (queuedSequences.size() == 2 && state != State::Ending) {
+                // An intro, fill or transition with an explicit length is
+                // played in full, the next sequence starting on the
+                // following bar. Otherwise the next sequence takes over
+                // right after its last note, at the same place in the bar.
+                if (current->bars > 0.0) {
+                    const auto sequenceEnd = barCount(*current, currentQPB) * currentQPB;
+                    if (blockEnd < sequenceEnd) {
+                        position = blockEnd;
+                        break;
+                    }
+
+                    position = sequenceEnd;
+                }
+
                 // DBG("Exiting fill-in state: removing the top sequence");
                 eraseFrontSequence();
                 state = State::Playing;
                 continue;
             }
 
-            const auto sequenceDuration = 
-                barCount(*current, currentQPB) * currentQPB;
+            // A sequence lasts at least one bar: one whose notes all sit
+            // on its first downbeat would otherwise loop without advancing
+            const auto sequenceDuration =
+                std::max(barCount(*current, currentQPB), 1.0) * currentQPB;
 
             if (blockEnd < sequenceDuration) {
                 position = blockEnd;
