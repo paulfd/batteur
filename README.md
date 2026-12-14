@@ -80,9 +80,11 @@ Only the MIDI part of the style is read, and only its two rhythm parts: MIDI
 channels 9 and 10, or the channels that the style's CASM chunk routes to them.
 Drum sounds of the Yamaha (XG) drum map that have a General MIDI counterpart
 are played by it. The sections delimited by the style markers become the
-beat: `Main A`..`Main D` are the parts, `Fill In XY` sections are fills of the
-part X they are played from (`Fill In BA` is the break), and the first `Intro`
-and `Ending` sections with drums become the intro and ending. The time
+beat: `Main A`..`Main D` are the parts, `Fill In XX` sections are fills of
+part X, `Fill In XY` sections (such as `Fill In BA`) are the transition from
+part X to the next part, and the first `Intro` and `Ending` sections with
+drums become the intro and ending. Every section keeps its length, rounded up
+to whole bars, even when it ends with silent bars. The time
 signature of the style and its initial tempo set those of the beat, quiet
 styles are brought to the loudness of the built-in beats, and converted beats
 are grouped under `"Yamaha"`. The test styles are written by

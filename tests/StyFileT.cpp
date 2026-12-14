@@ -118,6 +118,16 @@ TEST_CASE("[Sty] Read a Yamaha style file")
         REQUIRE( crash->duration == Approx(4.0) );
         REQUIRE( findNote(ending, 36, 0.0) != nullptr );
     }
+
+    SECTION("Sequences last as long as their section, rounded up to whole bars")
+    {
+        REQUIRE( beat->intro->bars == 1.0 );
+        REQUIRE( beat->parts[0].mainLoop.bars == 2.0 );
+        REQUIRE( beat->parts[0].fills[0].bars == 1.0 );
+        // Main B lasts a bar and a half
+        REQUIRE( beat->parts[1].mainLoop.bars == 2.0 );
+        REQUIRE( beat->ending->bars == 1.0 );
+    }
 }
 
 TEST_CASE("[Sty] Only the rhythm channels are kept")
@@ -236,6 +246,13 @@ TEST_CASE("[Sty] Sections")
         REQUIRE( beat->parts[1].name == "Main B" );
     }
 
+    SECTION("Sections keep their silent bars")
+    {
+        // Main A has drums in its first bar only
+        REQUIRE( batteur::barCount(beat->parts[0].mainLoop, 4.0) == 2 );
+        REQUIRE( batteur::barCount(beat->parts[1].mainLoop, 4.0) == 1 );
+    }
+
     SECTION("Fills go to their part wherever they are in the file")
     {
         // Fill In BB comes before Main B, and Fill In CC has no part to go to
@@ -243,6 +260,14 @@ TEST_CASE("[Sty] Sections")
         REQUIRE( beat->parts[1].fills.size() == 1 );
         REQUIRE( findNote(beat->parts[1].fills[0], 47, 0.0) != nullptr );
         REQUIRE( findNote(beat->parts[1].fills[0], 45, 2.0) != nullptr );
+    }
+
+    SECTION("Fills leading to another part are transitions")
+    {
+        REQUIRE( !beat->parts[0].transition );
+        REQUIRE( beat->parts[1].transition.has_value() );
+        REQUIRE( findNote(*beat->parts[1].transition, 50, 0.0) != nullptr );
+        REQUIRE( findNote(*beat->parts[1].transition, 49, 3.0) != nullptr );
     }
 
     SECTION("Ending")

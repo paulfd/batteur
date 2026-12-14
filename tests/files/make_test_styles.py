@@ -204,27 +204,31 @@ def test_style_sections():
 
     - Intro A has no drums, Intro B has
     - Fill In BB comes before the main sections
+    - Main A lasts two bars, the second one silent
     - Main C has no drums, so Fill In CC has no part to go to
+    - Fill In BA leads from Main B to Main A
     """
     t = Track()
     t.tempo(0, 100)
     t.time_signature(0, 4, 2)
     sections = (
-        ("Intro A", [(0, 60, 2)]),
-        ("Intro B", [(0, 49, RHYTHM2)]),
-        ("Fill In BB", [(0, 47, RHYTHM2), (2, 45, RHYTHM2)]),
-        ("Main A", [(0, 36, RHYTHM2), (2, 38, RHYTHM2)]),
-        ("Main B", [(0, 36, RHYTHM2), (1, 42, RHYTHM1), (2, 38, RHYTHM2)]),
-        ("Main C", []),
-        ("Fill In CC", [(0, 48, RHYTHM2)]),
-        ("Ending A", [(0, 49, RHYTHM2)]),
+        ("Intro A", 1, [(0, 60, 2)]),
+        ("Intro B", 1, [(0, 49, RHYTHM2)]),
+        ("Fill In BB", 1, [(0, 47, RHYTHM2), (2, 45, RHYTHM2)]),
+        ("Main A", 2, [(0, 36, RHYTHM2), (2, 38, RHYTHM2)]),
+        ("Main B", 1, [(0, 36, RHYTHM2), (1, 42, RHYTHM1), (2, 38, RHYTHM2)]),
+        ("Main C", 1, []),
+        ("Fill In CC", 1, [(0, 48, RHYTHM2)]),
+        ("Fill In BA", 1, [(0, 50, RHYTHM2), (3, 49, RHYTHM2)]),
+        ("Ending A", 1, [(0, 49, RHYTHM2)]),
     )
-    for index, (name, notes) in enumerate(sections):
-        start = index * BAR
+    start = 0
+    for name, bars, notes in sections:
         t.marker(start, name)
         for quarter, number, channel in notes:
             t.note(start + quarter * QUARTER, number, 100, QUARTER // 2, channel)
-    return t.smf(len(sections) * BAR)
+        start += bars * BAR
+    return t.smf(start)
 
 
 FILES = {

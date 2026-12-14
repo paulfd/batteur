@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <bitset>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <map>
 #include <string>
@@ -39,10 +40,13 @@ enum class SectionKind {
 struct Section {
     SectionKind kind { SectionKind::None };
     std::string name;
-    // A..D: the variation of an intro, main or ending, the part a fill
-    // is played from
+    // A..D: the variation of an intro, main or ending, the part a fill is
+    // played from
     char letter { 0 };
+    // A..D: the part a fill leads to, when it names one
+    char target { 0 };
     double start { 0.0 }; // quarters
+    double end { 0.0 }; // quarters
     batteur::Sequence notes;
 };
 
@@ -69,8 +73,9 @@ std::string metaText(const fmidi_event_t& evt)
 }
 
 // Sections are named "Intro A".."Intro C", "Main A".."Main D",
-// "Ending A".."Ending C" and "Fill In AA".."Fill In DD", "Fill In BA" being
-// the break. Other markers ("SFF2", "SInt"...) are not sections.
+// "Ending A".."Ending C" and "Fill In XY", a fill played from main X that
+// leads to main Y ("Fill In AA", "Fill In BA"...). Other markers ("SFF2",
+// "SInt"...) are not sections.
 Section classifyMarker(const std::string& text)
 {
     static const std::pair<const char*, SectionKind> prefixes[] {
@@ -90,8 +95,13 @@ Section classifyMarker(const std::string& text)
 
         section.kind = kind;
         const auto letter = lower.find_first_of("abcd", length);
-        if (letter != std::string::npos)
-            section.letter = static_cast<char>(std::toupper(lower[letter]));
+        if (letter == std::string::npos)
+            break;
+
+        section.letter = static_cast<char>(std::toupper(lower[letter]));
+        const auto target = lower.find_first_of("abcd", letter + 1);
+        if (target != std::string::npos)
+            section.target = static_cast<char>(std::toupper(lower[target]));
 
         break;
     }
@@ -243,9 +253,10 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
     bool hasTempo { false };
     std::vector<Section> sections;
     Section current; // kind None until the first section marker
+    double time { 0.0 };
 
     for (const auto& [tick, evt] : eventsInTickOrder(*midiFile)) {
-        const double time = static_cast<double>(tick) / ticksPerQuarter;
+        time = static_cast<double>(tick) / ticksPerQuarter;
 
         if (evt->type == fmidi_event_meta) {
             if (auto qpb = getQuarterPerBars(*evt)) {
@@ -268,6 +279,7 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
             } else if (evt->data[0] == 0x06) {
                 // Marker: ends the current section, and starts a new one if
                 // it names one
+                current.end = time;
                 if (current.kind != SectionKind::None)
                     sections.push_back(std::move(current));
 
@@ -292,6 +304,7 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
             closeNote(current.notes, number, sectionTime);
     }
 
+    current.end = time; // the last event ends the last section
     if (current.kind != SectionKind::None)
         sections.push_back(std::move(current));
 
@@ -315,6 +328,10 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
             note.velocity = std::min(1.0f, note.velocity * velocityGain);
             note.duration = std::max(note.duration, minimumDuration);
         }
+
+        // Sections span whole bars, possibly ending with silent ones
+        constexpr double tolerance { 1e-6 };
+        section.notes.bars = std::ceil((section.end - section.start) / beat->quartersPerBar - tolerance);
     }
 
     // The first intro and ending are kept, and each main becomes a part
@@ -347,16 +364,22 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
         return {};
     }
 
-    // Now that the parts are known, a "Fill In XY" becomes a fill of the
-    // part X it is played from; fills of a part without drums are dropped
+    // Now that the parts are known, a "Fill In XY" goes to the part X it is
+    // played from: as a fill when it leads back to X, and as the transition
+    // to the next part otherwise. Fills of a part without drums are dropped.
     std::map<char, Part*> partByLetter;
     for (auto& part : beat->parts)
         partByLetter.emplace(classifyMarker(part.name).letter, &part);
 
     for (auto& section : sections) {
         const auto part = partByLetter.find(section.letter);
-        if (section.kind == SectionKind::Fill && !section.notes.empty() && part != partByLetter.end())
+        if (section.kind != SectionKind::Fill || section.notes.empty() || part == partByLetter.end())
+            continue;
+
+        if (section.target == 0 || section.target == section.letter)
             part->second->fills.push_back(std::move(section.notes));
+        else if (!part->second->transition)
+            part->second->transition = std::move(section.notes);
     }
 
     return beat;
