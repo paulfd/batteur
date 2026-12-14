@@ -4,8 +4,9 @@
 #include <tl/expected.hpp>
 #include "FileReadingHelpers.h"
 #include <nlohmann/json.hpp>
-#include <algorithm>
-#include <cctype>
+#include "StyFile.h"
+#include <iterator>
+#include <vector>
 
 using nlohmann::json;
 
@@ -178,18 +179,13 @@ std::unique_ptr<BeatDescription> BeatDescription::buildFromFile(const fs::path& 
         return {};
     }
 
-    // Yamaha style files (.sty, and .prs "pro styles" which share the same
-    // MIDI-based layout) are read directly, other files are JSON descriptions
-    auto extension = file.extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (extension == ".sty" || extension == ".prs")
-        return buildFromStyFile(file, error);
+    std::ifstream inputStream { file, std::ios::binary };
+    const std::vector<uint8_t> data { std::istreambuf_iterator<char>(inputStream), {} };
+    if (isStyleFile(data))
+        return buildFromStyleData(file, data, error);
 
-    std::fstream inputStream { file, std::ios::ios_base::in };
-    nlohmann::json json;
-    inputStream >> json;
-    return buildDescriptionFromJson(file, json, error);
+    return buildDescriptionFromJson(
+        file, nlohmann::json::parse(data.begin(), data.end(), nullptr, false), error);
 }
 
 std::unique_ptr<BeatDescription> BeatDescription::buildFromString(const fs::path& virtualFile, const std::string& string, std::error_code& error)

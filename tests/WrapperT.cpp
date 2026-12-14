@@ -195,15 +195,10 @@ TEST_CASE("[Wrapper] Loading a Yamaha style file directly")
     REQUIRE( batteur_get_time_denominator(beat) == 4 );
     batteur_free_beat(beat);
 
-    SECTION("A MIDI file without style sections is rejected")
-    {
-        const auto midi = (fs::current_path() / "tests/files/test_file_1.sty").string();
-        fs::copy_file(fs::current_path() / "tests/files/test_file_1.mid", midi,
-            fs::copy_options::overwrite_existing);
-        auto* invalid = batteur_load_beat(midi.c_str());
-        REQUIRE( invalid == nullptr );
-        fs::remove(midi);
-    }
+    // A MIDI file without style sections is not a beat
+    const auto midi = (fs::current_path() / "tests/files/test_file_1.mid").string();
+    REQUIRE( batteur_load_beat(midi.c_str()) == nullptr );
+    REQUIRE( batteur_load_beat(nullptr) == nullptr );
 }
 
 TEST_CASE("[Wrapper] Beat introspection")

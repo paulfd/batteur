@@ -51,28 +51,33 @@ This is how it should look for now:
 
 You can also use a description within the JSON file.
 Check out the included beats in the `beats` directory for this.
-There is a development tool that serialize a JSON with midi files to a *monolithic* JSON file in `tools/serialize`.
-
-Yamaha style files (`.sty`) can be converted to this format with the
-`batteur-sty2json` development tool in `tools/sty2batteur`:
+There is a development tool that serialize a JSON with midi files to a *monolithic* JSON file in `tools/serialize`:
 
 ```sh
-batteur-sty2json MyStyle.sty MyStyle.json   # or print to the standard output
+batteur-serialize Beat.json Monolithic.json   # or print to the standard output
 ```
 
-Only the MIDI part of the style is read (the proprietary chunks Yamaha appends
-after it are ignored), and only the drum channel (MIDI channel 10) is kept.
-The sections delimited by the style markers become the beat: `Main A`..`Main D`
-are the parts, `Fill In XY` sections are fills of the part they are played from
-(`Fill In BA` is the break), and the first `Intro` and `Ending` sections become
-the intro and ending. The tempo and time signature of the style set the `bpm`
-and `quarters_per_bar` of the beat, and converted beats are grouped under
-`"Yamaha"`.
+Yamaha style files (`.sty`, `.prs` "pro styles" and the other SFF variants)
+can be loaded directly: `batteur_load_beat()`, and therefore the LV2 plug-in
+and the development UI, recognize them by their content and accept them
+alongside JSON beat descriptions. `batteur-serialize` converts them to the
+JSON format:
 
-A `.sty` file can also be loaded directly, without converting it first:
-`batteur_load_beat()` (and therefore the LV2 plug-in and the development
-UI) accepts `.sty` files — and `.prs` "pro styles", which share the same
-MIDI-based layout — alongside JSON beat descriptions.
+```sh
+batteur-serialize MyStyle.sty MyStyle.json
+```
+
+Only the MIDI part of the style is read, and only its two rhythm parts: MIDI
+channels 9 and 10, or the channels that the style's CASM chunk routes to them.
+Drum sounds of the Yamaha (XG) drum map that have a General MIDI counterpart
+are played by it. The sections delimited by the style markers become the
+beat: `Main A`..`Main D` are the parts, `Fill In XY` sections are fills of the
+part X they are played from (`Fill In BA` is the break), and the first `Intro`
+and `Ending` sections with drums become the intro and ending. The time
+signature of the style and its initial tempo set those of the beat, quiet
+styles are brought to the loudness of the built-in beats, and converted beats
+are grouped under `"Yamaha"`. The test styles are written by
+`tests/files/make_test_styles.py`.
 
 ## LV2 plugin behavior
 
@@ -172,7 +177,7 @@ cmake --build --preset windows-x64-ci-release --target batteur-ui
 Command-line flags:
 
 ```
--b, --beat FILE        batteur beat description file (JSON, Yamaha .sty or .prs)
+-b, --beat FILE        batteur beat description file (JSON or Yamaha style)
 -s, --sfz FILE         SFZ instrument file to load
 -r, --sample-rate N   audio sample rate in Hz [default: 48000]
 -h, --help             print usage

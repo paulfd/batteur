@@ -1,26 +1,34 @@
-#include "BeatDescription.h"
+#include "StyFile.h"
 #include "FileReadingHelpers.h"
-#include "MathHelpers.h"
 #include "MidiHelpers.h"
 #include <fmidi/fmidi.h>
 #include <algorithm>
-#include <array>
+#include <bitset>
 #include <cctype>
 #include <cstring>
-#include <fstream>
-#include <iterator>
+#include <map>
+#include <string>
 #include <utility>
-#include <vector>
 
 namespace {
 
-// In SFF/SFF2 style files the rhythm parts live on MIDI channels 9 and 10
-// (1-based): channel 10 is the "Rhythm Main" drum kit (also the GM drum
-// channel) and channel 9 is the "Rhythm Sub" percussion part.
-constexpr uint8_t rhythmSubChannel { 8 };  // zero-based
-constexpr uint8_t rhythmMainChannel { 9 }; // zero-based
+// Style parts are routed to the arranger parts by their destination channel
+// (zero-based): 8 and 9 are the two rhythm parts, i.e. MIDI channels 9 and 10.
+// Without a CASM chunk the parts are on these channels in the MIDI data.
+constexpr uint8_t rhythm1Channel { 8 };
+constexpr uint8_t rhythm2Channel { 9 };
 
-enum class StySectionKind {
+// Duration given to notes that are never closed, or closed on their note-on
+// tick: a note-off on the note-on tick can mute the hit in some samplers.
+constexpr double minimumDuration { 0.05 };
+
+// Rescale velocities so that their average reaches the one of the built-in
+// beats, as style parts leave velocity headroom for the arranger's part
+// volumes; never lower them, and at most double them.
+constexpr float targetAverageVelocity { 0.72f };
+constexpr float maximumVelocityGain { 2.0f };
+
+enum class SectionKind {
     None,
     Intro,
     Main,
@@ -28,12 +36,13 @@ enum class StySectionKind {
     Ending
 };
 
-struct StySection {
-    StySectionKind kind { StySectionKind::None };
+struct Section {
+    SectionKind kind { SectionKind::None };
     std::string name;
-    char label { 0 };
-    char fillFrom { 0 };
-    double startQuarter { 0.0 };
+    // A..D: the variation of an intro, main or ending, the part a fill
+    // is played from
+    char letter { 0 };
+    double start { 0.0 }; // quarters
     batteur::Sequence notes;
 };
 
@@ -54,455 +63,281 @@ std::string lowercased(std::string text)
     return text;
 }
 
-bool startsWith(const std::string& lowerText, const char* prefix)
+std::string metaText(const fmidi_event_t& evt)
 {
-    return lowerText.compare(0, std::strlen(prefix), prefix) == 0;
+    return trim(std::string(reinterpret_cast<const char*>(&evt.data[1]), evt.datalen - 1));
 }
 
-char trailingLetter(const std::string& text)
+// Sections are named "Intro A".."Intro C", "Main A".."Main D",
+// "Ending A".."Ending C" and "Fill In AA".."Fill In DD", "Fill In BA" being
+// the break. Other markers ("SFF2", "SInt"...) are not sections.
+Section classifyMarker(const std::string& text)
 {
-    const auto trimmed = trim(text);
-    if (trimmed.empty())
-        return 0;
+    static const std::pair<const char*, SectionKind> prefixes[] {
+        { "intro", SectionKind::Intro },
+        { "main", SectionKind::Main },
+        { "fill in", SectionKind::Fill },
+        { "ending", SectionKind::Ending },
+    };
 
-    const char c = static_cast<char>(std::toupper(static_cast<unsigned char>(trimmed.back())));
-    return (c >= 'A' && c <= 'D') ? c : 0;
-}
+    Section section;
+    section.name = text;
+    const auto lower = lowercased(text);
+    for (const auto& [prefix, kind] : prefixes) {
+        const auto length = std::strlen(prefix);
+        if (lower.compare(0, length, prefix) != 0)
+            continue;
 
-// Classify a marker text into a style section. Yamaha sections are named
-// "Intro A".."Intro C", "Main A".."Main D", "Ending A".."Ending C" and
-// "Fill In AA".."Fill In DD" (the second letter is the destination section,
-// "Fill In BA" being the Break); older styles use single-letter "Fill In A".
-StySection classifyMarker(const std::string& rawText)
-{
-    StySection section;
-    section.name = trim(rawText);
-    const auto text = lowercased(section.name);
+        section.kind = kind;
+        const auto letter = lower.find_first_of("abcd", length);
+        if (letter != std::string::npos)
+            section.letter = static_cast<char>(std::toupper(lower[letter]));
 
-    if (startsWith(text, "intro")) {
-        section.kind = StySectionKind::Intro;
-        section.label = trailingLetter(section.name);
-    } else if (startsWith(text, "main")) {
-        section.kind = StySectionKind::Main;
-        section.label = trailingLetter(section.name);
-    } else if (startsWith(text, "ending")) {
-        section.kind = StySectionKind::Ending;
-        section.label = trailingLetter(section.name);
-    } else if (startsWith(text, "fill in")) {
-        section.kind = StySectionKind::Fill;
-        const auto rest = trim(section.name.substr(std::strlen("fill in")));
-        const auto letters = lowercased(rest);
-        const auto firstLetter = letters.find_first_of("abcd");
-        if (firstLetter != std::string::npos) {
-            section.fillFrom = static_cast<char>(std::toupper(static_cast<unsigned char>(letters[firstLetter])));
-        }
+        break;
     }
 
     return section;
+}
+
+// Yamaha styles use the XG drum map, which adds sounds below and above the GM
+// percussion range (35..81). Fold the ones with a GM counterpart into that
+// range so that GM drum kits play them; the others (scratches, clicks,
+// swirls...) are kept as they are.
+uint8_t foldIntoGmRange(uint8_t note)
+{
+    switch (note) {
+    case 25: // Brush Tap
+    case 27: // Brush Slap
+    case 31: // Snare L
+    case 34: // Open Rim Shot
+        return 38; // Acoustic Snare
+    case 32: // Sticks
+        return 75; // Claves
+    case 33: // Bass Drum L
+        return 35; // Acoustic Bass Drum
+    case 82: // Shaker
+        return 70; // Maracas
+    default:
+        return note;
+    }
 }
 
 void closeNote(batteur::Sequence& notes, uint8_t number, double time)
 {
     for (auto it = notes.rbegin(); it != notes.rend(); ++it) {
         if (it->number == number) {
-            // Style drum hits are one-shots gated at a few ticks; keep a small
-            // minimum duration so note-off never lands on the same tick as
-            // the note-on (which can mute the hit in some samplers)
-            it->duration = max(0.05, time - it->timestamp);
+            it->duration = time - it->timestamp;
             return;
         }
     }
 }
 
-// Fold the sub-35 percussion notes that Yamaha style drum kits use into the GM
-// percussion range 35..81, so that strict-GM drum kits play a proper groove.
-// Notes already in the GM range (kick 36, snare 38, hats 42, toms, cymbals...)
-// pass through unchanged. The style's own drum kit is not recorded in the
-// file, so the low notes are folded by their usual role in Yamaha rock/pop
-// kits (kick family on the downbeats, accented snare on 2 and 4).
-uint8_t remapPercussionNote(uint8_t note)
+struct TickedEvent {
+    uint64_t tick;
+    const fmidi_event_t* event;
+};
+
+std::vector<TickedEvent> eventsInTickOrder(const fmidi_smf_t& smf)
 {
-    if (note >= 35 && note <= 81)
-        return note;
-
-    switch (note) {
-    case 13: return 35; // surdo mute (ghost kick) -> acoustic bass drum
-    case 14:
-    case 15: return 36; // kick family -> bass drum
-    case 16:
-    case 27: return 38; // snare family -> acoustic snare
-    case 28: return 39; // slap -> hand clap
-    case 17:
-    case 18:
-    case 29: return 37; // scratch/stick -> side stick
-    case 30: return 81; // scratch pull -> open triangle
-    case 21: return 45; // low tom pulse -> low tom
-    case 19:
-    case 31:
-    case 34: return 76; // sticks / metronome bell -> hi wood block
-    case 20:
-    case 32:
-    case 33: return 77; // square / metronome click -> low wood block
-    case 84: return 81; // bell tree -> open triangle
-    default: return note;
-    }
-}
-
-uint32_t readU32be(const std::vector<char>& data, size_t pos)
-{
-    return (static_cast<uint32_t>(static_cast<uint8_t>(data[pos])) << 24)
-        | (static_cast<uint32_t>(static_cast<uint8_t>(data[pos + 1])) << 16)
-        | (static_cast<uint32_t>(static_cast<uint8_t>(data[pos + 2])) << 8)
-        | static_cast<uint32_t>(static_cast<uint8_t>(data[pos + 3]));
-}
-
-// SFF2 styles append a CASM section after the MIDI data. Its Ctb2 entries name
-// the part assigned to each channel ("MainDrum", "AddDrum", "Bass", ...), which
-// is authoritative for finding the rhythm channels. Returns false when the
-// file has no CASM drum entries (e.g. SFF1 styles), in which case the caller
-// falls back to channel heuristics.
-bool findCasmPercussionChannels(const fs::path& file, std::array<bool, 16>& channels)
-{
-    std::ifstream stream { file, std::ios::binary };
-    if (!stream)
-        return false;
-
-    const std::vector<char> data { std::istreambuf_iterator<char>(stream), {} };
-    if (data.size() < 8)
-        return false;
-
-    size_t pos = 0;
-    while (pos + 4 <= data.size() && std::memcmp(data.data() + pos, "CASM", 4) != 0)
-        ++pos;
-
-    if (pos + 4 > data.size())
-        return false;
-
-    pos += 4;
-    if (pos + 4 > data.size())
-        return false;
-
-    const size_t end = std::min(data.size(), pos + 4 + readU32be(data, pos));
-    pos += 4;
-
-    bool found = false;
-    while (pos + 8 <= end && std::memcmp(data.data() + pos, "CSEG", 4) == 0) {
-        pos += 4;
-        const size_t csegEnd = std::min(end, pos + 4 + readU32be(data, pos));
-        pos += 4;
-
-        while (pos + 8 <= csegEnd) {
-            const char* entryType = data.data() + pos;
-            pos += 4;
-            const uint32_t entryLen = readU32be(data, pos);
-            pos += 4;
-
-            if (pos + entryLen > data.size())
-                break;
-
-            if (std::memcmp(entryType, "Ctb2", 4) == 0 && entryLen >= 10) {
-                const uint8_t sourceChannel = static_cast<uint8_t>(data[pos]);
-                std::string name(data.data() + pos + 1, 8);
-                const auto first = name.find_first_not_of(" \t\r\n");
-                const auto last = name.find_last_not_of(" \t\r\n");
-                if (first != std::string::npos)
-                    name = lowercased(name.substr(first, last - first + 1));
-                else
-                    name.clear();
-
-                if (name.find("drum") != std::string::npos) {
-                    channels[sourceChannel & 0x0F] = true;
-                    found = true;
-                }
-            }
-
-            pos += entryLen;
+    std::vector<TickedEvent> events;
+    for (uint16_t track = 0; track < fmidi_smf_get_info(&smf)->track_count; ++track) {
+        fmidi_track_iter_t it;
+        fmidi_smf_track_begin(&it, track);
+        uint64_t tick { 0 };
+        while (const fmidi_event_t* evt = fmidi_smf_track_next(&smf, &it)) {
+            tick += evt->delta;
+            events.push_back({ tick, evt });
         }
     }
 
-    return found;
+    std::stable_sort(events.begin(), events.end(),
+        [](const TickedEvent& lhs, const TickedEvent& rhs) { return lhs.tick < rhs.tick; });
+    return events;
+}
+
+uint32_t readU32be(const uint8_t* data)
+{
+    return (uint32_t { data[0] } << 24) | (uint32_t { data[1] } << 16)
+        | (uint32_t { data[2] } << 8) | uint32_t { data[3] };
+}
+
+// Calls `f(id, begin, end)` for each chunk (4 character id, 32-bit big endian
+// length, contents) between `pos` and `end`, stopping at the first one that
+// does not fit.
+template <class F>
+void forEachChunk(const uint8_t* pos, const uint8_t* end, F&& f)
+{
+    while (end - pos >= 8) {
+        const uint8_t* contents = pos + 8;
+        const uint32_t length = readU32be(pos + 4);
+        if (length > static_cast<size_t>(end - contents))
+            return;
+
+        f(std::string(reinterpret_cast<const char*>(pos), 4), contents, contents + length);
+        pos = contents + length;
+    }
+}
+
+// The CASM chunk that follows the MIDI data routes each source channel to an
+// arranger part. Its CSEG chunks hold Ctab (SFF1) or Ctb2 (SFF2) entries
+// starting with the source channel, an 8 character name and the destination
+// channel.
+std::bitset<16> rhythmChannels(const std::vector<uint8_t>& data)
+{
+    std::bitset<16> channels;
+    forEachChunk(data.data(), data.data() + data.size(), [&](const std::string& id, const uint8_t* begin, const uint8_t* end) {
+        if (id != "CASM")
+            return;
+
+        forEachChunk(begin, end, [&](const std::string& id, const uint8_t* begin, const uint8_t* end) {
+            if (id != "CSEG")
+                return;
+
+            forEachChunk(begin, end, [&](const std::string& id, const uint8_t* begin, const uint8_t* end) {
+                if ((id != "Ctab" && id != "Ctb2") || end - begin < 10)
+                    return;
+
+                const uint8_t destination = begin[9];
+                if (destination == rhythm1Channel || destination == rhythm2Channel)
+                    channels.set(midi::channel(begin[0]));
+            });
+        });
+    });
+
+    if (channels.none()) {
+        channels.set(rhythm1Channel);
+        channels.set(rhythm2Channel);
+    }
+
+    return channels;
 }
 
 } // anonymous namespace
 
 namespace batteur {
 
-std::unique_ptr<BeatDescription> BeatDescription::buildFromStyFile(const fs::path& file, std::error_code& error)
+bool isStyleFile(const std::vector<uint8_t>& data)
 {
-    if (!fs::exists(file)) {
-        error = BeatDescriptionError::NonexistentFile;
-        return {};
-    }
+    return data.size() >= 4 && std::memcmp(data.data(), "MThd", 4) == 0;
+}
 
-    fmidi_smf_u midiFile { fmidi_smf_file_read(file.string().c_str()) };
-    if (!midiFile) {
+std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const std::vector<uint8_t>& data, std::error_code& error)
+{
+    fmidi_smf_u midiFile { fmidi_smf_mem_read(data.data(), data.size()) };
+    // Styles count time in ticks per quarter, not in SMPTE frames
+    const auto ticksPerQuarter = midiFile ? fmidi_smf_get_info(midiFile.get())->delta_unit : 0;
+    if (ticksPerQuarter == 0 || ticksPerQuarter & 0x8000) {
         error = BeatDescriptionError::InvalidStyleFile;
         return {};
     }
-
-    // Collect the events first: the percussion channels and the main tempo
-    // are decided from global statistics before the sections are built.
-    struct TimedEvent {
-        double time; // seconds, from the sequencer's tempo map
-        const fmidi_event_t* event;
-    };
-    std::vector<TimedEvent> events;
-    {
-        fmidi_seq_u midiSequencer { fmidi_seq_new(midiFile.get()) };
-        fmidi_seq_event_t event;
-        while (fmidi_seq_next_event(midiSequencer.get(), &event))
-            events.push_back({ event.time, event.event });
-    }
-    if (events.empty()) {
-        error = BeatDescriptionError::InvalidStyleFile;
-        return {};
-    }
-
-    std::string styleName;
-    unsigned quarterPerBars { 4 };
-    int signatureNum { 4 };
-    int signatureDenom { 4 };
-    constexpr double defaultSecondsPerQuarter { 0.5 }; // 120 bpm
-    std::vector<std::pair<double, double>> tempoMap; // (time in seconds, seconds per quarter)
-
-    struct ChannelStats {
-        unsigned noteOns { 0 };
-        unsigned drumRangeNotes { 0 }; // note-ons in the GM percussion range 35..81
-        unsigned pitchBends { 0 };
-        float sumVelocity { 0.0f };
-    };
-    std::array<ChannelStats, 16> channelStats {};
-
-    for (const auto& [time, evt] : events) {
-        if (evt->type == fmidi_event_meta) {
-            if (auto qpb = getQuarterPerBars(*evt)) {
-                quarterPerBars = static_cast<unsigned>(*qpb);
-                signatureNum = evt->data[1];
-                signatureDenom = 1 << evt->data[2];
-            } else if (auto spq = getSecondsPerQuarter(*evt)) {
-                tempoMap.push_back({ time, *spq });
-            } else if (evt->data[0] == 0x03 && evt->datalen > 1 && styleName.empty()) {
-                // Track name: the style name follows the SFF marker
-                const std::string text(reinterpret_cast<const char*>(&evt->data[1]), evt->datalen - 1);
-                const auto name = trim(text);
-                const auto lowered = lowercased(name);
-                if (!name.empty() && !startsWith(lowered, "sff") && lowered != "sint")
-                    styleName = name;
-            }
-            continue;
-        }
-
-        if (evt->type != fmidi_event_message)
-            continue;
-
-        auto& stats = channelStats[midi::channel(evt->data[0])];
-        switch (midi::status(evt->data[0])) {
-        case midi::noteOn:
-            if (evt->data[2] != 0) {
-                ++stats.noteOns;
-                if (evt->data[1] >= 35 && evt->data[1] <= 81)
-                    ++stats.drumRangeNotes;
-                stats.sumVelocity += evt->data[2] / 127.0f;
-            }
-            break;
-        case midi::pitchBend:
-            ++stats.pitchBends;
-            break;
-        default:
-            break;
-        }
-    }
-
-    // The main tempo is the one that stays in effect the longest; ritardando
-    // and other tempo changes at the end of a section must not win.
-    double mainSecondsPerQuarter { defaultSecondsPerQuarter };
-    if (!tempoMap.empty()) {
-        const double endTime = events.back().time;
-        double bestSpan = -1.0;
-        for (size_t i = 0; i < tempoMap.size(); ++i) {
-            const double nextTime = (i + 1 < tempoMap.size()) ? tempoMap[i + 1].first : endTime;
-            const double span = nextTime - tempoMap[i].first;
-            if (span > bestSpan) {
-                bestSpan = span;
-                mainSecondsPerQuarter = tempoMap[i].second;
-            }
-        }
-    }
-
-    // Percussion channels: when the file carries a CASM section (SFF2 "pro"
-    // styles) it names the drum parts and is authoritative; otherwise fall
-    // back to the two SFF rhythm channels by convention plus any other
-    // channel whose note-ons are mostly in the GM percussion range and which
-    // never bends pitch (accompaniment parts do).
-    std::array<bool, 16> isPercussionChannel {};
-    std::array<bool, 16> casmChannels {};
-    if (findCasmPercussionChannels(file, casmChannels)) {
-        isPercussionChannel = casmChannels;
-        isPercussionChannel[rhythmSubChannel] = true;
-        isPercussionChannel[rhythmMainChannel] = true;
-    } else {
-        isPercussionChannel[rhythmSubChannel] = true;
-        isPercussionChannel[rhythmMainChannel] = true;
-        constexpr unsigned minNoteOnsForDetection { 8 };
-        for (unsigned channel = 0; channel < channelStats.size(); ++channel) {
-            const auto& stats = channelStats[channel];
-            if (stats.noteOns >= minNoteOnsForDetection && stats.pitchBends == 0
-                && stats.drumRangeNotes * 2 >= stats.noteOns)
-                isPercussionChannel[channel] = true;
-        }
-    }
-
-    // Yamaha style parts are written with velocity headroom for the arranger's
-    // part volume (plus a CC7 channel volume on top), so their hits land well
-    // below the scale of the built-in beats. Rescale the percussion velocities
-    // so their average matches the built-in beats (~0.72), capped at 2x so a
-    // quiet file is not boosted into distortion.
-    float sumPercVelocity { 0.0f };
-    unsigned percNoteCount { 0 };
-    for (unsigned channel = 0; channel < channelStats.size(); ++channel) {
-        if (isPercussionChannel[channel]) {
-            sumPercVelocity += channelStats[channel].sumVelocity;
-            percNoteCount += channelStats[channel].noteOns;
-        }
-    }
-    const float avgPercVelocity = percNoteCount > 0 ? sumPercVelocity / percNoteCount : 1.0f;
-    const float velocityGain = std::min(2.0f, std::max(1.0f, 0.72f / std::max(avgPercVelocity, 1e-6f)));
-
-    std::vector<StySection> sections;
-    StySection current; // kind None until the first recognized section marker
-    double secondsPerQuarter { defaultSecondsPerQuarter };
-    double previousTime { 0.0 };
-    double timeInQuarters { 0.0 };
-
-    for (const auto& [time, evt] : events) {
-        // event.time is absolute seconds; convert the delta with the tempo in
-        // effect so that positions stay in quarters even across tempo changes
-        timeInQuarters += (time - previousTime) / secondsPerQuarter;
-        previousTime = time;
-
-        if (evt->type == fmidi_event_meta) {
-            if (auto spq = getSecondsPerQuarter(*evt)) {
-                secondsPerQuarter = *spq;
-            } else if (evt->data[0] == 0x06 && evt->datalen > 1) {
-                // Marker: closes the current section and starts a new one
-                // when recognized (SFF/SInt and friends just close it)
-                if (current.kind != StySectionKind::None)
-                    sections.push_back(std::move(current));
-
-                current = classifyMarker(std::string(reinterpret_cast<const char*>(&evt->data[1]), evt->datalen - 1));
-                current.startQuarter = timeInQuarters;
-            }
-            continue;
-        }
-
-        if (evt->type != fmidi_event_message)
-            continue;
-
-        if (current.kind == StySectionKind::None)
-            continue;
-
-        if (!isPercussionChannel[midi::channel(evt->data[0])])
-            continue;
-
-        // Rhythm channels use the Yamaha XG note layout; fold the notes into
-        // the GM percussion range for playback
-        const uint8_t noteNumber = remapPercussionNote(evt->data[1]);
-
-        switch (midi::status(evt->data[0])) {
-        case midi::noteOff:
-            closeNote(current.notes, noteNumber, timeInQuarters);
-            break;
-        case midi::noteOn: {
-            // It's a note-off
-            if (evt->data[2] == 0) {
-                closeNote(current.notes, noteNumber, timeInQuarters);
-                break;
-            }
-
-            // It's a real note-on
-            const float velocity = std::min(1.0f, (evt->data[2] / 127.0f) * velocityGain);
-            current.notes.push_back({ timeInQuarters, 0.0, noteNumber, velocity });
-            break;
-        }
-        default:
-            break;
-        }
-    }
-
-    if (current.kind != StySectionKind::None)
-        sections.push_back(std::move(current));
-
-    if (sections.empty()) {
-        error = BeatDescriptionError::InvalidStyleFile;
-        return {};
-    }
-
-    const auto timestampComparator = [](const Note& lhs, const Note& rhs) {
-        return lhs.timestamp < rhs.timestamp;
-    };
-
-    auto finalize = [&timestampComparator](StySection& section) {
-        for (auto& note : section.notes) {
-            note.timestamp -= section.startQuarter;
-            // Notes never closed by a note-off (e.g. cut at a section
-            // boundary) would stay zero-length; give them the same minimum
-            // gate as closed hits
-            note.duration = std::max(note.duration, 0.05);
-        }
-
-        std::sort(section.notes.begin(), section.notes.end(), timestampComparator);
-    };
 
     auto beat = std::unique_ptr<BeatDescription>(new BeatDescription());
-    beat->name = styleName.empty() ? file.stem().string() : styleName;
+    beat->name = file.stem().string();
     beat->group = "Yamaha";
-    beat->bpm = static_cast<float>(60.0 / mainSecondsPerQuarter);
-    beat->quartersPerBar = static_cast<double>(quarterPerBars);
-    beat->signature = { signatureNum, signatureDenom };
+    beat->bpm = 120.0f;
+    beat->quartersPerBar = 4.0;
+    beat->signature = { 4, 4 };
 
+    const auto isRhythmChannel = rhythmChannels(data);
+    bool hasName { false };
+    bool hasTempo { false };
+    std::vector<Section> sections;
+    Section current; // kind None until the first section marker
+
+    for (const auto& [tick, evt] : eventsInTickOrder(*midiFile)) {
+        const double time = static_cast<double>(tick) / ticksPerQuarter;
+
+        if (evt->type == fmidi_event_meta) {
+            if (auto qpb = getQuarterPerBars(*evt)) {
+                beat->quartersPerBar = *qpb;
+                beat->signature = { evt->data[1], 1 << evt->data[2] };
+            } else if (auto spq = getSecondsPerQuarter(*evt)) {
+                // Later tempo changes are ritardandos and the like
+                if (!hasTempo)
+                    beat->bpm = static_cast<float>(60.0 / *spq);
+
+                hasTempo = true;
+            } else if (evt->data[0] == 0x03 && !hasName) {
+                // Track name: the style name, unless it is a format marker
+                const auto name = metaText(*evt);
+                const auto lower = lowercased(name);
+                if (!name.empty() && lower.compare(0, 3, "sff") != 0 && lower != "sint") {
+                    beat->name = name;
+                    hasName = true;
+                }
+            } else if (evt->data[0] == 0x06) {
+                // Marker: ends the current section, and starts a new one if
+                // it names one
+                if (current.kind != SectionKind::None)
+                    sections.push_back(std::move(current));
+
+                current = classifyMarker(metaText(*evt));
+                current.start = time;
+            }
+            continue;
+        }
+
+        if (evt->type != fmidi_event_message || current.kind == SectionKind::None)
+            continue;
+
+        if (!isRhythmChannel[midi::channel(evt->data[0])])
+            continue;
+
+        const uint8_t status = midi::status(evt->data[0]);
+        const uint8_t number = foldIntoGmRange(evt->data[1]);
+        const double sectionTime = time - current.start;
+        if (status == midi::noteOn && evt->data[2] > 0)
+            current.notes.emplace_back(sectionTime, 0.0, number, evt->data[2] / 127.0f);
+        else if (status == midi::noteOn || status == midi::noteOff)
+            closeNote(current.notes, number, sectionTime);
+    }
+
+    if (current.kind != SectionKind::None)
+        sections.push_back(std::move(current));
+
+    float velocitySum { 0.0f };
+    size_t noteCount { 0 };
+    for (const auto& section : sections) {
+        for (const auto& note : section.notes) {
+            velocitySum += note.velocity;
+            ++noteCount;
+        }
+    }
+
+    if (noteCount == 0) {
+        error = BeatDescriptionError::InvalidStyleFile;
+        return {};
+    }
+
+    const float velocityGain = std::clamp(targetAverageVelocity * noteCount / velocitySum, 1.0f, maximumVelocityGain);
     for (auto& section : sections) {
-        finalize(section);
+        for (auto& note : section.notes) {
+            note.velocity = std::min(1.0f, note.velocity * velocityGain);
+            note.duration = std::max(note.duration, minimumDuration);
+        }
+    }
+
+    // The first intro and ending are kept, and each main becomes a part
+    for (auto& section : sections) {
+        if (section.notes.empty())
+            continue;
 
         switch (section.kind) {
-        case StySectionKind::Intro:
-            if (!beat->intro && !section.notes.empty())
+        case SectionKind::Intro:
+            if (!beat->intro)
                 beat->intro = std::move(section.notes);
 
             break;
-        case StySectionKind::Ending:
-            if (!beat->ending && !section.notes.empty())
+        case SectionKind::Ending:
+            if (!beat->ending)
                 beat->ending = std::move(section.notes);
 
             break;
-        case StySectionKind::Main:
-            if (section.notes.empty())
-                break;
-
-            {
-                Part part;
-                part.name = section.name;
-                part.mainLoop = std::move(section.notes);
-                beat->parts.push_back(std::move(part));
-            }
+        case SectionKind::Main:
+            beat->parts.push_back({ section.name, std::move(section.notes), {}, {} });
             break;
-        case StySectionKind::Fill:
-            if (section.notes.empty() || beat->parts.empty())
-                break;
-
-            {
-                // A "Fill In XY" plays when going from section X to section Y;
-                // attach it to the part it is played from.
-                auto it = std::find_if(beat->parts.begin(), beat->parts.end(),
-                    [&section](const Part& part) {
-                        return trailingLetter(part.name) == section.fillFrom;
-                    });
-                if (it == beat->parts.end())
-                    it = beat->parts.begin();
-
-                it->fills.push_back(std::move(section.notes));
-            }
-            break;
-        case StySectionKind::None:
+        case SectionKind::Fill:
+        case SectionKind::None:
             break;
         }
     }
@@ -510,6 +345,18 @@ std::unique_ptr<BeatDescription> BeatDescription::buildFromStyFile(const fs::pat
     if (beat->parts.empty()) {
         error = BeatDescriptionError::NoParts;
         return {};
+    }
+
+    // Now that the parts are known, a "Fill In XY" becomes a fill of the
+    // part X it is played from; fills of a part without drums are dropped
+    std::map<char, Part*> partByLetter;
+    for (auto& part : beat->parts)
+        partByLetter.emplace(classifyMarker(part.name).letter, &part);
+
+    for (auto& section : sections) {
+        const auto part = partByLetter.find(section.letter);
+        if (section.kind == SectionKind::Fill && !section.notes.empty() && part != partByLetter.end())
+            part->second->fills.push_back(std::move(section.notes));
     }
 
     return beat;
