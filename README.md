@@ -53,6 +53,22 @@ You can also use a description within the JSON file.
 Check out the included beats in the `beats` directory for this.
 There is a development tool that serialize a JSON with midi files to a *monolithic* JSON file in `tools/serialize`.
 
+Yamaha style files (`.sty`) can be converted to this format with the
+`batteur-sty2json` development tool in `tools/sty2batteur`:
+
+```sh
+batteur-sty2json MyStyle.sty MyStyle.json   # or print to the standard output
+```
+
+Only the MIDI part of the style is read (the proprietary chunks Yamaha appends
+after it are ignored), and only the drum channel (MIDI channel 10) is kept.
+The sections delimited by the style markers become the beat: `Main A`..`Main D`
+are the parts, `Fill In XY` sections are fills of the part they are played from
+(`Fill In BA` is the break), and the first `Intro` and `Ending` sections become
+the intro and ending. The tempo and time signature of the style set the `bpm`
+and `quarters_per_bar` of the beat, and converted beats are grouped under
+`"Yamaha"`.
+
 ## LV2 plugin behavior
 
 The LV2 plugin works as follows.

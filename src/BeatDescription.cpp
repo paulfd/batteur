@@ -31,6 +31,9 @@ std::string BeatDescriptionErrorCategory::message(int ev) const
     case batteur::BeatDescriptionError::NoParts:
         return "No parts found in the JSON dictionary";
 
+    case batteur::BeatDescriptionError::InvalidStyleFile:
+        return "Not a readable Yamaha style file";
+
     default:
         return "Unknown error";
     }

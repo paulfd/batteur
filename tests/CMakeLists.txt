@@ -5,6 +5,7 @@ set(BATTEUR_TEST_SOURCES
     FileReadingT.cpp
     HelpersT.cpp
     PlayerT.cpp
+    StyFileT.cpp
     WrapperT.cpp
     ../src/wrapper.cpp
     main.cpp
