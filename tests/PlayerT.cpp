@@ -294,6 +294,20 @@ TEST_CASE("[Player] The main loop keeps looping")
     REQUIRE( fixture.player.getState() == Player::State::Playing );
 }
 
+TEST_CASE("[Player] A loop holding only a downbeat lasts a bar")
+{
+    // Its last note sits on its first downbeat, so it spans zero bars
+    auto beat = makeBeat();
+    beat.parts[0].mainLoop = makeSequence(firstPartNote, { 0.0 });
+    Fixture fixture { beat };
+    fixture.player.start();
+
+    fixture.recorder.run(fixture.player, almost(4 * samplesPerBar));
+    const auto onsets = fixture.recorder.onsetsOf(firstPartNote);
+    REQUIRE( onsets.size() == 4 );
+    REQUIRE( onsets[3] == Approx(3 * samplesPerBar).margin(1) );
+}
+
 TEST_CASE("[Player] Playback is independent of the block size")
 {
     auto beat = makeBeat();

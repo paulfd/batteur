@@ -5,10 +5,16 @@
 
 std::optional<double> getQuarterPerBars(const fmidi_event_t& evt)
 {
-    if (evt.data[0] != 0x58)
+    // Numerator, then the denominator as a power of 2 (up to 64th notes)
+    if (evt.data[0] != 0x58 || evt.datalen < 3)
         return {};
 
-    return static_cast<double>(evt.data[1]) / static_cast<double>(1 << (evt.data[2] - 2));
+    const int numerator { evt.data[1] };
+    const int denominatorPower { evt.data[2] };
+    if (numerator == 0 || denominatorPower > 6)
+        return {};
+
+    return numerator * 4.0 / (1 << denominatorPower);
 }
 
 std::optional<double> getSecondsPerQuarter(const fmidi_event_t& evt)
@@ -18,6 +24,9 @@ std::optional<double> getSecondsPerQuarter(const fmidi_event_t& evt)
 
     const uint8_t* d24 = &evt.data[1];
     const uint32_t tempo = (d24[0] << 16) | (d24[1] << 8) | d24[2];
+    if (tempo == 0)
+        return {};
+
     return 1e-6 * tempo;
 }
 
@@ -46,13 +55,13 @@ tl::expected<batteur::Sequence, ReadingError> readSequenceFromFile(const nlohman
     // Zero has a meaning internally
     const unsigned bars { b == json.end() ? 0 : b->get<unsigned>() };
 
-    const auto updateIgnored = [ignoreBars] (unsigned qpb) -> double {
-        return static_cast<double>(qpb * ignoreBars);
+    const auto updateIgnored = [ignoreBars] (double qpb) -> double {
+        return qpb * ignoreBars;
     };
 
-    const auto updateEnd = [ignoreBars, bars] (unsigned qpb) -> double {
+    const auto updateEnd = [ignoreBars, bars] (double qpb) -> double {
         if (bars > 0)
-            return static_cast<double>(qpb *(ignoreBars + bars));
+            return qpb * (ignoreBars + bars);
         else
             return 0.0;
     };
@@ -68,7 +77,7 @@ tl::expected<batteur::Sequence, ReadingError> readSequenceFromFile(const nlohman
 
     fmidi_seq_u midiSequencer { fmidi_seq_new(midiFile.get()) };
     fmidi_seq_event_t event;
-    unsigned quarterPerBars { 4 };
+    double quarterPerBars { 4.0 };
     double secondsPerQuarter { 0.5 };
     auto ignoredQuarters = updateIgnored(quarterPerBars);
     auto fileEnd = updateEnd(quarterPerBars);

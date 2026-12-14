@@ -1,6 +1,7 @@
 #include "Player.h"
 #include "BeatDescription.h"
 #include "MathHelpers.h"
+#include <algorithm>
 #include <cmath>
 
 namespace batteur {
@@ -193,8 +194,10 @@ void Player::tick(int sampleCount)
                 continue;
             }
 
-            const auto sequenceDuration = 
-                barCount(*current, currentQPB) * currentQPB;
+            // A sequence lasts at least one bar: one whose notes all sit
+            // on its first downbeat would otherwise loop without advancing
+            const auto sequenceDuration =
+                std::max(barCount(*current, currentQPB), 1.0) * currentQPB;
 
             if (blockEnd < sequenceDuration) {
                 position = blockEnd;

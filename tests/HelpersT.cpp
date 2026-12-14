@@ -94,6 +94,8 @@ TEST_CASE("[Midi] Time signature meta event")
         { { 0x58, 12, 3, 24, 8 }, 6.0 },
         { { 0x58, 7, 3, 24, 8 }, 3.5 },
         { { 0x58, 5, 4, 24, 8 }, 1.25 },
+        { { 0x58, 2, 1, 24, 8 }, 4.0 }, // cut time
+        { { 0x58, 3, 0, 24, 8 }, 12.0 },
     }));
 
     const MetaEvent evt { data };
@@ -103,6 +105,17 @@ TEST_CASE("[Midi] Time signature meta event")
     // A tempo event is not a time signature
     const MetaEvent tempo {{ 0x51, 0x07, 0xA1, 0x20 }};
     REQUIRE( !getQuarterPerBars(*tempo) );
+}
+
+TEST_CASE("[Midi] Invalid time signature meta events")
+{
+    const auto data = GENERATE(as<std::vector<uint8_t>> {},
+        std::vector<uint8_t> { 0x58, 4 }, // truncated
+        std::vector<uint8_t> { 0x58, 0, 2, 24, 8 }, // no beats
+        std::vector<uint8_t> { 0x58, 4, 200, 24, 8 }); // absurd denominator
+
+    const MetaEvent evt { data };
+    REQUIRE( !getQuarterPerBars(*evt) );
 }
 
 TEST_CASE("[Midi] Tempo meta event")
@@ -124,6 +137,12 @@ TEST_CASE("[Midi] Tempo meta event")
     SECTION("Not a tempo event")
     {
         const MetaEvent evt {{ 0x58, 4, 2, 24, 8 }};
+        REQUIRE( !getSecondsPerQuarter(*evt) );
+    }
+
+    SECTION("Null tempo")
+    {
+        const MetaEvent evt {{ 0x51, 0x00, 0x00, 0x00 }};
         REQUIRE( !getSecondsPerQuarter(*evt) );
     }
 
