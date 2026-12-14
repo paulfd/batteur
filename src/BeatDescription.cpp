@@ -5,6 +5,7 @@
 #include "FileReadingHelpers.h"
 #include <nlohmann/json.hpp>
 #include "StyFile.h"
+#include <algorithm>
 #include <iterator>
 #include <vector>
 
@@ -57,9 +58,9 @@ namespace batteur{
 double barCount(const Sequence& sequence, double quartersPerBar)
 {
     if (sequence.empty())
-        return 0.0;
+        return sequence.bars;
 
-    return std::ceil(sequence.back().timestamp / quartersPerBar);
+    return std::max(sequence.bars, std::ceil(sequence.back().timestamp / quartersPerBar));
 }
 
 void alignSequenceEnd(Sequence& sequence, double numBars, double quartersPerBar)

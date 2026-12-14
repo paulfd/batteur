@@ -170,6 +170,14 @@ TEST_CASE("[Sequences] barCount")
     REQUIRE( barCount(sequenceAt({ 0.0, 3.0 }), 3.5) == 1.0 );
     REQUIRE( barCount(sequenceAt({ 0.0, 4.0 }), 3.5) == 2.0 );
     REQUIRE( barCount(sequenceAt({ 0.0, 5.0 }), 6.0) == 1.0 );
+
+    // An explicit length can add silent bars, but not cut notes
+    auto silentBar = sequenceAt({ 0.0, 1.0 });
+    silentBar.bars = 2.0;
+    REQUIRE( barCount(silentBar, 4.0) == 2.0 );
+    auto tooShort = sequenceAt({ 0.0, 5.0 });
+    tooShort.bars = 1.0;
+    REQUIRE( barCount(tooShort, 4.0) == 2.0 );
 }
 
 TEST_CASE("[Sequences] alignSequenceEnd")

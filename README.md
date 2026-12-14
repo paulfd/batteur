@@ -49,6 +49,15 @@ This is how it should look for now:
 }
 ```
 
+A sequence lasts up to the end of the bar holding its last note. `"bars"`
+gives it an explicit length instead, that can end with silent bars. MIDI files
+are cut after that many bars (once `"ignore_bars"` are skipped); for notes
+described within the JSON file (see below), a length too short for them is
+ignored.
+An intro, fill or transition with an explicit length is played in full, the
+next sequence starting on the following bar; without one, the next sequence
+takes over right after its last note, at the same place in the bar.
+
 You can also use a description within the JSON file.
 Check out the included beats in the `beats` directory for this.
 There is a development tool that serialize a JSON with midi files to a *monolithic* JSON file in `tools/serialize`:

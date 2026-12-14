@@ -35,6 +35,10 @@ static void printSequence(std::ostream& out, const Sequence& sequence, int paddi
         return;
 
     fmt::print(out, "{{\n");
+    if (sequence.bars > 0.0) {
+        pad(out, paddingLevel + 1);
+        fmt::print(out, "\"bars\": {},\n", sequence.bars);
+    }
     pad(out, paddingLevel + 1);
     fmt::print(out, "\"notes\": [\n");
     pad(out, paddingLevel + 2);
