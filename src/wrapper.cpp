@@ -1,6 +1,8 @@
 #include "batteur.h"
 #include "BeatDescription.h"
 #include "Player.h"
+#include <algorithm>
+#include <cctype>
 
 #ifdef __cplusplus
 extern "C" {
@@ -8,8 +10,22 @@ extern "C" {
 
 batteur_beat_t* batteur_load_beat(const char* filename)
 {
+    if (!filename)
+        return NULL;
+
     std::error_code ec;
-    auto beat = batteur::BeatDescription::buildFromFile(filename, ec);
+    std::unique_ptr<batteur::BeatDescription> beat;
+
+    // Yamaha style files are loaded directly, other files are JSON descriptions
+    auto extension = fs::path(filename).extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+    if (extension == ".sty")
+        beat = batteur::BeatDescription::buildFromStyFile(filename, ec);
+    else
+        beat = batteur::BeatDescription::buildFromFile(filename, ec);
+
     if (ec)
         return NULL;
 

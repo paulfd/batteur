@@ -69,6 +69,10 @@ the intro and ending. The tempo and time signature of the style set the `bpm`
 and `quarters_per_bar` of the beat, and converted beats are grouped under
 `"Yamaha"`.
 
+A `.sty` file can also be loaded directly, without converting it first:
+`batteur_load_beat()` (and therefore the LV2 plug-in) accepts `.sty` files
+alongside JSON beat descriptions.
+
 ## LV2 plugin behavior
 
 The LV2 plugin works as follows.
