@@ -1,4 +1,5 @@
 #include "batteur.h"
+#include "StyFixtures.h"
 #include <filesystem>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -179,6 +180,26 @@ TEST_CASE("[Wrapper] Loading a beat from a file")
     REQUIRE( std::string(batteur_get_beat_name(beat)) == "Slow shuffle" );
     REQUIRE( batteur_get_total_parts(beat) == 2 );
     batteur_free_beat(beat);
+}
+
+TEST_CASE("[Wrapper] Loading a Yamaha style file directly")
+{
+    const auto path = batteur_test::styleFixturePath("test_style.sty").string();
+    auto* beat = batteur_load_beat(path.c_str());
+    REQUIRE( beat != nullptr );
+    REQUIRE( std::string(batteur_get_beat_name(beat)) == "Test Style" );
+    REQUIRE( batteur_get_total_parts(beat) == 2 );
+    REQUIRE( std::string(batteur_get_part_name(beat, 0)) == "Main A" );
+    REQUIRE( batteur_get_total_fills(beat, 0) == 1 );
+    REQUIRE( batteur_get_total_fills(beat, 1) == 0 );
+    REQUIRE( batteur_get_time_numerator(beat) == 4 );
+    REQUIRE( batteur_get_time_denominator(beat) == 4 );
+    batteur_free_beat(beat);
+
+    // A MIDI file without style sections is not a beat
+    const auto midi = (fs::current_path() / "tests/files/test_file_1.mid").string();
+    REQUIRE( batteur_load_beat(midi.c_str()) == nullptr );
+    REQUIRE( batteur_load_beat(nullptr) == nullptr );
 }
 
 TEST_CASE("[Wrapper] Beat introspection")

@@ -98,6 +98,8 @@ TEST_CASE("[Files] ReadSequence errors")
         { R"({"filename": "test_file_1.mid", "ignore_bars": -4})", ReadingError::WrongIgnoreBars },
         { R"({"filename": "test_file_1.mid", "bars": -4})", ReadingError::WrongBars },
         { R"({"filename": "test_file_3.mid", "bars": 0})", ReadingError::ZeroBars },
+        { R"({"notes": [{ "time": 0.0, "duration": 0.5, "number": 36, "velocity": 0.5 }], "bars": 1.5})", ReadingError::WrongBars },
+        { R"({"notes": [{ "time": 0.0, "duration": 0.5, "number": 36, "velocity": 0.5 }], "bars": 0})", ReadingError::ZeroBars },
         // Everything in the file is ignored, or falls outside the kept bars
         { R"({"filename": "test_file_1.mid", "ignore_bars": 60})", ReadingError::NoDataRead },
         { R"({"filename": "test_file_2.mid", "ignore_bars": 1, "bars": 1})", ReadingError::NoDataRead },
@@ -128,6 +130,34 @@ TEST_CASE("[Files] ReadMidiFile")
     REQUIRE( batteur::barCount(*f, 4) == bars );
     // Timestamps come out of the sequencer in order
     REQUIRE( sortedByTimestamp(*f) );
+}
+
+TEST_CASE("[Files] Sequences can end with silent bars")
+{
+    SECTION("Note lists")
+    {
+        const auto f = read(R"({
+            "notes": [{ "time": 0.0, "duration": 0.5, "number": 36, "velocity": 0.5 }],
+            "bars": 2
+        })");
+        REQUIRE( f.has_value() );
+        REQUIRE( f->bars == 2u );
+        REQUIRE( batteur::barCount(*f, 4) == 2 );
+    }
+
+    SECTION("MIDI files last the bars they are cut to")
+    {
+        const auto f = read(R"({"filename": "test_file_1.mid", "bars": 3})");
+        REQUIRE( f.has_value() );
+        REQUIRE( batteur::barCount(*f, 4) == 3 );
+    }
+
+    SECTION("Without an explicit length")
+    {
+        const auto f = read(R"({"filename": "test_file_1.mid"})");
+        REQUIRE( f.has_value() );
+        REQUIRE( f->bars == 0u );
+    }
 }
 
 TEST_CASE("[Files] ReadMidiFile bar selection")

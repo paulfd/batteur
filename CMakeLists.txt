@@ -32,6 +32,7 @@ set (BATTEUR_SOURCES
     src/BeatDescription.cpp
     src/FileReadingHelpers.cpp
     src/Player.cpp
+    src/StyFile.cpp
 )
 
 # Internal object library, linked into the tests and the LV2 plug-in

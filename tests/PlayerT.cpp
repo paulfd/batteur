@@ -294,6 +294,116 @@ TEST_CASE("[Player] The main loop keeps looping")
     REQUIRE( fixture.player.getState() == Player::State::Playing );
 }
 
+TEST_CASE("[Player] A loop holding only a downbeat lasts a bar")
+{
+    // Its last note sits on its first downbeat, so it spans zero bars
+    auto beat = makeBeat();
+    beat.parts[0].mainLoop = makeSequence(firstPartNote, { 0.0 });
+    Fixture fixture { beat };
+    fixture.player.start();
+
+    fixture.recorder.run(fixture.player, almost(4 * samplesPerBar));
+    const auto onsets = fixture.recorder.onsetsOf(firstPartNote);
+    REQUIRE( onsets.size() == 4 );
+    REQUIRE( onsets[3] == Approx(3 * samplesPerBar).margin(1) );
+}
+
+TEST_CASE("[Player] Sequences with an explicit length end with silent bars")
+{
+    auto beat = makeBeat();
+
+    SECTION("A loop")
+    {
+        beat.parts[0].mainLoop.bars = 2u;
+        Fixture fixture { beat };
+        fixture.player.start();
+
+        fixture.recorder.run(fixture.player, almost(4 * samplesPerBar));
+        const auto onsets = fixture.recorder.onsetsOf(firstPartNote);
+        REQUIRE( onsets.size() == 8 );
+        REQUIRE( onsets[4] == Approx(2 * samplesPerBar).margin(1) );
+    }
+
+    SECTION("An intro is played in full before the main loop starts on its first beat")
+    {
+        beat.intro = makeSequence(introNote, { 0.0, 1.0, 2.0 });
+        beat.intro->bars = 2u;
+        Fixture fixture { beat };
+        fixture.player.start();
+
+        fixture.recorder.run(fixture.player, almost(3 * samplesPerBar));
+        REQUIRE( fixture.recorder.countOf(introNote) == 3 );
+        const auto onsets = fixture.recorder.onsetsOf(firstPartNote);
+        REQUIRE( onsets.size() == 4 );
+        REQUIRE( onsets[0] == Approx(2 * samplesPerBar).margin(1) );
+    }
+
+    SECTION("A fill is played in full before returning to the main loop")
+    {
+        auto fill = makeSequence(firstFillNote, { 0.0, 1.0, 2.0 });
+        fill.bars = 2u;
+        beat.parts[0].fills.push_back(fill);
+        Fixture fixture { beat };
+        fixture.player.start();
+
+        fixture.recorder.run(fixture.player, samplesPerQuarter / 2);
+        fixture.player.fillIn();
+        fixture.recorder.run(fixture.player, almost(4 * samplesPerBar));
+
+        // Triggered at 0.5, the fill joins mid-bar (playing 1.0 and 2.0) and
+        // holds its silent second bar until bar 2
+        const auto fillOnsets = fixture.recorder.onsetsOf(firstFillNote);
+        REQUIRE( fillOnsets.size() == 2 );
+        REQUIRE( fillOnsets[0] == Approx(1 * samplesPerQuarter).margin(1) );
+        REQUIRE( fillOnsets[1] == Approx(2 * samplesPerQuarter).margin(1) );
+        const auto mainOnsets = fixture.recorder.onsetsOf(firstPartNote);
+        const auto afterFill = std::find_if(mainOnsets.begin(), mainOnsets.end(),
+            [&](long long t) { return t > fillOnsets.back(); });
+        REQUIRE( afterFill != mainOnsets.end() );
+        REQUIRE( *afterFill == Approx(2 * samplesPerBar).margin(1) );
+    }
+
+    SECTION("A transition is played in full before entering the next part")
+    {
+        auto twoPart = makeTwoPartBeat();
+        auto transition = makeSequence(transitionNote, { 0.0, 1.0, 2.0 });
+        transition.bars = 2u;
+        twoPart.parts[0].transition = transition;
+        Fixture fixture { twoPart };
+        fixture.player.start();
+
+        fixture.recorder.run(fixture.player, samplesPerQuarter / 2);
+        fixture.player.next();
+        fixture.recorder.run(fixture.player, almost(4 * samplesPerBar));
+
+        const auto transitionOnsets = fixture.recorder.onsetsOf(transitionNote);
+        REQUIRE( transitionOnsets.size() == 2 );
+        REQUIRE( transitionOnsets[0] == Approx(1 * samplesPerQuarter).margin(1) );
+        REQUIRE( transitionOnsets[1] == Approx(2 * samplesPerQuarter).margin(1) );
+        const auto secondOnsets = fixture.recorder.onsetsOf(secondPartNote);
+        REQUIRE( !secondOnsets.empty() );
+        REQUIRE( secondOnsets[0] == Approx(2 * samplesPerBar).margin(1) );
+    }
+
+    SECTION("Non-dyadic quarters per bar do not skip the first bar after an explicit-length intro")
+    {
+        beat.signature = { 5, 3 };
+        beat.quartersPerBar = 20.0 / 3.0;
+        const int nonDyadicBarSamples = static_cast<int>(beat.quartersPerBar * samplesPerQuarter);
+        beat.intro = makeSequence(introNote, { 0.0, 1.0 });
+        beat.intro->bars = 3u;
+        beat.parts[0].mainLoop = makeSequence(firstPartNote, { 0.0, 2.0 });
+        Fixture fixture { beat };
+        fixture.player.start();
+
+        fixture.recorder.run(fixture.player, 4 * nonDyadicBarSamples - samplesPerQuarter / 2);
+        const auto mainOnsets = fixture.recorder.onsetsOf(firstPartNote);
+        REQUIRE( mainOnsets.size() == 2 );
+        REQUIRE( mainOnsets[0] == Approx(3 * nonDyadicBarSamples).margin(2) );
+        REQUIRE( mainOnsets[1] == Approx(3 * nonDyadicBarSamples + 2 * samplesPerQuarter).margin(2) );
+    }
+}
+
 TEST_CASE("[Player] Playback is independent of the block size")
 {
     auto beat = makeBeat();
