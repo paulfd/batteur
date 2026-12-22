@@ -267,7 +267,9 @@ TEST_CASE("[Sty] Sections")
 
     SECTION("Fills leading to another part are transitions")
     {
-        REQUIRE( !beat->parts[0].transition );
+        // There is no Fill In AB: the fill of Main B leads to it
+        REQUIRE( beat->parts[0].transition.has_value() );
+        REQUIRE( findNote(*beat->parts[0].transition, 47, 0.0) != nullptr );
         REQUIRE( beat->parts[1].transition.has_value() );
         REQUIRE( findNote(*beat->parts[1].transition, 50, 0.0) != nullptr );
         REQUIRE( findNote(*beat->parts[1].transition, 49, 3.0) != nullptr );
@@ -455,6 +457,45 @@ TEST_CASE("[Sty] Style edge cases")
         REQUIRE( findNote(mainC, 39, 1.0) != nullptr ); // Finger Snap
         REQUIRE( findNote(mainC, 38, 1.5) != nullptr ); // Snare Roll
         REQUIRE( findNote(mainC, 75, 2.0) != nullptr ); // Castanet
+    }
+}
+
+TEST_CASE("[Sty] Four part styles")
+{
+    const auto beat = loadStyle("test_style_four_parts.sty");
+    REQUIRE( beat->parts.size() == 4 );
+
+    SECTION("Transitions are the fills of the next part")
+    {
+        const uint8_t nextFill[] { 46, 47, 48, 45 };
+        for (size_t i = 0; i < 4; ++i) {
+            CAPTURE( i );
+            const auto& transition = beat->parts[i].transition;
+            REQUIRE( transition.has_value() );
+            REQUIRE( transition->bars == 1u );
+            REQUIRE( transition->size() == 1 );
+            REQUIRE( findNote(*transition, nextFill[i], 0.0) != nullptr );
+            REQUIRE( beat->parts[i].fills.size() == 2 );
+        }
+    }
+
+    SECTION("Layered hits are merged into the loudest, and flams are kept")
+    {
+        const auto& mainA = beat->parts[0].mainLoop;
+        REQUIRE( mainA.size() == 4 );
+        const auto kick = findNote(mainA, 36, 0.0);
+        const auto snare = findNote(mainA, 38, 1.0);
+        REQUIRE( kick != nullptr );
+        REQUIRE( snare != nullptr );
+        REQUIRE( snare->velocity == Approx(kick->velocity * 1.1f) );
+        REQUIRE( snare->duration == Approx(0.5) );
+
+        const auto grace = findNote(mainA, 40, 3.0 - 1.0 / 32.0);
+        const auto main = findNote(mainA, 40, 3.0);
+        REQUIRE( grace != nullptr );
+        REQUIRE( main != nullptr );
+        // The grace note ends before the hit it leads to
+        REQUIRE( grace->duration == Approx(1.0 / 32.0) );
     }
 }
 

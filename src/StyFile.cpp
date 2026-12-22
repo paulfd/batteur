@@ -8,7 +8,9 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -445,6 +447,46 @@ void forEachSequence(batteur::BeatDescription& beat, F&& f)
     }
 }
 
+// Layered drums, from the two rhythm channels or from sounds folded onto the
+// same number, play as a single hit: keep the loudest. The tolerance is below
+// the spacing of flams, which are left as they are.
+void mergeSimultaneousHits(batteur::Sequence& sequence)
+{
+    constexpr double tolerance { 0.015 };
+    std::array<int, 128> lastHit;
+    lastHit.fill(-1);
+    size_t kept { 0 };
+    for (size_t i = 0; i < sequence.size(); ++i) {
+        const batteur::Note note = sequence[i];
+        int& last = lastHit[note.number];
+        if (last >= 0 && note.timestamp - sequence[static_cast<size_t>(last)].timestamp <= tolerance) {
+            auto& hit = sequence[static_cast<size_t>(last)];
+            const double end = std::max(hit.timestamp + hit.duration, note.timestamp + note.duration);
+            hit.duration = end - hit.timestamp;
+            hit.velocity = std::max(hit.velocity, note.velocity);
+            continue;
+        }
+
+        last = static_cast<int>(kept);
+        sequence[kept++] = note;
+    }
+
+    sequence.erase(sequence.begin() + static_cast<std::ptrdiff_t>(kept), sequence.end());
+}
+
+// Lengthen notes that are too short, up to the next hit of the same drum: the
+// note-off of a grace note must not cut the hit it leads to.
+void enforceMinimumDurations(batteur::Sequence& sequence)
+{
+    std::array<double, 128> nextHit;
+    nextHit.fill(std::numeric_limits<double>::infinity());
+    for (auto it = sequence.rbegin(); it != sequence.rend(); ++it) {
+        const double gap = nextHit[it->number] - it->timestamp;
+        it->duration = std::max(it->duration, std::min(minimumDuration, gap));
+        nextHit[it->number] = it->timestamp;
+    }
+}
+
 char variationSortKey(char letter)
 {
     return letter ? letter : 'Z';
@@ -620,6 +662,7 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
             continue;
 
         anyNotes = true;
+        mergeSimultaneousHits(section.notes);
         // Sections span whole bars, possibly ending with silent ones
         constexpr double tolerance { 1e-6 };
         const double rawBars = std::ceil((section.end - section.start) / beat->quartersPerBar - tolerance);
@@ -692,6 +735,7 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
     // A "Fill In XY" leading to the next part becomes that part's transition;
     // in 3/4-part styles "Fill In BA" is Yamaha's universal Break section, so
     // it and explicit Break markers are added as fills on every part.
+    std::vector<std::optional<Sequence>> ownFills(beat->parts.size());
     for (auto& section : sections) {
         if (section.kind != SectionKind::Fill || section.notes.empty())
             continue;
@@ -724,8 +768,24 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
             continue;
         }
 
-        if (partIt != partIndexByLetter.end())
+        if (partIt != partIndexByLetter.end()) {
+            if (!ownFills[partIt->second])
+                ownFills[partIt->second] = section.notes;
+
             beat->parts[partIt->second].fills.push_back(std::move(section.notes));
+        }
+    }
+
+    // Most styles only have a fill per part ("Fill In AA".."Fill In DD"), which
+    // arrangers play when switching to that part: use it as the transition from
+    // the previous one, or else the fill of the part being left.
+    for (size_t i = 0; beat->parts.size() > 1 && i < beat->parts.size(); ++i) {
+        auto& transition = beat->parts[i].transition;
+        if (!transition)
+            transition = ownFills[(i + 1) % ownFills.size()];
+
+        if (!transition)
+            transition = ownFills[i];
     }
 
     // Normalize loudness over kept sequences only, without clipping peaks
@@ -747,10 +807,10 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
     }
 
     forEachSequence(*beat, [&](Sequence& sequence) {
-        for (auto& note : sequence) {
+        for (auto& note : sequence)
             note.velocity = std::min(1.0f, note.velocity * velocityGain);
-            note.duration = std::max(note.duration, minimumDuration);
-        }
+
+        enforceMinimumDurations(sequence);
     });
 
     return beat;

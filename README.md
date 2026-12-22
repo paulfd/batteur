@@ -58,6 +58,9 @@ An intro, fill or transition with an explicit length is played in full, the
 next sequence starting on the following bar; without one, it lasts up to the
 end of the bar holding its last note (or hands over right away if it ends with
 a closing hit on the following bar line).
+Likewise, an ending with an explicit length starts on the next bar line. A fill
+or transition with one joins in right away at the current place in the bar, or
+waits for the next bar line when asked for in the last 0.7 quarter of a bar.
 
 You can also use a description within the JSON file.
 Check out the included beats in the `beats` directory for this.
@@ -92,13 +95,15 @@ per section (`CSEG`/`Sdec`). Drum sounds of the Yamaha (XG) drum map that have
 a General MIDI counterpart are played by it. The sections delimited by the
 style markers become the beat: `Main A`..`Main D` are the parts (ordered
 A..D), `Fill In XX` sections are fills of part X, `Fill In XY` sections
-leading to the next part become the transition of part X, `Break` (and
+leading to the next part become the transition of part X (without one, the fill
+of the next part is used, or else the one of part X), `Break` (and
 `Fill In BA` in 3/4-part styles) is added as a fill across all parts, and the
 first `Intro` and `Ending` sections (preferring variation A) with drums become
 the intro and ending. Every section keeps its length, rounded up to whole bars,
 even when it ends with silent bars. The initial time signature and tempo of the
 style set those of the beat, channel volume and expression (CC 7 / CC 11) are
-applied to preserve the rhythm mix, quiet styles are boosted toward the
+applied to preserve the rhythm mix, simultaneous hits of the same drum are
+merged into the loudest one, quiet styles are boosted toward the
 loudness of the built-in beats without clipping peaks, and converted beats are
 grouped under `"Yamaha"`. The test styles are generated on the fly by
 `tests/StyFixtures.cpp`.

@@ -510,6 +510,40 @@ Bytes testStyleEdgeCases()
     return t.smf(start);
 }
 
+Bytes testStyleFourParts()
+{
+    // The layout of most actual styles: four main sections with a fill each,
+    // "Fill In BA" being the break, and no fill leading to another part.
+    Track t;
+    t.tempo(0, 120);
+    t.timeSignature(0, 4, 2);
+    t.marker(0, "SFF1");
+    t.marker(0, "SInt");
+    uint32_t start = bar;
+    const char* mains[] { "Main A", "Main B", "Main C", "Main D" };
+    for (const char* name : mains) {
+        t.marker(start, name);
+        t.note(start, 36, 100, quarter);
+        // A snare layered over both rhythm channels, the quiet one first
+        t.note(start + quarter, 31, 30, quarter / 2, rhythm1);
+        t.note(start + quarter, 38, 110, quarter / 4);
+        // A flam, 1/32th of a quarter apart
+        t.note(start + 3 * quarter - quarter / 32, 40, 40, quarter / 32);
+        t.note(start + 3 * quarter, 40, 110, quarter / 4);
+        start += 2 * bar;
+    }
+
+    const char* fills[] { "Fill In AA", "Fill In BB", "Fill In CC", "Fill In DD", "Fill In BA" };
+    uint8_t number { 45 };
+    for (const char* name : fills) {
+        t.marker(start, name);
+        t.note(start, number++, 100, quarter);
+        start += bar;
+    }
+
+    return t.smf(start);
+}
+
 Bytes testStyleSmf1()
 {
     // SMF Type 1 with markers on track 0 and drum notes on track 1, with
@@ -570,6 +604,9 @@ std::vector<uint8_t> styleFixtureBytes(const std::string& filename)
 
     if (filename == "test_style_edge_cases.sty")
         return testStyleEdgeCases();
+
+    if (filename == "test_style_four_parts.sty")
+        return testStyleFourParts();
 
     if (filename == "test_style_smf1.sty")
         return testStyleSmf1();
