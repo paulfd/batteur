@@ -4,6 +4,8 @@
 #include <tl/expected.hpp>
 #include "FileReadingHelpers.h"
 #include <nlohmann/json.hpp>
+#include <algorithm>
+#include <cmath>
 
 using nlohmann::json;
 
@@ -53,7 +55,8 @@ double barCount(const Sequence& sequence, double quartersPerBar)
     if (sequence.empty())
         return 0.0;
 
-    return std::ceil(sequence.back().timestamp / quartersPerBar);
+    // Notes on the very first beat still make up a bar
+    return std::max(1.0, std::ceil(sequence.back().timestamp / quartersPerBar));
 }
 
 void alignSequenceEnd(Sequence& sequence, double numBars, double quartersPerBar)
@@ -154,6 +157,12 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
 
         if (auto seq = readSequenceByName(part, rootDirectory, "transition")) {
             newPart.transition = std::move(*seq);
+        }
+
+        const auto accent = part.find("accent");
+        if (accent != part.end()) {
+            if (auto read = readAccent(*accent))
+                newPart.accent = *read;
         }
         beat->parts.push_back(std::move(newPart));
     }

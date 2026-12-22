@@ -5,6 +5,23 @@
 
 namespace batteur {
 
+namespace {
+
+/// Fills usually end with a hit on the following bar line, possibly played a
+/// bit late. The next sequence starts along with it, rather than a bar later.
+bool endsWithClosingHit(const Sequence& sequence, double quartersPerBar)
+{
+    constexpr double maxLateness { 0.5 };
+    if (sequence.empty())
+        return true;
+
+    const double lastTimestamp = sequence.back().timestamp;
+    return lastTimestamp >= quartersPerBar
+        && std::fmod(lastTimestamp, quartersPerBar) <= maxLateness;
+}
+
+}
+
 Player::Player()
 {
     queuedSequences.reserve(4);
@@ -186,7 +203,8 @@ void Player::tick(int sampleCount)
         );
     
         if (noteIt == current->end()) {
-            if (queuedSequences.size() == 2 && state != State::Ending) {
+            const bool leavingSequence = queuedSequences.size() == 2 && state != State::Ending;
+            if (leavingSequence && endsWithClosingHit(*current, currentQPB)) {
                 // DBG("Exiting fill-in state: removing the top sequence");
                 eraseFrontSequence();
                 state = State::Playing;
@@ -203,7 +221,16 @@ void Player::tick(int sampleCount)
 
             blockEnd -= sequenceDuration;
             blockStart -= sequenceDuration; // will be negative but it's OK!
-            position = 0.0;
+            position = max(0.0, position - sequenceDuration);
+
+            if (leavingSequence) {
+                // DBG("Bar finished after a fill-in; starting the next sequence");
+                queuedSequences.erase(queuedSequences.begin());
+                current = queuedSequences.front();
+                noteIt = current->begin();
+                state = State::Playing;
+                continue;
+            }
 
             if (queuedSequences.size() == 1 && state == State::Ending) {
                 // DBG("Ending finished; resetting");

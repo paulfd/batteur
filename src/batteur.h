@@ -36,6 +36,8 @@ BATTEUR_EXPORTED_API  const char* batteur_get_beat_name(batteur_beat_t* beat);
 BATTEUR_EXPORTED_API  const char* batteur_get_part_name(batteur_beat_t* beat, int part_index);
 BATTEUR_EXPORTED_API  int batteur_get_total_parts(batteur_beat_t* beat);
 BATTEUR_EXPORTED_API  int batteur_get_total_fills(batteur_beat_t* beat, int part_index);
+/* Returns false and leaves the outputs untouched if the part has no accent */
+BATTEUR_EXPORTED_API  bool batteur_get_part_accent(batteur_beat_t* beat, int part_index, uint8_t* number, float* velocity);
 BATTEUR_EXPORTED_API  int batteur_get_time_numerator(batteur_beat_t* beat);
 BATTEUR_EXPORTED_API  int batteur_get_time_denominator(batteur_beat_t* beat);
 

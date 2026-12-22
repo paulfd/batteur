@@ -109,6 +109,13 @@ void printPart(const batteur::Part& part)
         printSequence(*part.transition);
     }
 
+    if (part.accent) {
+        fmt::print(",\n");
+        pad();
+        fmt::print("\"accent\": {{ \"number\": {}, \"velocity\": {:.3f} }}",
+            part.accent->number, part.accent->velocity);
+    }
+
     fmt::print("\n");
     paddingLevel--;
     pad();

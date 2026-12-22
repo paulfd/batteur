@@ -51,6 +51,15 @@ This is how it should look for now:
 
 You can also use a description within the JSON file.
 Check out the included beats in the `beats` directory for this.
+
+Each part can also have an accent, a note to play on demand on top of it such as a crash:
+
+```json
+"accent": { "number": 49, "velocity": 0.8 }
+```
+
+The velocity is optional.
+
 There is a development tool that serialize a JSON with midi files to a *monolithic* JSON file in `tools/serialize`.
 
 ## LV2 plugin behavior
@@ -59,7 +68,9 @@ The LV2 plugin works as follows.
 A short press on the main switch triggers a fill, a longer press moves to the next part.
 The fill duration tries to be a bit smart: if you press at the end of the bar, it will do a longer fill over the next bar.
 It also tries to adapt to different fill durations, although this could be improved.
+After a fill, a transition or the intro, the part starts from its beginning on the next bar.
 Double pressing the main switch will trigger the ending, which acts as a fill.
+The accent switch plays the accent of the current part, or the note set by the "Accent note" control if the part has none.
 
 ## Compilation
 
@@ -199,6 +210,9 @@ From an installed package (`cmake --install`):
 find_package(batteur CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE batteur::batteur)
 ```
+
+If batteur was built with `BATTEUR_SHARED=OFF`, the consuming project must enable
+the `CXX` language, even for a C program.
 
 A minimal wiring example lives in [`examples/play_beat.c`](examples/play_beat.c): load a
 beat description, create a player, set the sample rate and a note callback, start, and

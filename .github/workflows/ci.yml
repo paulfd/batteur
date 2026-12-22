@@ -118,6 +118,17 @@ jobs:
           EOF
           ./build-example/batteur-example "${{ runner.temp }}/beat.json" 2.0 | tee "${{ runner.temp }}/out.txt"
           grep -q "note  36" "${{ runner.temp }}/out.txt"
+      - name: Same with the static library
+        run: |
+          cmake -S . -B build-static -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DBATTEUR_SHARED=OFF -DBATTEUR_EXAMPLES=OFF
+          cmake --build build-static --parallel 2
+          cmake --install build-static --prefix "${{ runner.temp }}/batteur-static"
+          cmake -S examples -B build-example-static -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="${{ runner.temp }}/batteur-static"
+          cmake --build build-example-static --parallel 2
+          ./build-example-static/batteur-example "${{ runner.temp }}/beat.json" 2.0 | tee "${{ runner.temp }}/out-static.txt"
+          grep -q "note  36" "${{ runner.temp }}/out-static.txt"
 
   windows:
     name: Windows (x64)
