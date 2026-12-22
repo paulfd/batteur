@@ -137,6 +137,8 @@ TEST_CASE("[Midi] Tempo meta event")
 TEST_CASE("[Sequences] barCount")
 {
     REQUIRE( barCount(Sequence {}, 4.0) == 0.0 );
+    // Notes on the first beat only still make up a bar
+    REQUIRE( barCount(sequenceAt({ 0.0 }), 4.0) == 1.0 );
     // A sequence that ends right before the bar line still holds a single bar
     REQUIRE( barCount(sequenceAt({ 0.0, 1.0, 2.0, 3.0 }), 4.0) == 1.0 );
     REQUIRE( barCount(sequenceAt({ 0.0, 3.5 }), 4.0) == 1.0 );

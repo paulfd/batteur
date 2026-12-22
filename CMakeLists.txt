@@ -55,12 +55,21 @@ if (BATTEUR_SHARED)
     set_target_properties (batteur PROPERTIES
         SOVERSION ${PROJECT_VERSION_MAJOR}
         OUTPUT_NAME batteur
-        PUBLIC_HEADER "src/batteur.h"
     )
+    target_link_libraries(batteur PRIVATE batteur_objects)
 else()
-    add_library(batteur STATIC src/wrapper.cpp)
+    # The archive holds all the objects, so that the installed library does not
+    # refer to internal targets
+    add_library(batteur STATIC src/wrapper.cpp
+        $<TARGET_OBJECTS:batteur_objects>
+        $<TARGET_OBJECTS:batteur_fmidi>
+    )
+    target_include_directories(batteur PRIVATE
+        $<TARGET_PROPERTY:batteur_objects,INTERFACE_INCLUDE_DIRECTORIES>)
+    target_compile_definitions(batteur PRIVATE
+        $<TARGET_PROPERTY:batteur_objects,INTERFACE_COMPILE_DEFINITIONS>)
 endif()
-target_link_libraries(batteur PRIVATE batteur_objects)
+set_target_properties(batteur PROPERTIES PUBLIC_HEADER "src/batteur.h")
 target_include_directories(batteur PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>

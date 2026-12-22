@@ -461,6 +461,79 @@ TEST_CASE("[Player] Fill-ins go back to the main loop")
     REQUIRE( fixture.player.getCurrentSequence() == &beat.parts[0].mainLoop );
 }
 
+TEST_CASE("[Player] A loop with a single downbeat lasts a bar")
+{
+    auto beat = makeBeat();
+    beat.parts[0].mainLoop = makeSequence(firstPartNote, { 0.0 });
+
+    Fixture fixture { beat };
+    fixture.player.start();
+    fixture.recorder.run(fixture.player, almost(3 * samplesPerBar));
+
+    const auto onsets = fixture.recorder.onsetsOf(firstPartNote);
+    REQUIRE( onsets.size() == 3 );
+    for (int bar = 0; bar < 3; ++bar)
+        REQUIRE( std::abs(onsets[bar] - bar * samplesPerBar) <= 1 );
+}
+
+TEST_CASE("[Player] The main loop restarts on the bar after a fill or an intro")
+{
+    struct Ending {
+        std::vector<double> timestamps;
+        int bars;
+        double firstOnset; // in the main loop
+    };
+    const auto ending = GENERATE(
+        Ending { { 0.0, 1.0, 2.0, 3.0 }, 1, 0.0 }, // No final hit
+        Ending { { 0.0, 1.0, 2.0, 3.0, 4.0 }, 1, 0.0 }, // Final hit on the bar line
+        Ending { { 0.0, 1.0, 2.0, 3.0, 4.01 }, 1, 1.0 }, // Late hit, replacing the downbeat
+        Ending { { 0.0, 1.0, 2.0, 3.0, 5.0 }, 2, 0.0 }); // The second bar is almost empty
+    const int blockSize = GENERATE(64, 256, 1000);
+    const bool asIntro = GENERATE(true, false);
+    CAPTURE( ending.timestamps, blockSize, asIntro );
+
+    // A two bar loop, with a different note in each bar
+    auto beat = makeBeat();
+    beat.parts[0].mainLoop = makeSequence(firstPartNote, { 0.0, 1.0, 2.0, 3.0, 3.75 });
+    for (const auto& note : makeSequence(secondPartNote, { 4.0, 5.0, 6.0, 7.0 }))
+        beat.parts[0].mainLoop.push_back(note);
+
+    Sequence sequence;
+    for (double timestamp : ending.timestamps)
+        sequence.emplace_back(timestamp, 0.25, firstFillNote, 0.8f);
+    if (asIntro)
+        beat.intro = sequence;
+    else
+        beat.parts[0].fills.push_back(sequence);
+
+    Fixture fixture { beat };
+    fixture.player.start();
+    int startBar { 0 };
+    if (!asIntro) {
+        // Trigger the fill at the end of the loop, to start on the next bar
+        startBar = 2;
+        fixture.recorder.run(fixture.player, almost(2 * samplesPerBar), blockSize);
+        fixture.recorder.clear();
+        fixture.player.fillIn();
+    }
+    fixture.recorder.run(fixture.player, 4 * samplesPerBar, blockSize);
+    REQUIRE( fixture.player.getState() == Player::State::Playing );
+    REQUIRE( fixture.recorder.heard(firstFillNote) );
+
+    // Nothing from the loop is heard until the end of the fill. The downbeat
+    // on which the fill starts can come from either.
+    const auto resumesAt = [&](uint8_t number) {
+        for (long long time : fixture.recorder.onsetsOf(number))
+            if (time > startBar * samplesPerBar + 1)
+                return time;
+        return -1LL;
+    };
+    const long long loopStart = static_cast<long long>(startBar + ending.bars) * samplesPerBar;
+    const auto firstOnset = static_cast<long long>(ending.firstOnset * samplesPerQuarter);
+    REQUIRE( std::abs(resumesAt(firstPartNote) - loopStart - firstOnset) <= 1 );
+    REQUIRE( std::abs(resumesAt(secondPartNote) - loopStart - samplesPerBar) <= 1 );
+}
+
 TEST_CASE("[Player] Fills are cycled through in order")
 {
     auto beat = makeBeat();

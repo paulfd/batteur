@@ -4,6 +4,8 @@
 #include <tl/expected.hpp>
 #include "FileReadingHelpers.h"
 #include <nlohmann/json.hpp>
+#include <algorithm>
+#include <cmath>
 
 using nlohmann::json;
 
@@ -53,7 +55,8 @@ double barCount(const Sequence& sequence, double quartersPerBar)
     if (sequence.empty())
         return 0.0;
 
-    return std::ceil(sequence.back().timestamp / quartersPerBar);
+    // Notes on the very first beat still make up a bar
+    return std::max(1.0, std::ceil(sequence.back().timestamp / quartersPerBar));
 }
 
 void alignSequenceEnd(Sequence& sequence, double numBars, double quartersPerBar)

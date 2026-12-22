@@ -59,6 +59,7 @@ The LV2 plugin works as follows.
 A short press on the main switch triggers a fill, a longer press moves to the next part.
 The fill duration tries to be a bit smart: if you press at the end of the bar, it will do a longer fill over the next bar.
 It also tries to adapt to different fill durations, although this could be improved.
+After a fill, a transition or the intro, the part starts from its beginning on the next bar.
 Double pressing the main switch will trigger the ending, which acts as a fill.
 
 ## Compilation
@@ -199,6 +200,9 @@ From an installed package (`cmake --install`):
 find_package(batteur CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE batteur::batteur)
 ```
+
+If batteur was built with `BATTEUR_SHARED=OFF`, the consuming project must enable
+the `CXX` language, even for a C program.
 
 A minimal wiring example lives in [`examples/play_beat.c`](examples/play_beat.c): load a
 beat description, create a player, set the sample rate and a note callback, start, and
