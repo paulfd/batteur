@@ -815,6 +815,50 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
         enforceMinimumDurations(sequence);
     });
 
+    // Populate each part's accent from the crash/accent cymbals used in the style
+    constexpr std::array<uint8_t, 4> accentCymbals { 49, 57, 55, 52 };
+    const auto pickAccent = [&](const auto& collectMax) -> std::optional<Accent> {
+        for (uint8_t cymbal : accentCymbals) {
+            const float peak = collectMax(cymbal);
+            if (peak > 0.0f)
+                return Accent { cymbal, peak };
+        }
+
+        return std::nullopt;
+    };
+    const auto scanSequence = [](const Sequence& sequence, uint8_t cymbal, float& peak) {
+        for (const auto& note : sequence) {
+            if (note.number == cymbal && note.velocity > peak)
+                peak = note.velocity;
+        }
+    };
+    for (auto& part : beat->parts) {
+        part.accent = pickAccent([&](uint8_t cymbal) {
+            float peak { 0.0f };
+            for (const auto& fill : part.fills)
+                scanSequence(fill, cymbal, peak);
+
+            if (part.transition)
+                scanSequence(*part.transition, cymbal, peak);
+
+            scanSequence(part.mainLoop, cymbal, peak);
+            return peak;
+        });
+
+        if (!part.accent) {
+            part.accent = pickAccent([&](uint8_t cymbal) {
+                float peak { 0.0f };
+                if (beat->breakFill)
+                    scanSequence(*beat->breakFill, cymbal, peak);
+
+                if (beat->ending)
+                    scanSequence(*beat->ending, cymbal, peak);
+
+                return peak;
+            });
+        }
+    }
+
     return beat;
 }
 

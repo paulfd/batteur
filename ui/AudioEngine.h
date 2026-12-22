@@ -4,6 +4,7 @@
 #include "Player.h"
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -40,6 +41,8 @@ public:
     // UI-thread entry points
     bool loadSfzFile(const std::string& path);
     bool loadBeat(std::unique_ptr<batteur::BeatDescription> description);
+    void noteOn(uint8_t number, float velocity);
+    void noteOff(uint8_t number);
     void allOff();
     int activeVoices();
 

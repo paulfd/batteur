@@ -578,3 +578,35 @@ TEST_CASE("[Sty] SMF Type 1 style file")
     REQUIRE( findNote(*beat->ending, 49, 0.0) != nullptr );
 }
 
+TEST_CASE("[Sty] Crash cymbals populate part accents")
+{
+    SECTION("Own sequences take precedence over ending fallback")
+    {
+        const auto beat = loadStyle("test_style.sty");
+        REQUIRE( beat->parts.size() == 2 );
+        REQUIRE( beat->parts[0].accent.has_value() );
+        REQUIRE( beat->parts[1].accent.has_value() );
+        REQUIRE( beat->parts[0].accent->number == 49 );
+        REQUIRE( beat->parts[1].accent->number == 49 );
+
+        const auto mainBCrash = findNote(beat->parts[1].mainLoop, 49, 3.0);
+        const auto endingCrash = findNote(*beat->ending, 49, 0.0);
+        REQUIRE( mainBCrash != nullptr );
+        REQUIRE( endingCrash != nullptr );
+        REQUIRE( beat->parts[0].accent->velocity == Approx(endingCrash->velocity) );
+        REQUIRE( beat->parts[1].accent->velocity == Approx(mainBCrash->velocity) );
+        REQUIRE( beat->parts[0].accent->velocity > 0.0f );
+        REQUIRE( beat->parts[0].accent->velocity <= 1.0f );
+        REQUIRE( beat->parts[1].accent->velocity > 0.0f );
+        REQUIRE( beat->parts[1].accent->velocity <= 1.0f );
+    }
+
+    SECTION("Styles without crash cymbals leave part accents unset")
+    {
+        const auto beat = loadStyle("test_style_kits.sty");
+        REQUIRE( beat->parts.size() == 4 );
+        for (const auto& part : beat->parts)
+            REQUIRE( !part.accent.has_value() );
+    }
+}
+
