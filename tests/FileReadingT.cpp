@@ -254,6 +254,64 @@ TEST_CASE("[Files] ReadNoteList")
         REQUIRE( (*f)[2].number == 36 );
     }
 
+    SECTION("A well formed note list using array format")
+    {
+        const auto f = read(R"({"notes": [
+            [0.0, 0.25, 36, 0.5],
+            [1.5, 0.125, 42, 1.0]
+        ]})");
+        REQUIRE( f.has_value() );
+        REQUIRE( f->size() == 2 );
+        REQUIRE( (*f)[0].timestamp == 0.0_a );
+        REQUIRE( (*f)[0].duration == 0.25_a );
+        REQUIRE( (*f)[0].number == 36 );
+        REQUIRE( (*f)[0].velocity == 0.5_a );
+        REQUIRE( (*f)[1].timestamp == 1.5_a );
+        REQUIRE( (*f)[1].duration == 0.125_a );
+        REQUIRE( (*f)[1].number == 42 );
+        REQUIRE( (*f)[1].velocity == 1.0_a );
+    }
+
+    SECTION("Array format accepts integer time and duration")
+    {
+        const auto f = read(R"({"notes": [
+            [0, 1, 36, 0.5],
+            [2, 1, 42, 1]
+        ]})");
+        REQUIRE( f.has_value() );
+        REQUIRE( f->size() == 2 );
+        REQUIRE( (*f)[0].timestamp == 0.0_a );
+        REQUIRE( (*f)[0].duration == 1.0_a );
+        REQUIRE( (*f)[1].timestamp == 2.0_a );
+        REQUIRE( (*f)[1].velocity == 1.0_a );
+    }
+
+    SECTION("Mixed object and array formats")
+    {
+        const auto f = read(R"({"notes": [
+            { "time": 0.0, "duration": 0.25, "number": 36, "velocity": 0.5 },
+            [1.5, 0.125, 42, 1.0]
+        ]})");
+        REQUIRE( f.has_value() );
+        REQUIRE( f->size() == 2 );
+        REQUIRE( (*f)[0].number == 36 );
+        REQUIRE( (*f)[1].number == 42 );
+    }
+
+    SECTION("Array format notes are sorted by timestamp")
+    {
+        const auto f = read(R"({"notes": [
+            [2.0, 0.25, 36, 0.5],
+            [0.5, 0.25, 38, 0.5],
+            [1.0, 0.25, 42, 0.5]
+        ]})");
+        REQUIRE( f.has_value() );
+        REQUIRE( f->size() == 3 );
+        REQUIRE( (*f)[0].number == 38 );
+        REQUIRE( (*f)[1].number == 42 );
+        REQUIRE( (*f)[2].number == 36 );
+    }
+
     SECTION("Rejected note lists")
     {
         std::string notes;
@@ -283,6 +341,27 @@ TEST_CASE("[Files] ReadNoteList")
             { R"([{ "time": 0.0, "duration": 0.25, "number": 36, "velocity": 0.5 },
                   { "time": 1.0, "duration": 0.25, "number": 36 }])",
                 ReadingError::WrongNoteValue },
+            // Array format rejections
+            { R"([[0.0, 0.25, 36]])",
+                ReadingError::WrongNoteListFormat }, // wrong array size (too few)
+            { R"([[0.0, 0.25, 36, 0.5, 99]])",
+                ReadingError::WrongNoteListFormat }, // wrong array size (too many)
+            { R"([["hello", 0.25, 36, 0.5]])",
+                ReadingError::WrongTimeFormat }, // non-numeric time
+            { R"([[-1.0, 0.25, 36, 0.5]])",
+                ReadingError::WrongTimeFormat }, // negative time
+            { R"([[0.0, "hello", 36, 0.5]])",
+                ReadingError::WrongNoteDuration }, // non-numeric duration
+            { R"([[0.0, -0.25, 36, 0.5]])",
+                ReadingError::WrongNoteDuration }, // negative duration
+            { R"([[0.0, 0.25, 36.5, 0.5]])",
+                ReadingError::WrongNoteNumber }, // fractional number
+            { R"([[0.0, 0.25, 200, 0.5]])",
+                ReadingError::WrongNoteNumber }, // number out of range
+            { R"([[0.0, 0.25, 36, "hello"]])",
+                ReadingError::WrongNoteValue }, // non-numeric velocity
+            { R"([[0.0, 0.25, 36, 0.5], "not an object or array"])",
+                ReadingError::WrongNoteListFormat }, // note is neither object nor array
         }));
 
         CAPTURE( notes );
