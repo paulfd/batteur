@@ -218,6 +218,32 @@ TEST_CASE("[Wrapper] Beat introspection")
     batteur_free_beat(beat);
 }
 
+TEST_CASE("[Wrapper] Part accents")
+{
+    auto* beat = batteur_load_beat_from_string("", R"({ "name": "Accents", "parts": [
+        { "sequence": { "notes": [ [0, 0.25, 36, 0.8] ] }, "accent": { "number": 108, "velocity": 0.5 } },
+        { "sequence": { "notes": [ [0, 0.25, 36, 0.8] ] } },
+        { "sequence": { "notes": [ [0, 0.25, 36, 0.8] ] }, "accent": { "number": 200 } }
+    ] })");
+    REQUIRE( beat );
+    REQUIRE( batteur_get_total_parts(beat) == 3 );
+
+    uint8_t number { 49 };
+    float velocity { 0.25f };
+    // No accent, an invalid one, and parts that do not exist
+    for (int part : { 1, 2, 3, -1 })
+        REQUIRE( !batteur_get_part_accent(beat, part, &number, &velocity) );
+    REQUIRE( !batteur_get_part_accent(nullptr, 0, &number, &velocity) );
+    REQUIRE( number == 49 );
+    REQUIRE( velocity == 0.25f );
+
+    REQUIRE( batteur_get_part_accent(beat, 0, nullptr, nullptr) );
+    REQUIRE( batteur_get_part_accent(beat, 0, &number, &velocity) );
+    REQUIRE( number == 108 );
+    REQUIRE( velocity == 0.5f );
+    batteur_free_beat(beat);
+}
+
 TEST_CASE("[Wrapper] Loading a beat into a player")
 {
     Fixture fixture;

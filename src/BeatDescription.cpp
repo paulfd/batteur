@@ -158,6 +158,12 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
         if (auto seq = readSequenceByName(part, rootDirectory, "transition")) {
             newPart.transition = std::move(*seq);
         }
+
+        const auto accent = part.find("accent");
+        if (accent != part.end()) {
+            if (auto read = readAccent(*accent))
+                newPart.accent = *read;
+        }
         beat->parts.push_back(std::move(newPart));
     }
 

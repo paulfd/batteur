@@ -24,11 +24,19 @@ using Sequence = std::vector<Note>;
 double barCount(const Sequence& sequence, double quartersPerBar);
 void alignSequenceEnd(Sequence& sequence, double numBars, double quartersPerBar);
 
+/// Note played on demand on top of a part, e.g. a crash
+struct Accent {
+    static constexpr float defaultVelocity { 0.787f };
+    uint8_t number;
+    float velocity { defaultVelocity };
+};
+
 struct Part {
     std::string name;
     Sequence mainLoop;
     std::vector<Sequence> fills;
     std::optional<Sequence> transition;
+    std::optional<Accent> accent;
 };
 
 struct TimeSignature {

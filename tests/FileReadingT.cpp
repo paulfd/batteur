@@ -187,6 +187,27 @@ TEST_CASE("[Files] Note offs written as zero velocity note ons")
     REQUIRE( batteur::barCount(*f, 4) == 1 );
 }
 
+TEST_CASE("[Files] ReadAccent")
+{
+    const auto full = readAccent(R"({ "number": 108, "velocity": 0.5 })"_json);
+    REQUIRE( full );
+    REQUIRE( full->number == 108 );
+    REQUIRE( full->velocity == 0.5f );
+
+    const auto noVelocity = readAccent(R"({ "number": 49 })"_json);
+    REQUIRE( noVelocity );
+    REQUIRE( noVelocity->velocity == batteur::Accent::defaultVelocity );
+
+    REQUIRE( readAccent(R"({ "velocity": 0.5 })"_json).error() == ReadingError::NotPresent );
+    REQUIRE( readAccent(R"(49)"_json).error() == ReadingError::NotPresent );
+    for (const char* number : { "128", "-1", "49.5", "\"49\"" })
+        REQUIRE( readAccent(nlohmann::json::parse(std::string("{ \"number\": ") + number + " }")).error()
+            == ReadingError::WrongNoteNumber );
+    for (const char* velocity : { "0", "-0.5", "1.5", "\"loud\"" })
+        REQUIRE( readAccent(nlohmann::json::parse(std::string("{ \"number\": 49, \"velocity\": ") + velocity + " }")).error()
+            == ReadingError::WrongNoteValue );
+}
+
 TEST_CASE("[Files] ReadSequenceByName")
 {
     const auto j = R"({

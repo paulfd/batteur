@@ -259,6 +259,29 @@ tl::expected<batteur::Sequence, ReadingError> readSequenceByName(const nlohmann:
     return readSequence(*sequence, rootDirectory);    
 }
 
+tl::expected<batteur::Accent, ReadingError> readAccent(const nlohmann::json& json)
+{
+    const auto number = json.find("number");
+    if (number == json.end())
+        return tl::make_unexpected(ReadingError::NotPresent);
+
+    if (!number->is_number_unsigned() || number->get<unsigned>() > 127)
+        return tl::make_unexpected(ReadingError::WrongNoteNumber);
+
+    batteur::Accent accent { number->get<uint8_t>() };
+    const auto velocity = json.find("velocity");
+    if (velocity != json.end()) {
+        if (!velocity->is_number())
+            return tl::make_unexpected(ReadingError::WrongNoteValue);
+
+        accent.velocity = velocity->get<float>();
+        if (!(accent.velocity > 0.0f && accent.velocity <= 1.0f))
+            return tl::make_unexpected(ReadingError::WrongNoteValue);
+    }
+
+    return accent;
+}
+
 tl::expected<double, BPMError> checkBPM(const nlohmann::json& bpm)
 {
     if (bpm.is_null())

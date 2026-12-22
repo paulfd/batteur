@@ -75,6 +75,29 @@ int batteur_get_total_fills(batteur_beat_t* beat, int part_index)
     return static_cast<int>(self->parts[part_index].fills.size());
 }
 
+bool batteur_get_part_accent(batteur_beat_t* beat, int part_index, uint8_t* number, float* velocity)
+{
+    if (!beat)
+        return false;
+
+    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    const auto numParts = static_cast<int>(self->parts.size());
+    if (part_index < 0 || part_index >= numParts)
+        return false;
+
+    const auto& accent = self->parts[part_index].accent;
+    if (!accent)
+        return false;
+
+    if (number)
+        *number = accent->number;
+
+    if (velocity)
+        *velocity = accent->velocity;
+
+    return true;
+}
+
 int batteur_get_time_numerator(batteur_beat_t* beat)
 {
     if (!beat)

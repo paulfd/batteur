@@ -688,7 +688,12 @@ run(LV2_Handle instance, uint32_t sample_count)
     }
     if (*self->accent_p) { // TODO: make this simpler with lv2:trigger?
         if (!self->accent_pressed) {
-            batteur_callback(0, (uint8_t)*self->accent_note_p, DEFAULT_ACCENT_VELOCITY, self);
+            // The accent of the current part has priority over the control
+            uint8_t accent_note = (uint8_t)*self->accent_note_p;
+            float accent_velocity = DEFAULT_ACCENT_VELOCITY;
+            batteur_get_part_accent(self->currentBeat, batteur_get_part_index(self->player),
+                &accent_note, &accent_velocity);
+            batteur_callback(0, accent_note, accent_velocity, self);
             self->accent_pressed = true;
         }
     } else {

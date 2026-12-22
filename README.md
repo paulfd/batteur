@@ -51,6 +51,15 @@ This is how it should look for now:
 
 You can also use a description within the JSON file.
 Check out the included beats in the `beats` directory for this.
+
+Each part can also have an accent, a note to play on demand on top of it such as a crash:
+
+```json
+"accent": { "number": 49, "velocity": 0.8 }
+```
+
+The velocity is optional.
+
 There is a development tool that serialize a JSON with midi files to a *monolithic* JSON file in `tools/serialize`.
 
 ## LV2 plugin behavior
@@ -61,6 +70,7 @@ The fill duration tries to be a bit smart: if you press at the end of the bar, i
 It also tries to adapt to different fill durations, although this could be improved.
 After a fill, a transition or the intro, the part starts from its beginning on the next bar.
 Double pressing the main switch will trigger the ending, which acts as a fill.
+The accent switch plays the accent of the current part, or the note set by the "Accent note" control if the part has none.
 
 ## Compilation
 
