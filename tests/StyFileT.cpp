@@ -407,20 +407,22 @@ TEST_CASE("[Sty] Style edge cases")
         REQUIRE( beat->parts[3].name == "Main D" );
     }
 
-    SECTION("Fill In AB is a transition, Fill In BA is a Break fill across all parts, and Fill In A (1 bar) is a fill")
+    SECTION("Fill In AB is a transition, Fill In BA is the break, and Fill In A (1 bar) is a fill")
     {
         REQUIRE( beat->parts[0].transition.has_value() );
         REQUIRE( findNote(*beat->parts[0].transition, 48, 0.0) != nullptr );
         REQUIRE( !beat->parts[1].transition.has_value() );
 
-        // Main A gets Break (50) and "Fill In A (1 bar)" (47); others get Break (50)
-        REQUIRE( beat->parts[0].fills.size() == 2 );
+        REQUIRE( beat->breakFill.has_value() );
+        REQUIRE( beat->breakFill->bars == 1u );
+        REQUIRE( findNote(*beat->breakFill, 50, 0.0) != nullptr );
+        // Main A has "Fill In A (1 bar)" (47); the others fall back to the break
+        REQUIRE( beat->parts[0].fills.size() == 1 );
         REQUIRE( beat->parts[1].fills.size() == 1 );
         REQUIRE( beat->parts[2].fills.size() == 1 );
         REQUIRE( beat->parts[3].fills.size() == 1 );
         REQUIRE( findNote(beat->parts[1].fills[0], 50, 0.0) != nullptr );
-        const bool hasFillA = hasNote(beat->parts[0].fills[0], 47) || hasNote(beat->parts[0].fills[1], 47);
-        REQUIRE( hasFillA );
+        REQUIRE( findNote(beat->parts[0].fills[0], 47, 0.0) != nullptr );
     }
 
     SECTION("Overlapping notes on different channels or XG aliases preserve durations and CC 7 scales velocity")
@@ -476,7 +478,17 @@ TEST_CASE("[Sty] Four part styles")
             REQUIRE( transition->bars == 1u );
             REQUIRE( transition->size() == 1 );
             REQUIRE( findNote(*transition, nextFill[i], 0.0) != nullptr );
-            REQUIRE( beat->parts[i].fills.size() == 2 );
+        }
+    }
+
+    SECTION("The break is kept out of the fills of each part")
+    {
+        REQUIRE( beat->breakFill.has_value() );
+        REQUIRE( findNote(*beat->breakFill, 49, 0.0) != nullptr );
+        for (size_t i = 0; i < 4; ++i) {
+            CAPTURE( i );
+            REQUIRE( beat->parts[i].fills.size() == 1 );
+            REQUIRE( findNote(beat->parts[i].fills[0], static_cast<uint8_t>(45 + i), 0.0) != nullptr );
         }
     }
 

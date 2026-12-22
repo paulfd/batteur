@@ -19,6 +19,7 @@ public:
     bool start();
     bool stop();
     bool fillIn();
+    bool playBreak();
     bool next();
     void tick(int sampleCount);
     bool isPlaying() const;
@@ -53,11 +54,12 @@ private:
     void _start();
     void _stop();
     void _fillIn();
+    void _playBreak();
     void _next();
 
     void reset();
 
-    enum class Message { Start = 1, Stop, Fill, Next };
+    enum class Message { Start = 1, Stop, Fill, Next, Break };
     State state { State::Stopped };
     template<class T, unsigned N>
     using spsc_queue = atomic_queue::AtomicQueue<T, N, T{}, false, false, false, true>;

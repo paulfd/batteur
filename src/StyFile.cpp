@@ -407,6 +407,9 @@ void forEachSequence(batteur::BeatDescription& beat, F&& f)
     if (beat.ending)
         f(*beat.ending);
 
+    if (beat.breakFill)
+        f(*beat.breakFill);
+
     for (auto& part : beat.parts) {
         f(part.mainLoop);
         for (auto& fill : part.fills)
@@ -724,17 +727,19 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
 
     // Attach fills and transitions now that the parts are ordered.
     // A "Fill In XY" leading to the next part becomes that part's transition;
-    // in 3/4-part styles "Fill In BA" is Yamaha's universal Break section, so
-    // it and explicit Break markers are added as fills on every part.
+    // in 3/4-part styles "Fill In BA" is Yamaha's universal Break section, like
+    // explicit Break markers.
+    const auto setBreak = [&](Section& section) {
+        if (!beat->breakFill)
+            beat->breakFill = std::move(section.notes);
+    };
     std::vector<std::optional<Sequence>> ownFills(beat->parts.size());
     for (auto& section : sections) {
         if (section.kind != SectionKind::Fill || section.notes.empty())
             continue;
 
         if (section.isBreak) {
-            for (auto& part : beat->parts)
-                part.fills.push_back(section.notes);
-
+            setBreak(section);
             continue;
         }
 
@@ -747,14 +752,12 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
                     if (!beat->parts[idx].transition)
                         beat->parts[idx].transition = std::move(section.notes);
                 } else if (section.letter == 'B' && section.target == 'A') {
-                    for (auto& part : beat->parts)
-                        part.fills.push_back(section.notes);
+                    setBreak(section);
                 } else {
                     beat->parts[idx].fills.push_back(std::move(section.notes));
                 }
             } else if (section.letter == 'B' && section.target == 'A') {
-                for (auto& part : beat->parts)
-                    part.fills.push_back(section.notes);
+                setBreak(section);
             }
             continue;
         }
@@ -777,6 +780,14 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
 
         if (!transition)
             transition = ownFills[i];
+    }
+
+    // Asking for a fill always plays one
+    if (beat->breakFill) {
+        for (auto& part : beat->parts) {
+            if (part.fills.empty())
+                part.fills.push_back(*beat->breakFill);
+        }
     }
 
     // Normalize loudness over kept sequences only, without clipping peaks

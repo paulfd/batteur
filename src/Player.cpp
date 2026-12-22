@@ -68,6 +68,11 @@ bool Player::fillIn()
     return messages.try_push(Message::Fill);
 }
 
+bool Player::playBreak()
+{
+    return messages.try_push(Message::Break);
+}
+
 bool Player::next()
 {
     return messages.try_push(Message::Next);
@@ -105,6 +110,16 @@ void Player::_fillIn()
     queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
     state = State::Fill;
     fillIndex = (fillIndex + 1) % currentBeat->parts[partIndex].fills.size();
+}
+
+void Player::_playBreak()
+{
+    if (!currentBeat->breakFill)
+        return;
+
+    queuedSequences.push_back(&*currentBeat->breakFill);
+    queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
+    state = State::Fill;
 }
 
 void Player::_next()
@@ -149,6 +164,10 @@ void Player::updateState()
         case Message::Next:
             if (state == State::Playing || state == State::Fill)
                 _next();
+            break;
+        case Message::Break:
+            if (state == State::Playing)
+                _playBreak();
             break;
         }
     }

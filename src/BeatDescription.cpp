@@ -144,6 +144,9 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
     if (auto seq = readSequenceByName(json, rootDirectory, "ending"))
         beat->ending = std::move(*seq);
 
+    if (auto seq = readSequenceByName(json, rootDirectory, "break"))
+        beat->breakFill = std::move(*seq);
+
     for (auto& part : *parts) {
         Part newPart;
         const auto partName = part.find("name");

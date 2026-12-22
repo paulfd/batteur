@@ -61,6 +61,8 @@ struct BeatDescription {
     std::optional<Sequence> intro;
     std::vector<Part> parts;
     std::optional<Sequence> ending;
+    // A fill common to all parts, only played on request
+    std::optional<Sequence> breakFill;
     static std::unique_ptr<BeatDescription> buildFromFile(const fs::path& file, std::error_code& error);
     static std::unique_ptr<BeatDescription> buildFromString(const fs::path& virtualFile, const std::string& string, std::error_code& error);
 };

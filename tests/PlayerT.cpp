@@ -821,6 +821,67 @@ TEST_CASE("[Player] Fills are cycled through in order")
     REQUIRE( fixture.recorder.heard(secondFillNote) );
 }
 
+TEST_CASE("[Player] Breaks")
+{
+    constexpr uint8_t breakNote { 57 };
+    auto beat = makeBeat();
+    beat.parts[0].fills.push_back(makeFill(firstFillNote));
+    beat.parts[0].fills.push_back(makeFill(secondFillNote));
+
+    SECTION("Without one, asking for a break does nothing")
+    {
+        Fixture fixture { beat };
+        fixture.startAndSettle();
+        fixture.player.playBreak();
+        fixture.recorder.run(fixture.player, 2 * samplesPerBar);
+        REQUIRE( fixture.player.getState() == Player::State::Playing );
+        REQUIRE( fixture.recorder.notesOn().size() == fixture.recorder.countOf(firstPartNote) );
+    }
+
+    SECTION("A break goes back to the main loop and leaves the fills alone")
+    {
+        beat.breakFill = makeSequence(breakNote, { 0.0, 1.0, 2.0, 3.0 });
+        beat.breakFill->bars = 1u;
+        Fixture fixture { beat };
+        fixture.startAndSettle();
+        fixture.recorder.run(fixture.player, samplesPerQuarter / 2);
+        fixture.player.playBreak();
+        fixture.recorder.tick(fixture.player, 64);
+        REQUIRE( fixture.player.getState() == Player::State::Fill );
+        REQUIRE( fixture.player.getFillIndex() == 0 );
+
+        fixture.recorder.run(fixture.player, samplesPerBar);
+        REQUIRE( fixture.player.getState() == Player::State::Playing );
+        REQUIRE( fixture.recorder.countOf(breakNote) == 3 );
+
+        // The fills are cycled through without the break
+        fixture.player.fillIn();
+        fixture.recorder.run(fixture.player, 2 * samplesPerBar);
+        fixture.player.fillIn();
+        fixture.recorder.run(fixture.player, 2 * samplesPerBar);
+        REQUIRE( fixture.recorder.heard(firstFillNote) );
+        REQUIRE( fixture.recorder.heard(secondFillNote) );
+        REQUIRE( fixture.recorder.countOf(breakNote) == 3 );
+    }
+
+    SECTION("Changing parts during a break")
+    {
+        addPart(beat, "Second", secondPartNote);
+        beat.breakFill = makeSequence(breakNote, { 0.0, 1.0, 2.0, 3.0 });
+        beat.breakFill->bars = 1u;
+        Fixture fixture { beat };
+        fixture.startAndSettle();
+        fixture.recorder.run(fixture.player, samplesPerQuarter / 2);
+        fixture.player.playBreak();
+        fixture.recorder.run(fixture.player, samplesPerQuarter);
+        fixture.player.next();
+        fixture.recorder.run(fixture.player, samplesPerBar);
+        REQUIRE( fixture.recorder.countOf(breakNote) == 3 );
+        REQUIRE( fixture.recorder.onsetsOf(firstPartNote).size() == 1 );
+        REQUIRE( fixture.recorder.heard(secondPartNote) );
+    }
+}
+
 TEST_CASE("[Player] Filling in on a part without fills does nothing")
 {
     auto beat = makeBeat();

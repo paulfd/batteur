@@ -188,6 +188,15 @@ void batteur_fill_in(batteur_player_t* player)
     self->fillIn();
 }
 
+void batteur_break(batteur_player_t* player)
+{
+    if (!player)
+        return;
+
+    auto self = reinterpret_cast<batteur::Player*>(player);
+    self->playBreak();
+}
+
 void batteur_next(batteur_player_t* player)
 {
     if (!player)

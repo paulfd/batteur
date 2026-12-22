@@ -164,6 +164,13 @@ static void printBeatDescription(std::ostream& out, const BeatDescription& beat)
         printSequence(out, *beat.ending, 1);
     }
 
+    if (beat.breakFill) {
+        fmt::print(out, ",\n");
+        pad(out, 1);
+        fmt::print(out, "\"break\": ");
+        printSequence(out, *beat.breakFill, 1);
+    }
+
     if (!beat.parts.empty()) {
         fmt::print(out, ",\n");
         pad(out, 1);

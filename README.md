@@ -62,6 +62,11 @@ Likewise, an ending with an explicit length starts on the next bar line. A fill
 or transition with one joins in right away at the current place in the bar, or
 waits for the next bar line when asked for in the last 0.7 quarter of a bar.
 
+Next to `"intro"` and `"ending"`, an optional `"break"` sequence is a fill common
+to all parts. It is not part of the fills that `batteur_fill_in()` cycles
+through, and only plays when asked for with `batteur_break()`. The LV2 plug-in
+has no control for it yet.
+
 You can also use a description within the JSON file.
 Check out the included beats in the `beats` directory for this.
 
@@ -100,8 +105,8 @@ style markers become the beat: `Main A`..`Main D` are the parts (ordered
 A..D), `Fill In XX` sections are fills of part X, `Fill In XY` sections
 leading to the next part become the transition of part X (without one, the fill
 of the next part is used, or else the one of part X), `Break` (and
-`Fill In BA` in 3/4-part styles) is added as a fill across all parts, and the
-first `Intro` and `Ending` sections (preferring variation A) with drums become
+`Fill In BA` in 3/4-part styles) is the break, also used as the fill of the parts
+that have none, and the first `Intro` and `Ending` sections (preferring variation A) with drums become
 the intro and ending. Every section keeps its length, rounded up to whole bars,
 even when it ends with silent bars. The initial time signature and tempo of the
 style set those of the beat, channel volume and expression (CC 7 / CC 11) are

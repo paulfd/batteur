@@ -35,6 +35,10 @@ const char* testBeat = R"(
         { "time": 2.0, "duration": 0.25, "number": 49, "velocity": 0.8 },
         { "time": 3.0, "duration": 0.25, "number": 49, "velocity": 0.8 }
     ] },
+    "break": { "bars": 1, "notes": [
+        [0.0, 0.25, 57, 0.8],
+        [2.0, 0.25, 57, 0.8]
+    ] },
     "parts": [
         {
             "name": "First",
@@ -165,6 +169,7 @@ TEST_CASE("[Wrapper] Null players are handled gracefully")
     batteur_set_tempo(nullptr, 100.0);
     batteur_tick(nullptr, 256);
     batteur_fill_in(nullptr);
+    batteur_break(nullptr);
     batteur_next(nullptr);
     batteur_stop(nullptr);
     batteur_start(nullptr);
@@ -301,6 +306,15 @@ TEST_CASE("[Wrapper] Running the transport through every state")
     fixture.tick(2 * samplesPerBar);
     REQUIRE( batteur_get_status(fixture.player) == BATTEUR_PLAYING );
     REQUIRE( fixture.collector.heard(38) );
+    REQUIRE( !fixture.collector.heard(57) );
+
+    batteur_break(fixture.player);
+    batteur_tick(fixture.player, 64);
+    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_FILL_IN );
+    REQUIRE( batteur_get_fill_index(fixture.player) == 1 );
+    fixture.tick(2 * samplesPerBar);
+    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_PLAYING );
+    REQUIRE( fixture.collector.heard(57) );
 
     batteur_next(fixture.player);
     batteur_tick(fixture.player, 64);

@@ -277,6 +277,13 @@ void drawControls(batteur_ui::AudioEngine& engine)
         player.fillIn();
 
     ImGui::SameLine();
+    ImGui::BeginDisabled(engine.beat() == nullptr || !engine.beat()->breakFill);
+    if (ImGui::Button("Break"))
+        player.playBreak();
+
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
     if (ImGui::Button("Next part"))
         player.next();
 
