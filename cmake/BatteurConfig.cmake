@@ -61,8 +61,7 @@ Build as shared library:       ${BATTEUR_SHARED}
 Build JACK stand-alone client: ${BATTEUR_JACK}
 Build LV2 plug-in:             ${BATTEUR_LV2}
 Build tests:                   ${BATTEUR_TESTS}
-Use libc++:                    ${BATTEUR_TESTS}
-Link libatomic:                ${USE_LIBCPP}
+Use libc++:                    ${USE_LIBCPP}
 
 Install prefix:                ${CMAKE_INSTALL_PREFIX}
 LV2 destination directory:     ${LV2PLUGIN_INSTALL_DIR}

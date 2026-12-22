@@ -135,8 +135,8 @@ endif()
 #    These are development-only dependencies, always fetched with CPM (sfizz, imgui
 #    and miniaudio have no reliable system packages); CPM_SOURCE_CACHE and the
 #    offline flow still apply.
-if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY OR BATTEUR_UI)
-    if(BATTEUR_UI AND CMAKE_VERSION VERSION_LESS "3.23")
+if(BATTEUR_UI)
+    if(CMAKE_VERSION VERSION_LESS "3.23")
         message(FATAL_ERROR
             "BATTEUR_UI requires CMake 3.23+ to fetch the sfizz git submodules; found ${CMAKE_VERSION}")
     endif()
@@ -229,7 +229,7 @@ if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
 endif()
 
 # Vendored: fmidi (jpcima/fmidi) in external/fmidi
-add_library(batteur_fmidi STATIC "${PROJECT_SOURCE_DIR}/external/fmidi/sources/fmidi/fmidi_mini.cpp")
+add_library(batteur_fmidi OBJECT "${PROJECT_SOURCE_DIR}/external/fmidi/sources/fmidi/fmidi_mini.cpp")
 add_library(batteur::fmidi ALIAS batteur_fmidi)
 target_include_directories(batteur_fmidi SYSTEM PUBLIC "${PROJECT_SOURCE_DIR}/external/fmidi/sources")
 target_compile_definitions(batteur_fmidi PUBLIC "FMIDI_STATIC=1" "FMIDI_DISABLE_DESCRIBE_API=1")

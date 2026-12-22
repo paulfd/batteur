@@ -67,8 +67,10 @@ to all parts. It is not part of the fills that `batteur_fill_in()` cycles
 through, and only plays when asked for with `batteur_break()`, or the break switch
 of the LV2 plug-in.
 
-You can also use a description within the JSON file.
-Check out the included beats in the `beats` directory for this.
+You can also use a description within the JSON file. Inline `"notes"` entries
+use the compact `[time, duration, number, velocity]` array format; the object
+format `{ "time": ..., "duration": ..., "number": ..., "velocity": ... }` is
+also accepted. Check out the included beats in the `beats` directory for this.
 
 Each part can also have an accent, a note to play on demand on top of it such as a crash:
 
@@ -112,7 +114,8 @@ even when it ends with silent bars. The initial time signature and tempo of the
 style set those of the beat, channel volume and expression (CC 7 / CC 11) are
 applied to preserve the rhythm mix, simultaneous hits of the same drum are
 merged into the loudest one, quiet styles are boosted toward the
-loudness of the built-in beats without clipping peaks, and converted beats are
+loudness of the built-in beats without clipping peaks, crash cymbals found in
+the style populate each part's accent, and converted beats are
 grouped under `"Yamaha"`. The test styles are generated on the fly by
 `tests/StyFixtures.cpp`.
 
@@ -186,6 +189,8 @@ as `external/cpm-cache`):
 cmake -S . -B build-warm -DBATTEUR_DOWNLOAD_DEPENDENCIES_ONLY=ON -DCPM_SOURCE_CACHE=external/cpm-cache
 ```
 
+(Add `-DBATTEUR_UI=ON` if you also want to build `batteur-ui` offline.)
+
 then build without any network access:
 
 ```sh
@@ -225,9 +230,10 @@ Command-line flags:
 
 In the window you can also load both files with the text fields (or by dragging the
 files onto the window). The window shows the loaded SFZ file, the beat name and its
-contents (tempo, time signature, parts with their fills and transitions, intro/ending),
-the current part, a progress bar for the position in the bar, and — at the bottom —
-buttons to start, fill, move to the next part, end (play the ending) and all-off.
+contents (tempo, time signature, parts with their fills, transitions and accents,
+intro/ending/break), the current part, a progress bar for the position in the bar,
+and — at the bottom — buttons to start, fill, break, move to the next part, play
+the part's accent, end (play the ending) and all-off.
 
 ## Using batteur in another project
 

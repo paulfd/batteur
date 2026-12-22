@@ -48,6 +48,9 @@ target_link_libraries(batteur_objects PUBLIC
     nlohmann_json::nlohmann_json
     tl::expected
 )
+# Object libraries do not propagate object files transitively through
+# another OBJECT library; expose fmidi's objects to consumers of batteur_objects.
+target_sources(batteur_objects INTERFACE $<TARGET_OBJECTS:batteur_fmidi>)
 target_include_directories(batteur_objects PUBLIC src)
 set_target_properties(batteur_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
