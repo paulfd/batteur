@@ -57,7 +57,7 @@ private:
     void _playBreak();
     void _next();
 
-    void reset();
+    void reset(bool clearPending = true);
 
     enum class Message { Start = 1, Stop, Fill, Next, Break };
     State state { State::Stopped };

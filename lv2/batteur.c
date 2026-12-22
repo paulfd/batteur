@@ -701,9 +701,11 @@ run(LV2_Handle instance, uint32_t sample_count)
             batteur_get_part_accent(self->currentBeat, batteur_get_part_index(self->player),
                 &accent_note, &accent_velocity);
             batteur_callback(0, accent_note, accent_velocity, self);
+            self->accent_note = accent_note;
             self->accent_pressed = true;
         }
-    } else {
+    } else if (self->accent_pressed) {
+        batteur_callback(0, (uint8_t)self->accent_note, 0.0f, self);
         self->accent_pressed = false;
     }
 

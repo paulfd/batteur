@@ -750,6 +750,7 @@ TEST_CASE("[Player] The main loop restarts on the bar after a fill or an intro")
         Ending { { 0.0, 1.0, 2.0, 3.0 }, 1, 0.0 }, // No final hit
         Ending { { 0.0, 1.0, 2.0, 3.0, 4.0 }, 1, 0.0 }, // Final hit on the bar line
         Ending { { 0.0, 1.0, 2.0, 3.0, 4.01 }, 1, 1.0 }, // Late hit, replacing the downbeat
+        Ending { { 0.0, 1.0, 2.0, 3.0, 4.25 }, 2, 0.0 }, // Early bar-2 tag, not a closing hit
         Ending { { 0.0, 1.0, 2.0, 3.0, 5.0 }, 2, 0.0 }); // The second bar is almost empty
     const int blockSize = GENERATE(64, 256, 1000);
     const bool asIntro = GENERATE(true, false);
@@ -1274,4 +1275,63 @@ TEST_CASE("[Player] A fill with a pickup asked for early skips its pickup notes"
     REQUIRE( !onsets.empty() );
     REQUIRE( onsets.front() == Approx(samplesPerQuarter).margin(2) );
     REQUIRE( fixture.player.getState() == Player::State::Playing );
+}
+
+TEST_CASE("[Player] allOff discards pending note offs")
+{
+    auto first = makeBeat();
+    first.parts[0].mainLoop = Sequence { Note { 0.0, 2.0, firstPartNote, 0.8f } };
+
+    auto second = makeBeat();
+    second.parts[0].mainLoop = makeLoop(secondPartNote);
+
+    Fixture fixture { first };
+    fixture.player.start();
+    // Run half a quarter note so the note-on fired while its note-off is still deferred
+    fixture.recorder.run(fixture.player, samplesPerQuarter / 2);
+    REQUIRE( fixture.recorder.countOf(firstPartNote) == 1 );
+
+    fixture.player.allOff();
+    REQUIRE( fixture.player.loadBeatDescription(second) );
+
+    fixture.recorder.clear();
+    fixture.player.start();
+    fixture.recorder.run(fixture.player, 2 * samplesPerBar);
+
+    const auto hasFirstNoteEvent = std::any_of(
+        fixture.recorder.events.begin(),
+        fixture.recorder.events.end(),
+        [](const Recorder::Event& event) { return event.number == firstPartNote; });
+    REQUIRE( !hasFirstNoteEvent );
+    REQUIRE( fixture.recorder.heard(secondPartNote) );
+}
+
+TEST_CASE("[Player] Ending trailing note offs still fire after stopping")
+{
+    auto beat = makeBeat();
+    beat.ending = Sequence { Note { 3.5, 1.0, endingNote, 0.8f } };
+    beat.ending->bars = 1;
+
+    Fixture fixture { beat };
+    fixture.startAndSettle();
+    REQUIRE( fixture.player.stop() );
+    fixture.recorder.clear();
+    fixture.recorder.run(fixture.player, 4 * samplesPerBar);
+
+    REQUIRE( fixture.player.getState() == Player::State::Stopped );
+
+    int noteOns { 0 };
+    int noteOffs { 0 };
+    for (const auto& event : fixture.recorder.events) {
+        if (event.number != endingNote)
+            continue;
+
+        if (event.velocity > 0.0f)
+            ++noteOns;
+        else
+            ++noteOffs;
+    }
+
+    REQUIRE( noteOns == 1 );
+    REQUIRE( noteOffs == 1 );
 }
