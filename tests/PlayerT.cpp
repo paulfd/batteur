@@ -493,6 +493,159 @@ TEST_CASE("[Player] Notes close enough to each other are merged")
     REQUIRE( onsets[1] == 2 * samplesPerQuarter );
 }
 
+TEST_CASE("[Player] Flams and accents are not merged away")
+{
+    auto beat = makeBeat();
+    const auto onsetVelocities = [](const Fixture& fixture, uint8_t number) {
+        std::vector<float> velocities;
+        for (const auto& event : fixture.recorder.notesOn())
+            if (event.number == number)
+                velocities.push_back(event.velocity);
+        return velocities;
+    };
+
+    SECTION("A grace note keeps the hit it leads to")
+    {
+        beat.parts[0].mainLoop = Sequence { { 0.0, 0.1, 36, 0.8f }, { 0.97, 0.03, 38, 0.3f }, { 1.0, 0.5, 38, 1.0f } };
+        Fixture fixture { beat };
+        fixture.player.start();
+        fixture.recorder.run(fixture.player, almost(samplesPerBar));
+        REQUIRE( onsetVelocities(fixture, 38) == std::vector<float> { 0.3f, 1.0f } );
+
+        // The note-off of the grace note comes before the main hit
+        std::vector<float> snare;
+        for (const auto& event : fixture.recorder.events)
+            if (event.number == 38)
+                snare.push_back(event.velocity);
+        REQUIRE( snare == std::vector<float> { 0.3f, 0.0f, 1.0f, 0.0f } );
+    }
+
+    SECTION("Hits doubled by a loop are merged")
+    {
+        beat.parts[0].mainLoop = makeSequence(firstPartNote, { 0.0, 2.0, 3.97 });
+        Fixture fixture { beat };
+        fixture.player.start();
+        fixture.recorder.run(fixture.player, samplesPerBar + samplesPerQuarter);
+        REQUIRE( fixture.recorder.onsetsOf(firstPartNote).size() == 3 );
+    }
+
+    SECTION("An accent is played even if a loop doubles it")
+    {
+        beat.parts[0].mainLoop = Sequence { { 0.0, 0.1, 36, 1.0f }, { 3.97, 0.02, 36, 0.3f } };
+        Fixture fixture { beat };
+        fixture.player.start();
+        fixture.recorder.run(fixture.player, samplesPerBar + samplesPerQuarter);
+        REQUIRE( onsetVelocities(fixture, 36) == std::vector<float> { 1.0f, 0.3f, 1.0f } );
+    }
+}
+
+TEST_CASE("[Player] Entering sequences with an explicit length")
+{
+    const int blockSize = GENERATE(64, 256, 1000, 1024);
+    CAPTURE( blockSize );
+    auto beat = makeBeat();
+    beat.parts[0].mainLoop = makeSequence(firstPartNote, { 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0 });
+    beat.parts[0].mainLoop.bars = 2u;
+    // Onsets may fall a sample or so early depending on how the position rounds
+    const auto playedAt = [](const std::vector<long long>& onsets, std::initializer_list<double> times) {
+        return std::equal(onsets.begin(), onsets.end(), times.begin(), times.end(),
+            [](long long onset, double time) { return onset == Approx(time * samplesPerQuarter).margin(2); });
+    };
+    const auto noNoteInThePast = [](const Fixture& fixture) {
+        return std::is_sorted(fixture.recorder.events.begin(), fixture.recorder.events.end(),
+            [](const auto& lhs, const auto& rhs) { return lhs.time < rhs.time; });
+    };
+
+    SECTION("An ending starts on the next bar line")
+    {
+        beat.ending = makeSequence(endingNote, { 0.0, 1.0, 4.0 });
+        beat.ending->bars = 2u;
+        Fixture fixture { beat };
+        fixture.player.start();
+        const double request = GENERATE(0.5, 2.1, 3.6);
+        CAPTURE( request );
+        fixture.recorder.run(fixture.player, static_cast<int>(request * samplesPerQuarter), blockSize);
+        fixture.player.stop();
+        fixture.recorder.run(fixture.player, 4 * samplesPerBar, blockSize);
+        REQUIRE( playedAt(fixture.recorder.onsetsOf(firstPartNote), { 0, 1, 2, 3 }) );
+        REQUIRE( playedAt(fixture.recorder.onsetsOf(endingNote), { 4, 5, 8 }) );
+        REQUIRE( !fixture.player.isPlaying() );
+    }
+
+    SECTION("An ending asked for right on a bar line starts at once")
+    {
+        beat.ending = makeSequence(endingNote, { 0.0, 1.0 });
+        beat.ending->bars = 1u;
+        Fixture fixture { beat };
+        fixture.player.start();
+        fixture.recorder.run(fixture.player, samplesPerBar, blockSize);
+        fixture.player.stop();
+        fixture.recorder.run(fixture.player, 2 * samplesPerBar, blockSize);
+        // The loop's own downbeat may have been played already
+        REQUIRE( fixture.recorder.countOf(firstPartNote) <= 5 );
+        REQUIRE( playedAt(fixture.recorder.onsetsOf(endingNote), { 4, 5 }) );
+    }
+
+    SECTION("An ending holding a single late hit is played")
+    {
+        beat.ending = makeSequence(endingNote, { 3.5 });
+        beat.ending->bars = 1u;
+        Fixture fixture { beat };
+        fixture.player.start();
+        fixture.recorder.run(fixture.player, samplesPerQuarter + 2400, blockSize);
+        fixture.player.stop();
+        fixture.recorder.run(fixture.player, 3 * samplesPerBar, blockSize);
+        REQUIRE( playedAt(fixture.recorder.onsetsOf(endingNote), { 7.5 }) );
+    }
+
+    SECTION("A fill asked for late waits for the next bar and keeps its downbeat")
+    {
+        beat.parts[0].fills.push_back(makeSequence(firstFillNote, { 0.0, 1.0, 2.0, 3.0 }));
+        beat.parts[0].fills[0].bars = 1u;
+        Fixture fixture { beat };
+        fixture.player.start();
+        // Within a loop, and right before it wraps around
+        const int bar = GENERATE(0, 1);
+        CAPTURE( bar );
+        fixture.recorder.run(fixture.player, bar * samplesPerBar + 86400, blockSize);
+        fixture.player.fillIn();
+        fixture.recorder.run(fixture.player, 2 * samplesPerBar, blockSize);
+        const double start = 4.0 * (bar + 1);
+        REQUIRE( playedAt(fixture.recorder.onsetsOf(firstFillNote), { start, start + 1, start + 2, start + 3 }) );
+        const auto mainOnsets = fixture.recorder.onsetsOf(firstPartNote);
+        REQUIRE( std::none_of(mainOnsets.begin(), mainOnsets.end(), [start](long long time) {
+            return time > start * samplesPerQuarter - 2 && time < (start + 4) * samplesPerQuarter - 2;
+        }) );
+    }
+
+    SECTION("A fill asked for early joins in at the same place in the bar")
+    {
+        beat.parts[0].fills.push_back(makeSequence(firstFillNote, { 0.0, 1.0, 2.0, 3.0 }));
+        beat.parts[0].fills[0].bars = 1u;
+        Fixture fixture { beat };
+        fixture.player.start();
+        fixture.recorder.run(fixture.player, samplesPerQuarter + 2400, blockSize);
+        fixture.player.fillIn();
+        fixture.recorder.run(fixture.player, samplesPerBar, blockSize);
+        REQUIRE( playedAt(fixture.recorder.onsetsOf(firstFillNote), { 2, 3 }) );
+        REQUIRE( playedAt(fixture.recorder.onsetsOf(firstPartNote), { 0, 1, 4, 5 }) );
+    }
+
+    SECTION("A fill holding a single late hit does not disrupt the main loop")
+    {
+        beat.parts[0].fills.push_back(makeSequence(firstFillNote, { 3.5 }));
+        beat.parts[0].fills[0].bars = 1u;
+        Fixture fixture { beat };
+        fixture.player.start();
+        fixture.recorder.run(fixture.player, samplesPerQuarter + 2400, blockSize);
+        fixture.player.fillIn();
+        fixture.recorder.run(fixture.player, samplesPerBar, blockSize);
+        REQUIRE( noNoteInThePast(fixture) );
+        REQUIRE( playedAt(fixture.recorder.onsetsOf(firstFillNote), { 3.5 }) );
+        REQUIRE( playedAt(fixture.recorder.onsetsOf(firstPartNote), { 0, 1, 4, 5 }) );
+    }
+}
+
 TEST_CASE("[Player] Intros are played once")
 {
     auto beat = makeBeat();

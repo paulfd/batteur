@@ -42,6 +42,13 @@ private:
         float velocity;
     };
 
+    struct PlayedNote {
+        int delay;
+        uint8_t number;
+        float velocity;
+        unsigned sequencePass;
+    };
+
     void updateState();
     void _start();
     void _stop();
@@ -74,8 +81,18 @@ private:
     double samplesToQuarter(int samples) const noexcept;
 
     static constexpr double mergingQuarterFraction { 0.05 };
-    std::vector<NoteEvents> potentialNotesToMerge;
+    // Within a sequence, below the spacing of played flams
+    static constexpr double doubleHitQuarterFraction { 0.015 };
+    static constexpr float accentMargin { 0.1f };
+    std::vector<PlayedNote> potentialNotesToMerge;
     int mergingThreshold { static_cast<int>(mergingQuarterFraction * secondsPerQuarter * sampleRate) };
+    int doubleHitThreshold { static_cast<int>(doubleHitQuarterFraction * secondsPerQuarter * sampleRate) };
+    // Changes each time a sequence starts, including when it loops
+    unsigned sequencePass { 0 };
+
+    // Closer than this to the next bar, a fill waits for it (in quarters)
+    static constexpr double lateFillThreshold { 0.7 };
+    static constexpr double barLineTolerance { 1e-6 };
 };
 
 }
