@@ -1,4 +1,5 @@
 #include <iostream>
+#include <algorithm>
 #include <fmt/core.h>
 #include "BeatDescription.h"
 
@@ -23,6 +24,14 @@ static void printSequence(const batteur::Sequence& sequence)
     if (sequence.empty())
         return;
 
+    size_t timeWidth = 0, durationWidth = 0, numberWidth = 0, velocityWidth = 0;
+    for (const auto& note : sequence) {
+        timeWidth = std::max(timeWidth, fmt::format("{:.4f}", note.timestamp).size());
+        durationWidth = std::max(durationWidth, fmt::format("{:.4f}", note.duration).size());
+        numberWidth = std::max(numberWidth, fmt::format("{}", note.number).size());
+        velocityWidth = std::max(velocityWidth, fmt::format("{:.3f}", note.velocity).size());
+    }
+
     fmt::print("{{\n");
     paddingLevel++;
     pad();
@@ -35,11 +44,11 @@ static void printSequence(const batteur::Sequence& sequence)
     while (true) {
         const auto& note = sequence[i];
         fmt::print(
-            "[{:.4f}, {:.4f}, {}, {:.3f}]",
-            note.timestamp,
-            note.duration,
-            note.number,
-            note.velocity
+            "[{:>{}.4f}, {:>{}.4f}, {:>{}}, {:>{}.3f}]",
+            note.timestamp, timeWidth,
+            note.duration, durationWidth,
+            note.number, numberWidth,
+            note.velocity, velocityWidth
         );
 
         if (++i == sequence.size()) {
