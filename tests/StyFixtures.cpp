@@ -544,6 +544,58 @@ Bytes testStyleFourParts()
     return t.smf(start);
 }
 
+Bytes testStyleKits()
+{
+    // Voices selected for the rhythm parts, channel 9 standing for them all but
+    // in Main C
+    const auto selectVoice = [](Track& t, uint32_t tick, uint8_t channel, uint8_t bankMsb, uint8_t program) {
+        t.add(tick, Track::otherRank, { static_cast<uint8_t>(0xB0u | channel), 0, bankMsb });
+        t.add(tick, Track::otherRank, { static_cast<uint8_t>(0xB0u | channel), 32, 0 });
+        t.add(tick, Track::otherRank, { static_cast<uint8_t>(0xC0u | channel), program });
+    };
+
+    Track t;
+    t.tempo(0, 120);
+    t.timeSignature(0, 4, 2);
+    t.marker(0, "SFF1");
+    t.marker(0, "SInt");
+    selectVoice(t, 0, rhythm1, 126, 43); // Pop Latin Kit
+    selectVoice(t, 0, rhythm2, 127, 40); // Brush Kit
+
+    uint32_t start = bar;
+    const auto section = [&](const char* name) {
+        t.marker(start, name);
+        t.note(start, 36, 100, quarter / 2, rhythm2);
+    };
+
+    section("Main A");
+    t.note(start + quarter, 73, 100, quarter / 2, rhythm1); // Shaker
+    t.note(start + 2 * quarter, 24, 100, quarter / 2, rhythm1); // Conga H Open
+    t.note(start + 3 * quarter, 50, 100, quarter / 2, rhythm1); // Nothing there
+    start += bar;
+
+    section("Main B");
+    selectVoice(t, start, rhythm1, 0, 47); // Timpani
+    t.note(start + quarter, 48, 100, quarter / 2, rhythm1);
+    start += bar;
+
+    // Back to the voices of the header; a bank select alone does nothing, and
+    // the drum channel plays drums in the normal bank
+    section("Main C");
+    t.add(start, Track::otherRank, { static_cast<uint8_t>(0xB0u | rhythm1), 0, 0 });
+    t.note(start + quarter, 68, 100, quarter / 2, rhythm1); // Tambourine
+    selectVoice(t, start + quarter, rhythm2, 0, 0);
+    t.note(start + 2 * quarter, 38, 100, quarter / 2, rhythm2);
+    start += bar;
+
+    section("Main D");
+    selectVoice(t, start, rhythm1, 126, 1); // Sound effects
+    t.note(start + quarter, 42, 100, quarter / 2, rhythm1);
+    start += bar;
+
+    return t.smf(start);
+}
+
 Bytes testStyleSmf1()
 {
     // SMF Type 1 with markers on track 0 and drum notes on track 1, with
@@ -607,6 +659,9 @@ std::vector<uint8_t> styleFixtureBytes(const std::string& filename)
 
     if (filename == "test_style_four_parts.sty")
         return testStyleFourParts();
+
+    if (filename == "test_style_kits.sty")
+        return testStyleKits();
 
     if (filename == "test_style_smf1.sty")
         return testStyleSmf1();

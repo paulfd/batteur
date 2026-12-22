@@ -2,6 +2,7 @@
 #include "BeatDescription.h"
 #include "StyFile.h"
 #include "StyFixtures.h"
+#include "YamahaKits.h"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators_all.hpp>
@@ -496,6 +497,60 @@ TEST_CASE("[Sty] Four part styles")
         REQUIRE( main != nullptr );
         // The grace note ends before the hit it leads to
         REQUIRE( grace->duration == Approx(1.0 / 32.0) );
+    }
+}
+
+TEST_CASE("[Sty] Rhythm parts are mapped according to their kit")
+{
+    const auto beat = loadStyle("test_style_kits.sty");
+    REQUIRE( beat->parts.size() == 4 );
+    for (const auto& part : beat->parts)
+        REQUIRE( findNote(part.mainLoop, 36, 0.0) != nullptr );
+
+    SECTION("Percussion kits have their own layout")
+    {
+        const auto& mainA = beat->parts[0].mainLoop;
+        REQUIRE( mainA.size() == 3 );
+        REQUIRE( findNote(mainA, 70, 1.0) != nullptr ); // Shaker, not a guiro
+        REQUIRE( findNote(mainA, 63, 2.0) != nullptr ); // Open Hi Conga
+    }
+
+    SECTION("Melodic voices and sound effects are left out")
+    {
+        REQUIRE( beat->parts[1].mainLoop.size() == 1 );
+        REQUIRE( beat->parts[3].mainLoop.size() == 1 );
+    }
+
+    SECTION("Sections start with the voices of the header")
+    {
+        const auto& mainC = beat->parts[2].mainLoop;
+        REQUIRE( mainC.size() == 3 );
+        REQUIRE( findNote(mainC, 54, 1.0) != nullptr ); // Tambourine
+        REQUIRE( findNote(mainC, 38, 2.0) != nullptr );
+    }
+}
+
+TEST_CASE("[Sty] Kit selection")
+{
+    using batteur::YamahaKit;
+    using batteur::yamahaKit;
+    REQUIRE( yamahaKit(8, {}, 0) == YamahaKit::Drums );
+    REQUIRE( yamahaKit(8, 127, 0) == YamahaKit::Drums );
+    REQUIRE( yamahaKit(8, 120, 0) == YamahaKit::Drums );
+    REQUIRE( yamahaKit(8, 126, 39) == YamahaKit::Unsupported );
+    REQUIRE( yamahaKit(8, 126, 40) == YamahaKit::Latin );
+    REQUIRE( yamahaKit(8, 126, 44) == YamahaKit::Latin );
+    REQUIRE( yamahaKit(8, 126, 45) == YamahaKit::Unsupported );
+    REQUIRE( yamahaKit(8, 0, 0) == YamahaKit::Unsupported );
+    REQUIRE( yamahaKit(8, 8, 1) == YamahaKit::Unsupported );
+    REQUIRE( yamahaKit(9, 0, 0) == YamahaKit::Drums );
+
+    // Every mapped note of a percussion kit is in the GM range, but the chimes
+    for (int note = 0; note < 128; ++note) {
+        CAPTURE( note );
+        const auto number = batteur::toGmPercussion(YamahaKit::Latin, static_cast<uint8_t>(note));
+        REQUIRE( (!number || (*number >= 35 && *number <= 81) || note == 84) );
+        REQUIRE( !batteur::toGmPercussion(YamahaKit::Unsupported, static_cast<uint8_t>(note)) );
     }
 }
 

@@ -33,6 +33,7 @@ set (BATTEUR_SOURCES
     src/FileReadingHelpers.cpp
     src/Player.cpp
     src/StyFile.cpp
+    src/YamahaKits.cpp
 )
 
 # Internal object library, linked into the tests and the LV2 plug-in

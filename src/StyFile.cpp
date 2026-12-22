@@ -1,6 +1,7 @@
 #include "StyFile.h"
 #include "FileReadingHelpers.h"
 #include "MidiHelpers.h"
+#include "YamahaKits.h"
 #include <fmidi/fmidi.h>
 #include <algorithm>
 #include <array>
@@ -189,37 +190,6 @@ Section classifyMarker(const std::string& text)
     }
 
     return section;
-}
-
-// Yamaha styles use the XG drum map, which adds sounds below and above the GM
-// percussion range (35..81). Fold the ones with a GM counterpart into that
-// range so that GM drum kits play them; the others (scratches, clicks,
-// swirls...) are kept as they are.
-uint8_t foldIntoGmRange(uint8_t note)
-{
-    switch (note) {
-    case 13: // Surdo Mute
-        return 41; // Low Floor Tom
-    case 14: // Surdo Open
-        return 43; // High Floor Tom
-    case 19: // Finger Snap
-        return 39; // Hand Clap
-    case 25: // Brush Tap
-    case 27: // Brush Slap
-    case 29: // Snare Roll
-    case 31: // Snare Soft / L
-    case 34: // Open Rim Shot
-        return 38; // Acoustic Snare
-    case 30: // Castanet
-    case 32: // Sticks
-        return 75; // Claves
-    case 33: // Kick Soft / Bass Drum L
-        return 35; // Acoustic Bass Drum
-    case 82: // Shaker
-        return 70; // Maracas
-    default:
-        return note;
-    }
 }
 
 struct TickedEvent {
@@ -532,6 +502,11 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
     headerExpression.fill(1.0f);
     std::array<float, 16> sectionVolume = headerVolume;
     std::array<float, 16> sectionExpression = headerExpression;
+    // Bank selects take effect on the following program change
+    std::array<std::optional<uint8_t>, 16> bankMsb;
+    std::array<YamahaKit, 16> headerKit;
+    headerKit.fill(YamahaKit::Drums);
+    std::array<YamahaKit, 16> sectionKit = headerKit;
     std::array<std::array<int, 128>, 16> openNotes;
     for (auto& channelNotes : openNotes)
         channelNotes.fill(-1);
@@ -593,22 +568,34 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
                 currentRhythmChannels = casm.rhythmFor(current.name);
                 sectionVolume = headerVolume;
                 sectionExpression = headerExpression;
+                sectionKit = headerKit;
                 for (auto& channelNotes : openNotes)
                     channelNotes.fill(-1);
             }
             continue;
         }
 
-        if (evt->type != fmidi_event_message || evt->datalen < 3)
+        if (evt->type != fmidi_event_message || evt->datalen < 2)
             continue;
 
         const uint8_t status = midi::status(evt->data[0]);
         const uint8_t ch = midi::channel(evt->data[0]);
 
+        if (status == midi::programChange) {
+            auto& kits = current.kind == SectionKind::None ? headerKit : sectionKit;
+            kits[ch] = yamahaKit(ch, bankMsb[ch], evt->data[1]);
+            continue;
+        }
+
+        if (evt->datalen < 3)
+            continue;
+
         if (status == midi::controlChange) {
             const uint8_t controller = evt->data[1];
             const float value = evt->data[2] / 127.0f;
-            if (controller == 7) {
+            if (controller == 0) {
+                bankMsb[ch] = evt->data[2];
+            } else if (controller == 7) {
                 if (current.kind == SectionKind::None)
                     headerVolume[ch] = value;
                 else
@@ -637,11 +624,15 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
                 openNotes[ch][rawNote] = -1;
             }
 
+            const auto number = toGmPercussion(sectionKit[ch], rawNote);
+            if (!number)
+                continue;
+
             const float velocity = (evt->data[2] / 127.0f) * sectionVolume[ch] * sectionExpression[ch];
             if (velocity <= 0.0f)
                 continue;
 
-            current.notes.emplace_back(sectionTime, 0.0, foldIntoGmRange(rawNote), velocity);
+            current.notes.emplace_back(sectionTime, 0.0, *number, velocity);
             openNotes[ch][rawNote] = static_cast<int>(current.notes.size() - 1);
         } else if (openNotes[ch][rawNote] >= 0) {
             auto& note = current.notes[static_cast<size_t>(openNotes[ch][rawNote])];

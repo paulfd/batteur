@@ -92,7 +92,10 @@ batteur-serialize MyStyle.sty MyStyle.json
 Only the MIDI part of the style is read, and only its two rhythm parts: MIDI
 channels 9 and 10, or the channels that the style's CASM chunk routes to them
 per section (`CSEG`/`Sdec`). Drum sounds of the Yamaha (XG) drum map that have
-a General MIDI counterpart are played by it. The sections delimited by the
+a General MIDI counterpart are played by it, and so are those of the Cuban,
+Brazilian and Pop Latin percussion kits, which have their own layout. Rhythm
+parts that select another voice (melodic instruments, sound effects, kits with
+yet another layout) are left out. The sections delimited by the
 style markers become the beat: `Main A`..`Main D` are the parts (ordered
 A..D), `Fill In XX` sections are fills of part X, `Fill In XY` sections
 leading to the next part become the transition of part X (without one, the fill
