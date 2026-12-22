@@ -152,35 +152,58 @@ tl::expected<batteur::Sequence, ReadingError> readSequenceFromFile(const nlohman
     return returned;
 }
 
+namespace {
+
+tl::expected<uint8_t, ReadingError> parseMidiNoteNumber(const nlohmann::json& field)
+{
+    if (field.is_number_unsigned()) {
+        const auto value = field.get<uint64_t>();
+        if (value <= 127)
+            return static_cast<uint8_t>(value);
+    } else if (field.is_number_integer()) {
+        const auto value = field.get<int64_t>();
+        if (value >= 0 && value <= 127)
+            return static_cast<uint8_t>(value);
+    }
+
+    return tl::make_unexpected(ReadingError::WrongNoteNumber);
+}
+
+}
+
 tl::expected<batteur::Note, ReadingError> parseNoteObject(const nlohmann::json& note)
 {
     const auto timeField = note.find("time");
-    if (timeField == note.end() || !timeField->is_number_float())
+    if (timeField == note.end() || !timeField->is_number())
         return tl::make_unexpected(ReadingError::WrongTimeFormat);
+
     const auto time = timeField->get<double>();
     if (time < 0.0)
         return tl::make_unexpected(ReadingError::WrongTimeFormat);
 
     const auto durationField = note.find("duration");
-    if (durationField == note.end() || !durationField->is_number_float())
+    if (durationField == note.end() || !durationField->is_number())
         return tl::make_unexpected(ReadingError::WrongNoteDuration);
+
     const auto duration = durationField->get<double>();
     if (duration < 0.0)
         return tl::make_unexpected(ReadingError::WrongNoteDuration);
 
     const auto numberField = note.find("number");
-    if (numberField == note.end() || !numberField->is_number_integer())
+    if (numberField == note.end())
         return tl::make_unexpected(ReadingError::WrongNoteNumber);
-    const auto number = numberField->get<uint8_t>();
-    if (number > 127)
-        return tl::make_unexpected(ReadingError::WrongNoteNumber);
+
+    const auto number = parseMidiNoteNumber(*numberField);
+    if (!number)
+        return tl::make_unexpected(number.error());
 
     const auto valueField = note.find("velocity");
-    if (valueField == note.end() || !valueField->is_number_float())
+    if (valueField == note.end() || !valueField->is_number())
         return tl::make_unexpected(ReadingError::WrongNoteValue);
+
     const auto value = valueField->get<float>();
 
-    return batteur::Note { time, duration, number, value };
+    return batteur::Note { time, duration, *number, value };
 }
 
 tl::expected<batteur::Note, ReadingError> parseNoteArray(const nlohmann::json& note)
@@ -190,27 +213,28 @@ tl::expected<batteur::Note, ReadingError> parseNoteArray(const nlohmann::json& n
 
     if (!note[0].is_number())
         return tl::make_unexpected(ReadingError::WrongTimeFormat);
+
     const auto time = note[0].get<double>();
     if (time < 0.0)
         return tl::make_unexpected(ReadingError::WrongTimeFormat);
 
     if (!note[1].is_number())
         return tl::make_unexpected(ReadingError::WrongNoteDuration);
+
     const auto duration = note[1].get<double>();
     if (duration < 0.0)
         return tl::make_unexpected(ReadingError::WrongNoteDuration);
 
-    if (!note[2].is_number_integer())
-        return tl::make_unexpected(ReadingError::WrongNoteNumber);
-    const auto number = note[2].get<uint8_t>();
-    if (number > 127)
-        return tl::make_unexpected(ReadingError::WrongNoteNumber);
+    const auto number = parseMidiNoteNumber(note[2]);
+    if (!number)
+        return tl::make_unexpected(number.error());
 
     if (!note[3].is_number())
         return tl::make_unexpected(ReadingError::WrongNoteValue);
+
     const auto value = note[3].get<float>();
 
-    return batteur::Note { time, duration, number, value };
+    return batteur::Note { time, duration, *number, value };
 }
 
 tl::expected<batteur::Sequence, ReadingError> readSequenceFromNoteList(const nlohmann::json& notes)
@@ -248,7 +272,7 @@ tl::expected<batteur::Sequence, ReadingError> readSequenceFromNoteList(const nlo
 
 tl::expected<batteur::Sequence, ReadingError> readSequence(const nlohmann::json& json, const fs::path& rootDirectory)
 {
-    if (json.is_null())
+    if (!json.is_object())
         return tl::make_unexpected(ReadingError::NotPresent);
 
     const auto bars = readBars(json);
@@ -286,14 +310,18 @@ tl::expected<batteur::Sequence, ReadingError> readSequenceByName(const nlohmann:
 
 tl::expected<batteur::Accent, ReadingError> readAccent(const nlohmann::json& json)
 {
+    if (!json.is_object())
+        return tl::make_unexpected(ReadingError::NotPresent);
+
     const auto number = json.find("number");
     if (number == json.end())
         return tl::make_unexpected(ReadingError::NotPresent);
 
-    if (!number->is_number_unsigned() || number->get<unsigned>() > 127)
-        return tl::make_unexpected(ReadingError::WrongNoteNumber);
+    const auto parsedNumber = parseMidiNoteNumber(*number);
+    if (!parsedNumber)
+        return tl::make_unexpected(parsedNumber.error());
 
-    batteur::Accent accent { number->get<uint8_t>() };
+    batteur::Accent accent { *parsedNumber };
     const auto velocity = json.find("velocity");
     if (velocity != json.end()) {
         if (!velocity->is_number())

@@ -372,10 +372,13 @@ TEST_CASE("[Wrapper] Beats that fail to load come back as null")
         R"({ "name": "No parts", "parts": [] })",
         R"({ "name": "No parts" })",
         R"({ "name": null, "parts": [] })",
+        R"({ "name": 123, "parts": [] })",
         "{");
 
     CAPTURE( text );
     REQUIRE( batteur_load_beat_from_string("virtual.json", text.c_str()) == nullptr );
+    REQUIRE( batteur_load_beat_from_string(nullptr, testBeat) == nullptr );
+    REQUIRE( batteur_load_beat_from_string("virtual.json", nullptr) == nullptr );
 
     REQUIRE( batteur_load_beat("this_file_does_not_exist.json") == nullptr );
 }

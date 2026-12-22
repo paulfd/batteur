@@ -96,14 +96,14 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
 
     // Minimal file
     const auto title = json.find("name");
-    if (title == json.end() || title->is_null()) {
+    if (title == json.end() || !title->is_string()) {
         error = BeatDescriptionError::NoFilename;
         return {};
     }
     beat->name = *title;
 
     const auto group = json.find("group");
-    if (group != json.end())
+    if (group != json.end() && group->is_string())
         beat->group = *group;
 
     const auto parts = json.find("parts");
@@ -115,7 +115,7 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
     beat->bpm = 120.0;
     const auto bpm = json.find("bpm");
     if (bpm != json.end())
-        beat->bpm = *bpm;    
+        beat->bpm = static_cast<float>(checkBPM(*bpm).value_or(beat->bpm));
 
     beat->quartersPerBar = 4;
     beat->signature = { 4, 4 };
@@ -148,9 +148,12 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
         beat->breakFill = std::move(*seq);
 
     for (auto& part : *parts) {
+        if (!part.is_object())
+            continue;
+
         Part newPart;
         const auto partName = part.find("name");
-        if (partName != part.end())
+        if (partName != part.end() && partName->is_string())
             newPart.name = *partName;
 
         auto mainLoop = readSequenceByName(part, rootDirectory, "sequence");
@@ -160,7 +163,7 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
         newPart.mainLoop = std::move(*mainLoop);
 
         const auto fills = part.find("fills");
-        if (fills != part.end()) {
+        if (fills != part.end() && fills->is_array()) {
             for (auto& fill : *fills) {
                 if (auto seq = readSequence(fill, rootDirectory)) {
                     newPart.fills.push_back(std::move(*seq));
