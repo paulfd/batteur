@@ -89,6 +89,7 @@ typedef struct
     float* fill_total_p;
     const float* tempo_p;
     const float* tempo_sync_p;
+    const float* break_p;
 
     // Atom forge
     LV2_Atom_Forge forge; ///< Forge for writing atoms in run thread
@@ -132,6 +133,7 @@ typedef struct
     bool expect_nominal_block_length;
     float main_switch_status;
     bool accent_pressed;
+    bool break_pressed;
     char beat_file_path[MAX_PATH_SIZE + 1];
     char* bundle_path;
     int max_block_size;
@@ -163,6 +165,7 @@ enum {
     FILL_TOTAL_PORT,
     TEMPO_PORT,
     TEMPO_SYNC_PORT,
+    BREAK_PORT,
 };
 
 static void
@@ -248,6 +251,9 @@ connect_port(LV2_Handle instance,
     case TEMPO_SYNC_PORT:
         self->tempo_sync_p = (const float*)data;
         break;
+    case BREAK_PORT:
+        self->break_p = (const float*)data;
+        break;
     default:
         break;
     }
@@ -311,6 +317,7 @@ instantiate(const LV2_Descriptor* descriptor,
     self->beat_file_path[0] = '\0';
     self->beat_file_path[MAX_PATH_SIZE] = '\0';
     self->accent_pressed = false;
+    self->break_pressed = false;
     self->last_main_up = 0;
     self->beat = 0.0f;
     self->host_bpm = 120.0f;
@@ -698,6 +705,16 @@ run(LV2_Handle instance, uint32_t sample_count)
         }
     } else {
         self->accent_pressed = false;
+    }
+
+    // Older hosts and sessions may leave this port unconnected
+    if (self->break_p && *self->break_p) {
+        if (!self->break_pressed) {
+            batteur_break(self->player);
+            self->break_pressed = true;
+        }
+    } else {
+        self->break_pressed = false;
     }
 
     self->last_main_up += sample_count;

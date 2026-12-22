@@ -64,8 +64,8 @@ waits for the next bar line when asked for in the last 0.7 quarter of a bar.
 
 Next to `"intro"` and `"ending"`, an optional `"break"` sequence is a fill common
 to all parts. It is not part of the fills that `batteur_fill_in()` cycles
-through, and only plays when asked for with `batteur_break()`. The LV2 plug-in
-has no control for it yet.
+through, and only plays when asked for with `batteur_break()`, or the break switch
+of the LV2 plug-in.
 
 You can also use a description within the JSON file.
 Check out the included beats in the `beats` directory for this.
@@ -125,6 +125,7 @@ It also tries to adapt to different fill durations, although this could be impro
 After a fill, a transition or the intro, the part starts from its beginning on the next bar.
 Double pressing the main switch will trigger the ending, which acts as a fill.
 The accent switch plays the accent of the current part, or the note set by the "Accent note" control if the part has none.
+The break switch plays the break of the beat, if it has one. As for a fill, the main loop comes back afterwards.
 
 ## Compilation
 
