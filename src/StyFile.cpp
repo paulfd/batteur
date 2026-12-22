@@ -717,7 +717,7 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
         const size_t partIndex = beat->parts.size();
         partLetters.push_back(sections[i].letter);
         partIndexByLetter.emplace(sections[i].letter, partIndex);
-        beat->parts.push_back({ sections[i].name, std::move(sections[i].notes), {}, {} });
+        beat->parts.push_back({ sections[i].name, std::move(sections[i].notes), {}, {}, {} });
     }
 
     if (beat->parts.empty()) {
