@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <iostream>
@@ -25,6 +26,7 @@ struct UiState {
     char beatPath[4096] {};
     std::string statusMessage;
     bool statusIsError { false };
+    int activeAccentNote { -1 };
 };
 
 struct AppContext {
@@ -87,9 +89,11 @@ void dropCallback(GLFWwindow* window, int count, const char** paths)
         const auto ext = lowercaseExtension(path);
         if (ext == "sfz" || ext == "sf2" || ext == "sf3") {
             std::strncpy(ctx->ui->sfzPath, path.c_str(), sizeof(ctx->ui->sfzPath) - 1);
+            ctx->ui->sfzPath[sizeof(ctx->ui->sfzPath) - 1] = '\0';
             loadSfzFromFile(*ctx->engine, path.c_str(), *ctx->ui);
-        } else if (ext == "json") {
+        } else {
             std::strncpy(ctx->ui->beatPath, path.c_str(), sizeof(ctx->ui->beatPath) - 1);
+            ctx->ui->beatPath[sizeof(ctx->ui->beatPath) - 1] = '\0';
             loadBeatFromFile(*ctx->engine, path.c_str(), *ctx->ui);
         }
     }
@@ -160,7 +164,8 @@ void drawBeatSection(batteur_ui::AudioEngine& engine)
     ImGui::Text("Tempo: %.1f BPM", beat->bpm);
     ImGui::Text("Time signature: %d/%d (%.4g quarters per bar)",
         beat->signature.num, beat->signature.denom, beat->quartersPerBar);
-    ImGui::Text("Intro: %s, ending: %s", beat->intro ? "yes" : "no", beat->ending ? "yes" : "no");
+    ImGui::Text("Intro: %s, ending: %s, break: %s",
+        beat->intro ? "yes" : "no", beat->ending ? "yes" : "no", beat->breakFill ? "yes" : "no");
     ImGui::Text("Parts: %d", static_cast<int>(beat->parts.size()));
 
     const int currentPart = engine.player().getPartIndex();
@@ -170,8 +175,14 @@ void drawBeatSection(batteur_ui::AudioEngine& engine)
         if (isCurrent)
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.9f, 0.3f, 1.0f));
 
-        ImGui::BulletText("%s: %d fill(s)%s", part.name.c_str(),
-            static_cast<int>(part.fills.size()), part.transition ? ", with transition" : "");
+        if (part.accent) {
+            ImGui::BulletText("%s: %d fill(s)%s, accent %u", part.name.c_str(),
+                static_cast<int>(part.fills.size()), part.transition ? ", with transition" : "",
+                static_cast<unsigned>(part.accent->number));
+        } else {
+            ImGui::BulletText("%s: %d fill(s)%s", part.name.c_str(),
+                static_cast<int>(part.fills.size()), part.transition ? ", with transition" : "");
+        }
 
         if (isCurrent) {
             ImGui::SameLine();
@@ -255,7 +266,7 @@ void drawPlaybackSection(batteur_ui::AudioEngine& engine)
     ImGui::Text("Position in sequence: %.2f quarters", player.getSequencePosition());
 }
 
-void drawControls(batteur_ui::AudioEngine& engine)
+void drawControls(batteur_ui::AudioEngine& engine, UiState& ui)
 {
     ImGui::Separator();
 
@@ -266,7 +277,8 @@ void drawControls(batteur_ui::AudioEngine& engine)
         ImGui::Dummy(ImVec2(0.0f, spare));
 
     auto& player = engine.player();
-    ImGui::BeginDisabled(engine.beat() == nullptr);
+    const auto* beat = engine.beat();
+    ImGui::BeginDisabled(beat == nullptr);
     if (ImGui::Button("Start"))
         player.start();
 
@@ -275,16 +287,43 @@ void drawControls(batteur_ui::AudioEngine& engine)
         player.fillIn();
 
     ImGui::SameLine();
+    ImGui::BeginDisabled(beat == nullptr || !beat->breakFill);
+    if (ImGui::Button("Break"))
+        player.playBreak();
+
+    ImGui::EndDisabled();
+
+    ImGui::SameLine();
     if (ImGui::Button("Next part"))
         player.next();
+
+    ImGui::SameLine();
+    ImGui::Button("Accent");
+    if (beat != nullptr && ImGui::IsItemActivated()) {
+        uint8_t note { 49 };
+        float velocity { batteur::Accent::defaultVelocity };
+        const int partIndex = player.getPartIndex();
+        if (partIndex >= 0 && partIndex < static_cast<int>(beat->parts.size())
+            && beat->parts[partIndex].accent) {
+            note = beat->parts[partIndex].accent->number;
+            velocity = beat->parts[partIndex].accent->velocity;
+        }
+        engine.noteOn(note, velocity);
+        ui.activeAccentNote = note;
+    } else if (!ImGui::IsItemActive() && ui.activeAccentNote >= 0) {
+        engine.noteOff(static_cast<uint8_t>(ui.activeAccentNote));
+        ui.activeAccentNote = -1;
+    }
 
     ImGui::SameLine();
     if (ImGui::Button("End"))
         player.stop();
 
     ImGui::SameLine();
-    if (ImGui::Button("All off"))
+    if (ImGui::Button("All off")) {
+        ui.activeAccentNote = -1;
         engine.allOff();
+    }
 
     ImGui::EndDisabled();
 }
@@ -305,7 +344,7 @@ void drawUi(batteur_ui::AudioEngine& engine, UiState& ui)
     drawFilesSection(engine, ui);
     drawBeatSection(engine);
     drawPlaybackSection(engine);
-    drawControls(engine);
+    drawControls(engine, ui);
 
     ImGui::End();
 }
@@ -322,7 +361,7 @@ int main(int argc, char** argv)
     cxxopts::Options options("batteur-ui",
         "Batteur development UI: plays a beat description through an SFZ instrument on the default audio output.");
     options.add_options()
-        ("b,beat", "Batteur beat description file (JSON)", cxxopts::value<std::string>())
+        ("b,beat", "Batteur beat description file (JSON or Yamaha style)", cxxopts::value<std::string>())
         ("s,sfz", "SFZ instrument file to load", cxxopts::value<std::string>())
         ("r,sample-rate", "Audio sample rate in Hz", cxxopts::value<double>()->default_value("48000"))
         ("h,help", "Print this help");
@@ -389,7 +428,7 @@ int main(int argc, char** argv)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
 #endif
 
-    constexpr int windowWidth = 420;
+    constexpr int windowWidth = 480;
     constexpr int windowHeight = 620;
     GLFWwindow* window = glfwCreateWindow(windowWidth, windowHeight, "Batteur dev UI", nullptr, nullptr);
     if (!window) {

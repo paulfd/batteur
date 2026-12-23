@@ -19,7 +19,15 @@ struct Note {
     float velocity;
 };
 
-using Sequence = std::vector<Note>;
+/**
+ * @brief Notes sorted by timestamp, in quarters. A sequence lasts up to the
+ * end of the bar holding its last note, or `bars` bars if that is longer, so
+ * that it can end with silent bars.
+ */
+struct Sequence : std::vector<Note> {
+    using std::vector<Note>::vector;
+    unsigned bars { 0 };
+};
 
 double barCount(const Sequence& sequence, double quartersPerBar);
 void alignSequenceEnd(Sequence& sequence, double numBars, double quartersPerBar);
@@ -53,6 +61,8 @@ struct BeatDescription {
     std::optional<Sequence> intro;
     std::vector<Part> parts;
     std::optional<Sequence> ending;
+    // A fill common to all parts, only played on request
+    std::optional<Sequence> breakFill;
     static std::unique_ptr<BeatDescription> buildFromFile(const fs::path& file, std::error_code& error);
     static std::unique_ptr<BeatDescription> buildFromString(const fs::path& virtualFile, const std::string& string, std::error_code& error);
 };
@@ -60,7 +70,8 @@ struct BeatDescription {
 enum class BeatDescriptionError {
     NonexistentFile = 1,
     NoFilename,
-    NoParts
+    NoParts,
+    InvalidStyleFile
 };
 
 std::error_code make_error_code(BeatDescriptionError);

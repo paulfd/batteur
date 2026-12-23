@@ -49,8 +49,28 @@ This is how it should look for now:
 }
 ```
 
-You can also use a description within the JSON file.
-Check out the included beats in the `beats` directory for this.
+A sequence lasts up to the end of the bar holding its last note. `"bars"`
+gives it an explicit length instead, that can end with silent bars. MIDI files
+are cut after that many bars (once `"ignore_bars"` are skipped); for notes
+described within the JSON file (see below), a length too short for them is
+ignored.
+An intro, fill or transition with an explicit length is played in full, the
+next sequence starting on the following bar; without one, it lasts up to the
+end of the bar holding its last note (or hands over right away if it ends with
+a closing hit on the following bar line).
+Likewise, an ending with an explicit length starts on the next bar line. A fill
+or transition with one joins in right away at the current place in the bar, or
+waits for the next bar line when asked for in the last 0.7 quarter of a bar.
+
+Next to `"intro"` and `"ending"`, an optional `"break"` sequence is a fill common
+to all parts. It is not part of the fills that `batteur_fill_in()` cycles
+through, and only plays when asked for with `batteur_break()`, or the break switch
+of the LV2 plug-in.
+
+You can also use a description within the JSON file. Inline `"notes"` entries
+use the compact `[time, duration, number, velocity]` array format; the object
+format `{ "time": ..., "duration": ..., "number": ..., "velocity": ... }` is
+also accepted. Check out the included beats in the `beats` directory for this.
 
 Each part can also have an accent, a note to play on demand on top of it such as a crash:
 
@@ -60,7 +80,45 @@ Each part can also have an accent, a note to play on demand on top of it such as
 
 The velocity is optional.
 
-There is a development tool that serialize a JSON with midi files to a *monolithic* JSON file in `tools/serialize`.
+There is a development tool that serialize a JSON with midi files to a *monolithic* JSON file in `tools/serialize`:
+
+```sh
+batteur-serialize Beat.json Monolithic.json   # or print to the standard output
+```
+
+Yamaha style files (`.sty`, `.prs` "pro styles" and the other SFF variants)
+can be loaded directly: `batteur_load_beat()`, and therefore the LV2 plug-in
+and the development UI, recognize them by their content and accept them
+alongside JSON beat descriptions. `batteur-serialize` converts them to the
+JSON format:
+
+```sh
+batteur-serialize MyStyle.sty MyStyle.json
+```
+
+Only the MIDI part of the style is read, and only its two rhythm parts: MIDI
+channels 9 and 10, or the channels that the style's CASM chunk routes to them
+per section (`CSEG`/`Sdec`). Drum sounds of the Yamaha (XG) drum map that have
+a General MIDI counterpart are played by it, and so are those of the Cuban,
+Brazilian and Pop Latin percussion kits, which have their own layout. Rhythm
+parts that select another voice (melodic instruments, sound effects, kits with
+yet another layout) are left out. The sections delimited by the
+style markers become the beat: `Main A`..`Main D` are the parts (ordered
+A..D), `Fill In XX` sections are fills of part X, `Fill In XY` sections
+leading to the next part become the transition of part X (without one, the fill
+of the next part is used, or else the one of part X), `Break` (and
+`Fill In BA` in 3/4-part styles) is the break, also used as the fill of the parts
+that have none, and the first `Intro` and `Ending` sections (preferring variation A) with drums become
+the intro and ending. Every section keeps its length, rounded up to whole bars,
+even when it ends with silent bars. The initial time signature and tempo of the
+style set those of the beat, channel volume and expression (CC 7 / CC 11) are
+applied to preserve the rhythm mix (a channel that does not set its volume plays
+at the GM default of 100), simultaneous hits of the same drum are
+merged into the loudest one, quiet styles are boosted toward the
+loudness of the built-in beats without clipping peaks, crash cymbals found in
+the style populate each part's accent, and converted beats are
+grouped under `"Yamaha"`. The test styles are generated on the fly by
+`tests/StyFixtures.cpp`.
 
 ## LV2 plugin behavior
 
@@ -71,6 +129,7 @@ It also tries to adapt to different fill durations, although this could be impro
 After a fill, a transition or the intro, the part starts from its beginning on the next bar.
 Double pressing the main switch will trigger the ending, which acts as a fill.
 The accent switch plays the accent of the current part, or the note set by the "Accent note" control if the part has none.
+The break switch plays the break of the beat, if it has one. As for a fill, the main loop comes back afterwards.
 
 ## Compilation
 
@@ -131,6 +190,8 @@ as `external/cpm-cache`):
 cmake -S . -B build-warm -DBATTEUR_DOWNLOAD_DEPENDENCIES_ONLY=ON -DCPM_SOURCE_CACHE=external/cpm-cache
 ```
 
+(Add `-DBATTEUR_UI=ON` if you also want to build `batteur-ui` offline.)
+
 then build without any network access:
 
 ```sh
@@ -162,7 +223,7 @@ cmake --build --preset windows-x64-ci-release --target batteur-ui
 Command-line flags:
 
 ```
--b, --beat FILE        batteur beat description file (JSON)
+-b, --beat FILE        batteur beat description file (JSON or Yamaha style)
 -s, --sfz FILE         SFZ instrument file to load
 -r, --sample-rate N   audio sample rate in Hz [default: 48000]
 -h, --help             print usage
@@ -170,9 +231,10 @@ Command-line flags:
 
 In the window you can also load both files with the text fields (or by dragging the
 files onto the window). The window shows the loaded SFZ file, the beat name and its
-contents (tempo, time signature, parts with their fills and transitions, intro/ending),
-the current part, a progress bar for the position in the bar, and — at the bottom —
-buttons to start, fill, move to the next part, end (play the ending) and all-off.
+contents (tempo, time signature, parts with their fills, transitions and accents,
+intro/ending/break), the current part, a progress bar for the position in the bar,
+and — at the bottom — buttons to start, fill, break, move to the next part, play
+the part's accent, end (play the ending) and all-off.
 
 ## Using batteur in another project
 

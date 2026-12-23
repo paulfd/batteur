@@ -211,4 +211,13 @@
 		lv2:default 0 ;
 		lv2:minimum 0 ;
 		lv2:maximum 1 ;
+    ] , [
+		a lv2:InputPort, lv2:ControlPort ;
+		lv2:index 15 ;
+		lv2:symbol "break" ;
+		lv2:name "Break Switch" ;
+		lv2:portProperty lv2:connectionOptional, lv2:toggled, mod:preferMomentaryOnByDefault;
+		lv2:default 0 ;
+		lv2:minimum 0 ;
+		lv2:maximum 1 ;
     ] .

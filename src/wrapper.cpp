@@ -8,22 +8,36 @@ extern "C" {
 
 batteur_beat_t* batteur_load_beat(const char* filename)
 {
-    std::error_code ec;
-    auto beat = batteur::BeatDescription::buildFromFile(filename, ec);
-    if (ec)
+    if (!filename)
         return NULL;
 
-    return reinterpret_cast<batteur_beat_t*>(beat.release());
+    try {
+        std::error_code ec;
+        auto beat = batteur::BeatDescription::buildFromFile(filename, ec);
+        if (ec)
+            return NULL;
+
+        return reinterpret_cast<batteur_beat_t*>(beat.release());
+    } catch (...) {
+        return NULL;
+    }
 }
 
 batteur_beat_t* batteur_load_beat_from_string(const char* filename, const char* string)
 {
-    std::error_code ec;
-    auto beat = batteur::BeatDescription::buildFromString(filename, string, ec);
-    if (ec)
+    if (!filename || !string)
         return NULL;
 
-    return reinterpret_cast<batteur_beat_t*>(beat.release());
+    try {
+        std::error_code ec;
+        auto beat = batteur::BeatDescription::buildFromString(filename, string, ec);
+        if (ec)
+            return NULL;
+
+        return reinterpret_cast<batteur_beat_t*>(beat.release());
+    } catch (...) {
+        return NULL;
+    }
 }
 
 void batteur_free_beat(batteur_beat_t* beat)
@@ -183,6 +197,15 @@ void batteur_fill_in(batteur_player_t* player)
     
     auto self = reinterpret_cast<batteur::Player*>(player);
     self->fillIn();
+}
+
+void batteur_break(batteur_player_t* player)
+{
+    if (!player)
+        return;
+
+    auto self = reinterpret_cast<batteur::Player*>(player);
+    self->playBreak();
 }
 
 void batteur_next(batteur_player_t* player)

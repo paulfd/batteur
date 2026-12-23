@@ -105,6 +105,18 @@ bool AudioEngine::loadBeat(std::unique_ptr<batteur::BeatDescription> description
     return true;
 }
 
+void AudioEngine::noteOn(uint8_t number, float velocity)
+{
+    const std::lock_guard<std::mutex> lock { synthMutex };
+    synth.hdNoteOn(0, number, velocity);
+}
+
+void AudioEngine::noteOff(uint8_t number)
+{
+    const std::lock_guard<std::mutex> lock { synthMutex };
+    synth.hdNoteOff(0, number, 0.0f);
+}
+
 void AudioEngine::allOff()
 {
     const std::lock_guard<std::mutex> lock { synthMutex };

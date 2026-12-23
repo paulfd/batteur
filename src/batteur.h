@@ -51,6 +51,7 @@ BATTEUR_EXPORTED_API  double batteur_get_tempo(batteur_player_t* player);
 BATTEUR_EXPORTED_API  batteur_beat_t* batteur_get_current_beat(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_tick(batteur_player_t* player, int sample_count);
 BATTEUR_EXPORTED_API  void batteur_fill_in(batteur_player_t* player);
+BATTEUR_EXPORTED_API  void batteur_break(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_next(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_stop(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_start(batteur_player_t* player);

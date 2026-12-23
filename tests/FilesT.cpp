@@ -150,6 +150,7 @@ TEST_CASE("[Files] Descriptions without a usable name are rejected")
     std::error_code ec;
     const auto text = GENERATE(as<std::string> {},
         R"({ "name": null, "parts": [] })",
+        R"({ "name": 123, "parts": [] })",
         "", // not even JSON
         "{",
         "[1, 2, 3]", // JSON, but not an object
@@ -215,6 +216,31 @@ TEST_CASE("[Files] Defaults")
         REQUIRE( anonymous->parts[0].fills.empty() );
         REQUIRE( !anonymous->parts[0].transition );
     }
+}
+
+TEST_CASE("[Files] Wrong-typed optional fields fall back to defaults")
+{
+    std::error_code ec;
+    const std::string text = std::string(R"({
+        "name": "Test",
+        "group": 42,
+        "bpm": "fast",
+        "parts": [
+            "not an object",
+            { "name": 123, "sequence": )") + oneNote + R"(, "fills": "bad" }
+        ]
+    })";
+    auto beat = BeatDescription::buildFromString("virtual.json", text, ec);
+    REQUIRE( beat );
+    REQUIRE( beat->group.empty() );
+    REQUIRE( beat->bpm == 120.0_a );
+    REQUIRE( beat->parts.size() == 1 );
+    REQUIRE( beat->parts[0].name.empty() );
+    REQUIRE( beat->parts[0].fills.empty() );
+
+    auto negativeBpm = buildWith(R"(, "bpm": -10)");
+    REQUIRE( negativeBpm );
+    REQUIRE( negativeBpm->bpm == 120.0_a );
 }
 
 TEST_CASE("[Files] Malformed meters fall back to 4/4")

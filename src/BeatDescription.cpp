@@ -4,8 +4,11 @@
 #include <tl/expected.hpp>
 #include "FileReadingHelpers.h"
 #include <nlohmann/json.hpp>
+#include "StyFile.h"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <vector>
 
 using nlohmann::json;
 
@@ -33,6 +36,9 @@ std::string BeatDescriptionErrorCategory::message(int ev) const
     case batteur::BeatDescriptionError::NoParts:
         return "No parts found in the JSON dictionary";
 
+    case batteur::BeatDescriptionError::InvalidStyleFile:
+        return "Not a readable Yamaha style file";
+
     default:
         return "Unknown error";
     }
@@ -53,10 +59,11 @@ namespace batteur{
 double barCount(const Sequence& sequence, double quartersPerBar)
 {
     if (sequence.empty())
-        return 0.0;
+        return static_cast<double>(sequence.bars);
 
     // Notes on the very first beat still make up a bar
-    return std::max(1.0, std::ceil(sequence.back().timestamp / quartersPerBar));
+    return std::max({ 1.0, static_cast<double>(sequence.bars),
+        std::ceil(sequence.back().timestamp / quartersPerBar) });
 }
 
 void alignSequenceEnd(Sequence& sequence, double numBars, double quartersPerBar)
@@ -78,6 +85,9 @@ void alignSequenceEnd(Sequence& sequence, double numBars, double quartersPerBar)
 
     for (auto& note : sequence)
         note.timestamp += shift;
+
+    if (sequence.bars > 0)
+        sequence.bars = static_cast<unsigned>(std::max(0.0, std::ceil(numBars)));
 }
 
 std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtualFile, const nlohmann::json& json, std::error_code& error)
@@ -86,14 +96,14 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
 
     // Minimal file
     const auto title = json.find("name");
-    if (title == json.end() || title->is_null()) {
+    if (title == json.end() || !title->is_string()) {
         error = BeatDescriptionError::NoFilename;
         return {};
     }
     beat->name = *title;
 
     const auto group = json.find("group");
-    if (group != json.end())
+    if (group != json.end() && group->is_string())
         beat->group = *group;
 
     const auto parts = json.find("parts");
@@ -105,7 +115,7 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
     beat->bpm = 120.0;
     const auto bpm = json.find("bpm");
     if (bpm != json.end())
-        beat->bpm = *bpm;    
+        beat->bpm = static_cast<float>(checkBPM(*bpm).value_or(beat->bpm));
 
     beat->quartersPerBar = 4;
     beat->signature = { 4, 4 };
@@ -134,10 +144,16 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
     if (auto seq = readSequenceByName(json, rootDirectory, "ending"))
         beat->ending = std::move(*seq);
 
+    if (auto seq = readSequenceByName(json, rootDirectory, "break"))
+        beat->breakFill = std::move(*seq);
+
     for (auto& part : *parts) {
+        if (!part.is_object())
+            continue;
+
         Part newPart;
         const auto partName = part.find("name");
-        if (partName != part.end())
+        if (partName != part.end() && partName->is_string())
             newPart.name = *partName;
 
         auto mainLoop = readSequenceByName(part, rootDirectory, "sequence");
@@ -147,7 +163,7 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
         newPart.mainLoop = std::move(*mainLoop);
 
         const auto fills = part.find("fills");
-        if (fills != part.end()) {
+        if (fills != part.end() && fills->is_array()) {
             for (auto& fill : *fills) {
                 if (auto seq = readSequence(fill, rootDirectory)) {
                     newPart.fills.push_back(std::move(*seq));
@@ -177,15 +193,23 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
 
 std::unique_ptr<BeatDescription> BeatDescription::buildFromFile(const fs::path& file, std::error_code& error)
 {
-    if (!fs::exists(file)) {
+    if (!fs::exists(file) || fs::is_directory(file)) {
         error = BeatDescriptionError::NonexistentFile;
         return {};
     }
 
-    std::fstream inputStream { file, std::ios::ios_base::in };
-    nlohmann::json json;
-    inputStream >> json;
-    return buildDescriptionFromJson(file, json, error);
+    std::ifstream inputStream { file, std::ios::binary };
+    if (!inputStream) {
+        error = BeatDescriptionError::NonexistentFile;
+        return {};
+    }
+
+    const std::vector<uint8_t> data { std::istreambuf_iterator<char>(inputStream), {} };
+    if (isStyleFile(data))
+        return buildFromStyleData(file, data, error);
+
+    return buildDescriptionFromJson(
+        file, nlohmann::json::parse(data.begin(), data.end(), nullptr, false), error);
 }
 
 std::unique_ptr<BeatDescription> BeatDescription::buildFromString(const fs::path& virtualFile, const std::string& string, std::error_code& error)

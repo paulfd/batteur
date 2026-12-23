@@ -94,6 +94,8 @@ TEST_CASE("[Midi] Time signature meta event")
         { { 0x58, 12, 3, 24, 8 }, 6.0 },
         { { 0x58, 7, 3, 24, 8 }, 3.5 },
         { { 0x58, 5, 4, 24, 8 }, 1.25 },
+        { { 0x58, 2, 1, 24, 8 }, 4.0 }, // cut time
+        { { 0x58, 3, 0, 24, 8 }, 12.0 },
     }));
 
     const MetaEvent evt { data };
@@ -103,6 +105,17 @@ TEST_CASE("[Midi] Time signature meta event")
     // A tempo event is not a time signature
     const MetaEvent tempo {{ 0x51, 0x07, 0xA1, 0x20 }};
     REQUIRE( !getQuarterPerBars(*tempo) );
+}
+
+TEST_CASE("[Midi] Invalid time signature meta events")
+{
+    const auto data = GENERATE(as<std::vector<uint8_t>> {},
+        std::vector<uint8_t> { 0x58, 4 }, // truncated
+        std::vector<uint8_t> { 0x58, 0, 2, 24, 8 }, // no beats
+        std::vector<uint8_t> { 0x58, 4, 200, 24, 8 }); // absurd denominator
+
+    const MetaEvent evt { data };
+    REQUIRE( !getQuarterPerBars(*evt) );
 }
 
 TEST_CASE("[Midi] Tempo meta event")
@@ -124,6 +137,12 @@ TEST_CASE("[Midi] Tempo meta event")
     SECTION("Not a tempo event")
     {
         const MetaEvent evt {{ 0x58, 4, 2, 24, 8 }};
+        REQUIRE( !getSecondsPerQuarter(*evt) );
+    }
+
+    SECTION("Null tempo")
+    {
+        const MetaEvent evt {{ 0x51, 0x00, 0x00, 0x00 }};
         REQUIRE( !getSecondsPerQuarter(*evt) );
     }
 
@@ -153,6 +172,21 @@ TEST_CASE("[Sequences] barCount")
     REQUIRE( barCount(sequenceAt({ 0.0, 3.0 }), 3.5) == 1.0 );
     REQUIRE( barCount(sequenceAt({ 0.0, 4.0 }), 3.5) == 2.0 );
     REQUIRE( barCount(sequenceAt({ 0.0, 5.0 }), 6.0) == 1.0 );
+
+    // An explicit length can add silent bars, but not cut notes
+    auto silentBar = sequenceAt({ 0.0, 1.0 });
+    silentBar.bars = 2u;
+    REQUIRE( barCount(silentBar, 4.0) == 2.0 );
+    auto tooShort = sequenceAt({ 0.0, 5.0 });
+    tooShort.bars = 1u;
+    REQUIRE( barCount(tooShort, 4.0) == 2.0 );
+}
+
+TEST_CASE("[Midi] Empty meta events are rejected without reading out of bounds")
+{
+    const MetaEvent empty {{}};
+    REQUIRE( !getQuarterPerBars(*empty) );
+    REQUIRE( !getSecondsPerQuarter(*empty) );
 }
 
 TEST_CASE("[Sequences] alignSequenceEnd")
@@ -187,6 +221,14 @@ TEST_CASE("[Sequences] alignSequenceEnd")
         REQUIRE( sequence.size() == 2 );
         REQUIRE( sequence[0].timestamp == 0.0_a );
         REQUIRE( sequence[1].timestamp == 1.0_a );
+    }
+
+    SECTION("Explicit bar count is updated when aligned")
+    {
+        auto sequence = sequenceAt({ 0.0, 1.0, 4.0, 5.0 });
+        sequence.bars = 3u;
+        alignSequenceEnd(sequence, 2.0, 4.0);
+        REQUIRE( sequence.bars == 2u );
     }
 
     SECTION("An empty sequence stays empty")
