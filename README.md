@@ -139,6 +139,15 @@ the style populate each part's accent, and converted beats are
 grouped under `"Yamaha"`. The test styles are generated on the fly by
 `tests/StyFixtures.cpp`.
 
+## Bundled beats
+
+The [beats](beats) directory holds beats to play and to build upon. The ones with
+`"license": "CC-BY-4.0"` are cut from the
+[Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove) by Google LLC, and are
+under the [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/)
+license instead of the one of the code: you can share and change them, as long as you
+credit the dataset. Keeping their `"author"`, `"license"` and `"source"` does that.
+
 ## LV2 plugin behavior
 
 The LV2 plugin works as follows.
