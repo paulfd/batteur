@@ -101,6 +101,10 @@ private:
 
     // Closer than this to the next bar, a fill waits for it (in quarters)
     static constexpr double lateFillThreshold { 0.7 };
+    // A sequence with an explicit length whose first hit is this late in the bar
+    // lets the current one go on until then, up to a margin before that hit
+    static constexpr double lateStartThreshold { 0.25 };
+    static constexpr double lateStartMargin { 0.05 };
     static constexpr double barLineTolerance { 1e-6 };
 };
 
