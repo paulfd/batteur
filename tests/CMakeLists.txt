@@ -4,14 +4,17 @@ set(BATTEUR_TEST_SOURCES
     FilesT.cpp
     FileReadingT.cpp
     HelpersT.cpp
+    PerformerT.cpp
     PlayerT.cpp
     StyFileT.cpp
     StyFixtures.cpp
     WrapperT.cpp
+    ../render/Performer.cpp
     ../src/wrapper.cpp
     main.cpp
 )
 add_executable(batteur_tests ${BATTEUR_TEST_SOURCES})
+target_include_directories(batteur_tests PRIVATE ../render)
 target_link_libraries(batteur_tests PRIVATE batteur_objects Catch2::Catch2)
 
 file(COPY "files" DESTINATION ${CMAKE_BINARY_DIR}/tests)

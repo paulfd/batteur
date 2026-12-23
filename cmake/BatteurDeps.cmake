@@ -129,16 +129,16 @@ if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY OR BATTEUR_TOOLS)
     endif()
 endif()
 
-# 5. Development UI (only when BATTEUR_UI is enabled): sfizz renders the SFZ
-#    instrument, Dear ImGui + GLFW + OpenGL draw the window, miniaudio plays the
-#    audio on the default output device and cxxopts parses the command line.
+# 5. Development UI and render demo (BATTEUR_UI, BATTEUR_RENDER): sfizz renders the
+#    SFZ instrument, miniaudio plays the audio or writes it to a WAV file, and
+#    cxxopts parses the command line.
 #    These are development-only dependencies, always fetched with CPM (sfizz, imgui
 #    and miniaudio have no reliable system packages); CPM_SOURCE_CACHE and the
 #    offline flow still apply.
-if(BATTEUR_UI)
+if(BATTEUR_UI OR BATTEUR_RENDER)
     if(CMAKE_VERSION VERSION_LESS "3.23")
         message(FATAL_ERROR
-            "BATTEUR_UI requires CMake 3.23+ to fetch the sfizz git submodules; found ${CMAKE_VERSION}")
+            "BATTEUR_UI and BATTEUR_RENDER require CMake 3.23+ to fetch the sfizz git submodules; found ${CMAKE_VERSION}")
     endif()
 
     # sfizz vendors its own dependencies as git submodules (abseil, simde, ...),
@@ -166,6 +166,36 @@ if(BATTEUR_UI)
             "WAVPACK_ENABLE_ASM OFF"
     )
 
+    # miniaudio: single-header audio playback and WAV encoding; the implementation is
+    # compiled by each tool, only the include directory is needed here.
+    CPMAddPackage(
+        NAME miniaudio
+        VERSION 0.11.22
+        GITHUB_REPOSITORY mackron/miniaudio
+        GIT_TAG 0.11.22
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+    )
+
+    # cxxopts: command-line parsing for both tools
+    CPMAddPackage(
+        NAME cxxopts
+        VERSION 3.2.1
+        GITHUB_REPOSITORY jarro2783/cxxopts
+        GIT_TAG v3.2.1
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+        OPTIONS
+            "CXXOPTS_BUILD_EXAMPLES OFF"
+            "CXXOPTS_BUILD_TESTS OFF"
+            "CXXOPTS_ENABLE_INSTALL OFF"
+    )
+endif()
+
+# 6. Development UI only: Dear ImGui + GLFW + OpenGL draw the window.
+if(BATTEUR_UI)
     # Dear ImGui: the core sources and the GLFW/OpenGL3 backends are compiled
     # directly by the ui/ target (see ui/CMakeLists.txt). ImGui releases ship no
     # root CMakeLists.txt, which is fine: CPM only needs the sources then.
@@ -194,33 +224,6 @@ if(BATTEUR_UI)
             "GLFW_INSTALL OFF"
             "GLFW_BUILD_WAYLAND OFF"
             "BUILD_SHARED_LIBS OFF"
-    )
-
-    # miniaudio: single-header audio playback; the implementation is compiled
-    # in ui/AudioEngine.cpp, only the include directory is needed here.
-    CPMAddPackage(
-        NAME miniaudio
-        VERSION 0.11.22
-        GITHUB_REPOSITORY mackron/miniaudio
-        GIT_TAG 0.11.22
-        EXCLUDE_FROM_ALL YES
-        SYSTEM YES
-        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
-    )
-
-    # cxxopts: command-line parsing for the UI tool
-    CPMAddPackage(
-        NAME cxxopts
-        VERSION 3.2.1
-        GITHUB_REPOSITORY jarro2783/cxxopts
-        GIT_TAG v3.2.1
-        EXCLUDE_FROM_ALL YES
-        SYSTEM YES
-        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
-        OPTIONS
-            "CXXOPTS_BUILD_EXAMPLES OFF"
-            "CXXOPTS_BUILD_TESTS OFF"
-            "CXXOPTS_ENABLE_INSTALL OFF"
     )
 endif()
 

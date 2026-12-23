@@ -141,6 +141,7 @@ BATTEUR_LV2     "Enable LV2 plug-in build [default: OFF]"
 BATTEUR_TESTS   "Enable tests build [default: OFF]"
 BATTEUR_TOOLS   "Enable tools build [default: OFF]"
 BATTEUR_UI      "Enable the ImGui development UI tool [default: OFF]"
+BATTEUR_RENDER  "Enable the batteur-render demo tool [default: OFF]"
 BATTEUR_SHARED  "Build the library as a shared library [default: ON]"
 
 With `BATTEUR_SHARED=OFF` the library is built static instead.
@@ -168,12 +169,13 @@ packaged dependencies are fetched at configure time with [CPM](https://github.co
 - [fmt v11.2.0](https://github.com/fmtlib/fmt/tree/11.2.0) — development tools only
 
 With `BATTEUR_UI=ON`, additional development-only dependencies are fetched the same way
-(they require CMake 3.23+, to fetch the sfizz git submodules):
+(they require CMake 3.23+, to fetch the sfizz git submodules). `BATTEUR_RENDER=ON` only
+needs sfizz, miniaudio and cxxopts:
 
 - [sfizz v1.2.3](https://github.com/sfztools/sfizz/tree/1.2.3) — SFZ synth rendering the drum sounds
 - [Dear ImGui v1.93.1](https://github.com/ocornut/imgui/tree/v1.93.1) — the UI
 - [GLFW 3.4](https://github.com/glfw/glfw/tree/3.4) — window and OpenGL context
-- [miniaudio 0.11.22](https://github.com/mackron/miniaudio/tree/0.11.22) — playback on the default audio output
+- [miniaudio 0.11.22](https://github.com/mackron/miniaudio/tree/0.11.22) — playback on the default audio output, WAV files
 - [cxxopts v3.2.1](https://github.com/jarro2783/cxxopts/tree/v3.2.1) — command-line parsing
 
 Set `CPM_SOURCE_CACHE` to a local directory to reuse downloads (an `external/cpm-cache`
@@ -190,7 +192,8 @@ as `external/cpm-cache`):
 cmake -S . -B build-warm -DBATTEUR_DOWNLOAD_DEPENDENCIES_ONLY=ON -DCPM_SOURCE_CACHE=external/cpm-cache
 ```
 
-(Add `-DBATTEUR_UI=ON` if you also want to build `batteur-ui` offline.)
+(Add `-DBATTEUR_UI=ON` if you also want to build `batteur-ui` offline, or
+`-DBATTEUR_RENDER=ON` for `batteur-render`.)
 
 then build without any network access:
 
@@ -235,6 +238,37 @@ contents (tempo, time signature, parts with their fills, transitions and accents
 intro/ending/break), the current part, a progress bar for the position in the bar,
 and — at the bottom — buttons to start, fill, break, move to the next part, play
 the part's accent, end (play the ending) and all-off.
+
+## Render demo
+
+With `BATTEUR_RENDER=ON` (needs CMake 3.23+), an extra `batteur-render` executable is
+built from `render/`. It takes a beat and an SFZ instrument, and plays with them into a
+WAV file: the intro, each part with fills between its phrases, a transition to the next
+part, accents when landing on a groove, the break if there is one, and the ending.
+
+```sh
+cmake -S . -B build-render -DCMAKE_BUILD_TYPE=Release -DBATTEUR_RENDER=ON
+cmake --build build-render --target batteur-render
+./build-render/render/batteur-render --beat beats/Rock.json --sfz /path/to/drums.sfz --output rock.wav
+```
+
+Command-line flags:
+
+```
+-b, --beat FILE       batteur beat description file (JSON or Yamaha style)
+-s, --sfz FILE        SFZ instrument file
+-o, --output FILE     output WAV file (16-bit stereo, peaking at -1 dB)
+-d, --duration S      play for at least this long before the ending [default: 60]
+-t, --tempo BPM       tempo, 0 for the one of the beat [default: 0]
+    --seed N          change it for another performance of the same beat [default: 1]
+-r, --sample-rate N   audio sample rate in Hz [default: 48000]
+-h, --help            print usage
+```
+
+All the parts are played at least once, whatever the duration. The tool prints what is
+played when, and warns about notes that the instrument has no sound for. The performance
+goes through the library's player, so a render sounds like the plug-in would with the
+same presses on the switches.
 
 ## Using batteur in another project
 
