@@ -3,7 +3,6 @@
 #include "MathHelpers.h"
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 namespace batteur {
 
@@ -207,74 +206,56 @@ void Player::tick(int sampleCount)
             return std::floor(barPosition) * currentQPB;
         };
 
-        const auto movePosition = [&] (double offset) {
-            blockEnd += offset; 
-            blockStart += offset; 
-            position += offset;
-        };
-
         const auto eraseFrontSequence = [&] {
             queuedSequences.erase(queuedSequences.begin());
             current = queuedSequences.front();
             noteIt = current->begin();
             ++sequencePass;
-            movePosition(-barStartedAt(position));
         };
 
-        // Switch to the first beat of the next sequence, `switchTime` quarters into
-        // the current one. The rest of the block belongs to the next sequence.
-        const auto startNextSequenceAt = [&] (double switchTime) {
-            queuedSequences.erase(queuedSequences.begin());
-            current = queuedSequences.front();
-            noteIt = current->begin();
-            ++sequencePass;
-            blockEnd -= switchTime;
-            blockStart -= switchTime;
-            position = 0.0;
+        // Switch to the next sequence, `switchTime` quarters into the current one,
+        // and `startTime` quarters into the next one. The rest of the block belongs
+        // to the next sequence.
+        const auto startNextSequenceAt = [&] (double switchTime, double startTime = 0.0) {
+            eraseFrontSequence();
+            const double offset = switchTime - startTime;
+            blockEnd -= offset;
+            blockStart -= offset;
+            position = startTime;
         };
 
         while (state != State::Stopped) {
-            // A sequence with an explicit length is laid out on whole bars, starting
-            // on a downbeat. An ending waits for the next bar line so that it is
-            // heard from its start, and so do fills and transitions asked for at
-            // the very end of a bar; otherwise these join in at the current place
-            // in the bar.
-            const bool enteringExplicitLength =
-                (enteringFillInState() || enteringEndingState()) && queuedSequences[1]->bars > 0;
-            double nextBarLine { std::numeric_limits<double>::infinity() };
-            if (enteringExplicitLength) {
-                const auto relPosition = position - barStartedAt(position);
-                if (relPosition < barLineTolerance) {
-                    startNextSequenceAt(barStartedAt(position));
-                    continue;
-                }
-
-                if (enteringFillInState() && relPosition <= currentQPB - lateFillThreshold) {
-                    eraseFrontSequence();
-                    continue;
-                }
-
-                nextBarLine = barStartedAt(position) + currentQPB;
-            }
+            const bool enteringNext = enteringFillInState() || enteringEndingState();
+            const auto entry = enteringNext ? nextSequenceEntry() : SequenceEntry {};
 
             noteIt = std::find_if(
                 noteIt,
                 current->end(),
                 [&](const Sequence::value_type& v) { return v.timestamp >= position; }
             );
-            if (enteringExplicitLength) {
-                // Finish the bar, leaving out what the current sequence holds
-                // from the bar line on
-                if (noteIt == current->end() || noteIt->timestamp >= nextBarLine - barLineTolerance) {
-                    if (blockEnd < nextBarLine) {
-                        position = blockEnd;
-                        break;
-                    }
 
-                    startNextSequenceAt(nextBarLine);
-                    continue;
+            // A sequence lasts at least one bar: one whose notes all sit
+            // on its first downbeat would otherwise loop without advancing
+            const auto sequenceDuration =
+                std::max(barCount(*current, currentQPB), 1.0) * currentQPB;
+
+            // Play the current sequence up to the switch, leaving out what it holds
+            // from there on: these hits are the ones of the next sequence. The
+            // switch can also come after the current sequence loops.
+            const bool switchesInThisPass =
+                enteringNext && entry.switchTime <= sequenceDuration + barLineTolerance;
+            if (switchesInThisPass
+                && (noteIt == current->end() || noteIt->timestamp >= entry.switchTime - barLineTolerance)) {
+                if (blockEnd < entry.switchTime) {
+                    position = blockEnd;
+                    break;
                 }
-            } else if (noteIt == current->end()) {
+
+                startNextSequenceAt(entry.switchTime, entry.startTime);
+                continue;
+            }
+
+            if (noteIt == current->end()) {
                 const bool leavingSequence = queuedSequences.size() == 2 && state != State::Ending;
                 if (leavingSequence) {
                     // An intro, fill or transition with an explicit length is
@@ -294,16 +275,12 @@ void Player::tick(int sampleCount)
 
                     if (endsWithClosingHit(*current, currentQPB)) {
                         // DBG("Exiting fill-in state: removing the top sequence");
-                        eraseFrontSequence();
+                        const auto barStart = barStartedAt(position);
+                        startNextSequenceAt(position, position - barStart);
                         state = State::Playing;
                         continue;
                     }
                 }
-
-                // A sequence lasts at least one bar: one whose notes all sit
-                // on its first downbeat would otherwise loop without advancing
-                const auto sequenceDuration =
-                    std::max(barCount(*current, currentQPB), 1.0) * currentQPB;
 
                 if (blockEnd < sequenceDuration) {
                     position = blockEnd;
@@ -330,38 +307,9 @@ void Player::tick(int sampleCount)
                     break;
                 }
 
+                // The next sequence may be due before the first note of this pass
                 noteIt = current->begin();
-            }        
-
-            if (!enteringExplicitLength && (enteringFillInState() || enteringEndingState())) {
-                const auto barStart = barStartedAt(position);
-                const auto relPosition = position - barStart;
-                const auto qpb = currentBeat->quartersPerBar;
-                const auto barThreshold = qpb - lateFillThreshold;
-                const auto relFillStart = queuedSequences[1]->front().timestamp;
-                // DBG("Could start fill in; relative position: " << relPosition
-                //     << ", fill start at " << relFillStart);
-                if (relPosition > barThreshold) {
-                    if(relFillStart > barThreshold && relFillStart < relPosition && relFillStart < qpb) {
-                        // DBG("Fill-in has a short bar; starting fill-in now");
-                        eraseFrontSequence();
-                        continue;
-                    }
-                    // DBG("Deferring fill in next bar");
-                } else {
-                    if (relFillStart < relPosition) {
-                        // DBG("Starting fill-in now");
-                        eraseFrontSequence();
-                        continue;
-                    }
-
-                    if (relFillStart > barThreshold) {
-                        // DBG("Fill-in has a short bar; skipping the first fill bar");
-                        eraseFrontSequence();
-                        movePosition(currentBeat->quartersPerBar);
-                        continue;
-                    }
-                }
+                continue;
             }
 
             // A note right at the end of the block belongs to the next one
@@ -447,6 +395,57 @@ void Player::tick(int sampleCount)
             potentialMergeIt++;
         }
     }
+}
+
+Player::SequenceEntry Player::nextSequenceEntry() const
+{
+    const auto& next = *queuedSequences[1];
+    const double quartersPerBar = currentBeat->quartersPerBar;
+    const double barStart = std::floor((position + barLineTolerance) / quartersPerBar) * quartersPerBar;
+    const double nextBarLine = barStart + quartersPerBar;
+    const double relPosition = std::max(0.0, position - barStart);
+    const double lateThreshold = quartersPerBar - lateFillThreshold;
+    const bool isLate = relPosition > lateThreshold;
+
+    // A sequence with an explicit length is laid out on whole bars, starting on
+    // a downbeat. An ending waits for the next bar line so that it is heard from
+    // its start, and so do fills and transitions asked for at the very end of a
+    // bar; otherwise these join in at the current place in the bar.
+    if (next.bars > 0) {
+        if (relPosition < barLineTolerance)
+            return { barStart, 0.0 };
+
+        if (isLate || enteringEndingState())
+            return { nextBarLine, 0.0 };
+
+        return { position, relPosition };
+    }
+
+    // Without one, the current sequence goes on up to the first hit of the next
+    const double firstHit = next.front().timestamp;
+    const bool hasPickup = firstHit > lateThreshold;
+    const bool hasPassed = firstHit < relPosition - barLineTolerance;
+
+    if (firstHit >= quartersPerBar) {
+        // The first bar is silent: leave it out
+        if (isLate)
+            return { nextBarLine, quartersPerBar };
+
+        return { position, relPosition + quartersPerBar };
+    }
+
+    if (isLate && !hasPickup)
+        return { nextBarLine + firstHit, firstHit };
+
+    if (hasPassed)
+        return { position, relPosition };
+
+    // Asked for early, a pickup is skipped to join in right away in the bar that
+    // follows it, unless there would be nothing left to play
+    if (hasPickup && !isLate && next.back().timestamp > relPosition + quartersPerBar)
+        return { position, relPosition + quartersPerBar };
+
+    return { barStart + firstHit, firstHit };
 }
 
 bool Player::enteringFillInState() const

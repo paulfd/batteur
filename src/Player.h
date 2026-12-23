@@ -65,6 +65,13 @@ private:
     using spsc_queue = atomic_queue::AtomicQueue<T, N, T{}, false, false, false, true>;
     spsc_queue<Message, 32> messages;
     static double totalDuration(const Sequence& sequence);
+    /// When to leave the current sequence for the next, and where to start in the
+    /// latter, in quarters from their respective beginnings
+    struct SequenceEntry {
+        double switchTime { 0.0 };
+        double startTime { 0.0 };
+    };
+    SequenceEntry nextSequenceEntry() const;
     bool enteringFillInState() const;
     bool enteringEndingState() const;
     bool leavingFillInState() const;
