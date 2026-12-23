@@ -8,45 +8,4 @@
   lv2:binary <@PROJECT_NAME@@CMAKE_SHARED_LIBRARY_SUFFIX@> ;
   rdfs:seeAlso <@PROJECT_NAME@.ttl>, <modgui.ttl>.
 
-  <@LV2PLUGIN_URI@#BluesSlow>
-  a pset:Preset ;
-  rdfs:label "Blues Slow" ;
-  lv2:appliesTo <@LV2PLUGIN_URI@> ;
-  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Blues%20Slow.json> ].
-
-  <@LV2PLUGIN_URI@#JazzBallad>
-  a pset:Preset ;
-  rdfs:label "Jazz Ballad" ;
-  lv2:appliesTo <@LV2PLUGIN_URI@> ;
-  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Jazz%20Ballad.json> ].
-
-  <@LV2PLUGIN_URI@#JazzLightShuffle>
-  a pset:Preset ;
-  rdfs:label "Jazz Light Shuffle" ;
-  lv2:appliesTo <@LV2PLUGIN_URI@> ;
-  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Jazz%20Light%20Shuffle.json> ].
-
-  <@LV2PLUGIN_URI@#Pop>
-  a pset:Preset ;
-  rdfs:label "Pop" ;
-  lv2:appliesTo <@LV2PLUGIN_URI@> ;
-  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Pop.json> ].
-
-  <@LV2PLUGIN_URI@#PopBallad>
-  a pset:Preset ;
-  rdfs:label "Pop Ballad" ;
-  lv2:appliesTo <@LV2PLUGIN_URI@> ;
-  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Pop%20Ballad.json> ].
-
-  <@LV2PLUGIN_URI@#Rock>
-  a pset:Preset ;
-  rdfs:label "Rock" ;
-  lv2:appliesTo <@LV2PLUGIN_URI@> ;
-  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Rock.json> ].
-
-  <@LV2PLUGIN_URI@#RockBallad>
-  a pset:Preset ;
-  rdfs:label "Rock Ballad" ;
-  lv2:appliesTo <@LV2PLUGIN_URI@> ;
-  state:state [ <https://github.com/paulfd/batteur:beatDescription> <beats/Rock%20Ballad.json> ].
-
+@BEAT_PRESETS@

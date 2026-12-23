@@ -34,6 +34,24 @@ set_target_properties (${LV2PLUGIN_PRJ_NAME} PROPERTIES PREFIX "")
 set_target_properties (${LV2PLUGIN_PRJ_NAME} PROPERTIES OUTPUT_NAME "${PROJECT_NAME}")
 set_target_properties (${LV2PLUGIN_PRJ_NAME} PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
 
+# Every beat in the beats directory is a preset, named after its file
+file (GLOB BEAT_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/beats/*.json")
+list (SORT BEAT_FILES)
+set (BEAT_PRESETS "")
+foreach (BEAT_FILE IN LISTS BEAT_FILES)
+    get_filename_component (BEAT_NAME "${BEAT_FILE}" NAME_WE)
+    string (REPLACE " " "" BEAT_SYMBOL "${BEAT_NAME}")
+    string (REPLACE " " "%20" BEAT_PATH "beats/${BEAT_NAME}.json")
+    string (APPEND BEAT_PRESETS
+"  <${LV2PLUGIN_URI}#${BEAT_SYMBOL}>
+  a pset:Preset ;
+  rdfs:label \"${BEAT_NAME}\" ;
+  lv2:appliesTo <${LV2PLUGIN_URI}> ;
+  state:state [ <https://github.com/paulfd/batteur:beatDescription> <${BEAT_PATH}> ].
+
+")
+endforeach()
+
 # Generate *.ttl files from *.in sources,
 # create the destination directory if it doesn't exists and copy needed files
 file (MAKE_DIRECTORY ${PROJECT_BINARY_DIR})
