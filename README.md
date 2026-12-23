@@ -54,15 +54,13 @@ gives it an explicit length instead, that can end with silent bars. MIDI files
 are cut after that many bars (once `"ignore_bars"` are skipped); for notes
 described within the JSON file (see below), a length too short for them is
 ignored.
-An intro, fill or transition with an explicit length lasts all its bars, the
+An intro, fill or transition with an explicit length is played in full, the
 next sequence starting on the following bar; without one, it lasts up to the
 end of the bar holding its last note (or hands over right away if it ends with
 a closing hit on the following bar line).
-If its first hit comes late in the bar, the main loop goes on up to that hit: a
-fill with a beat of silence and three beats of notes keeps the groove for that
-first beat. Asked for past its first hit, a fill or transition joins in right
-away at the current place in the bar, or waits for the next bar in the last 0.7
-quarter of a bar; an ending always waits, to be heard from its start.
+Likewise, an ending with an explicit length starts on the next bar line. A fill
+or transition with one joins in right away at the current place in the bar, or
+waits for the next bar line when asked for in the last 0.7 quarter of a bar.
 Without one, the main loop goes on up to the first hit of the fill, transition or
 ending, which takes over from there. If that hit has already gone by, it joins in
 right away, or from the next bar in the last 0.7 quarter of a bar. A pickup in the
@@ -149,7 +147,8 @@ The [beats](beats) directory holds beats to play and to build upon. The ones wit
 under the [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/)
 license instead of the one of the code: you can share and change them, as long as you
 credit the dataset. Keeping their `"author"`, `"license"` and `"source"` does that. The ones with
-`"license": "CC0-1.0"` were written for batteur, and can be used without any condition.
+`"license": "CC0-1.0"` were written by an AI (Claude) for batteur, and can be used without
+any condition.
 
 ## LV2 plugin behavior
 

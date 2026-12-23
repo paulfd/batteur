@@ -407,26 +407,18 @@ Player::SequenceEntry Player::nextSequenceEntry() const
     const double lateThreshold = quartersPerBar - lateFillThreshold;
     const bool isLate = relPosition > lateThreshold;
 
-    // A sequence with an explicit length is laid out on whole bars. When its first
-    // hit comes late in the bar, the current sequence goes on up to there. Asked
-    // for past that point, fills and transitions join in at the current place in
-    // the bar, or wait for the next one at the very end of the bar; an ending
-    // always waits, so that it is heard from its start.
+    // A sequence with an explicit length is laid out on whole bars, starting on
+    // a downbeat. An ending waits for the next bar line so that it is heard from
+    // its start, and so do fills and transitions asked for at the very end of a
+    // bar; otherwise these join in at the current place in the bar.
     if (next.bars > 0) {
-        const double firstHit = next.empty() ? 0.0 : next.front().timestamp;
-        // Silent bars at the start are left out
-        const double silentBars = std::floor((firstHit + barLineTolerance) / quartersPerBar) * quartersPerBar;
-        const double hitInBar = std::max(0.0, firstHit - silentBars);
-        const double start = hitInBar < lateStartThreshold ? 0.0 : hitInBar - lateStartMargin;
-        const bool startHasPassed = start < relPosition - barLineTolerance;
-
-        if (!startHasPassed)
-            return { barStart + start, silentBars + start };
+        if (relPosition < barLineTolerance)
+            return { barStart, 0.0 };
 
         if (isLate || enteringEndingState())
-            return { nextBarLine + start, silentBars + start };
+            return { nextBarLine, 0.0 };
 
-        return { position, silentBars + relPosition };
+        return { position, relPosition };
     }
 
     // Without one, the current sequence goes on up to the first hit of the next
