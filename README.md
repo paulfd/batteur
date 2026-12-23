@@ -72,6 +72,20 @@ to all parts. It is not part of the fills that `batteur_fill_in()` cycles
 through, and only plays when asked for with `batteur_break()`, or the break switch
 of the LV2 plug-in.
 
+A few optional strings tell where a beat comes from, and how it can be shared:
+
+```json
+"author": "Jane Doe",
+"license": "CC-BY-4.0",
+"source": "https://example.com/surf-beats",
+"comment": "Loops cut from longer takes, with a new ending."
+```
+
+`"license"` is best given as an [SPDX identifier](https://spdx.org/licenses/), and
+`"comment"` can hold anything else, such as the changes made to the source. They do
+not change how the beat plays. `batteur-serialize` keeps them, and the library gives
+them back through `batteur_get_beat_license()` and the like.
+
 You can also use a description within the JSON file. Inline `"notes"` entries
 use the compact `[time, duration, number, velocity]` array format; the object
 format `{ "time": ..., "duration": ..., "number": ..., "velocity": ... }` is
@@ -124,6 +138,15 @@ loudness of the built-in beats without clipping peaks, crash cymbals found in
 the style populate each part's accent, and converted beats are
 grouped under `"Yamaha"`. The test styles are generated on the fly by
 `tests/StyFixtures.cpp`.
+
+## Bundled beats
+
+The [beats](beats) directory holds beats to play and to build upon. The ones with
+`"license": "CC-BY-4.0"` are cut from the
+[Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove) by Google LLC, and are
+under the [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/)
+license instead of the one of the code: you can share and change them, as long as you
+credit the dataset. Keeping their `"author"`, `"license"` and `"source"` does that.
 
 ## LV2 plugin behavior
 

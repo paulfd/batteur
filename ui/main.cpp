@@ -161,6 +161,15 @@ void drawBeatSection(batteur_ui::AudioEngine& engine)
     if (!beat->group.empty())
         ImGui::Text("Group: %s", beat->group.c_str());
 
+    const auto showInfo = [](const char* label, const std::string& text) {
+        if (!text.empty())
+            ImGui::TextWrapped("%s: %s", label, text.c_str());
+    };
+    showInfo("Author", beat->author);
+    showInfo("License", beat->license);
+    showInfo("Source", beat->source);
+    showInfo("Comment", beat->comment);
+
     ImGui::Text("Tempo: %.1f BPM", beat->bpm);
     ImGui::Text("Time signature: %d/%d (%.4g quarters per bar)",
         beat->signature.num, beat->signature.denom, beat->quartersPerBar);

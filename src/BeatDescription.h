@@ -55,6 +55,11 @@ struct TimeSignature {
 struct BeatDescription {
     std::string name;
     std::string group;
+    // Where the beat comes from and how it can be shared; empty when unknown
+    std::string author;
+    std::string license;
+    std::string source;
+    std::string comment;
     float bpm;
     double quartersPerBar;
     TimeSignature signature;

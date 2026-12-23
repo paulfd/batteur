@@ -33,6 +33,11 @@ BATTEUR_EXPORTED_API  batteur_beat_t* batteur_load_beat(const char* filename);
 BATTEUR_EXPORTED_API  batteur_beat_t* batteur_load_beat_from_string(const char* filename, const char* string);
 BATTEUR_EXPORTED_API  void batteur_free_beat(batteur_beat_t* beat);
 BATTEUR_EXPORTED_API  const char* batteur_get_beat_name(batteur_beat_t* beat);
+/* These return an empty string if the beat does not have the information */
+BATTEUR_EXPORTED_API  const char* batteur_get_beat_author(batteur_beat_t* beat);
+BATTEUR_EXPORTED_API  const char* batteur_get_beat_license(batteur_beat_t* beat);
+BATTEUR_EXPORTED_API  const char* batteur_get_beat_source(batteur_beat_t* beat);
+BATTEUR_EXPORTED_API  const char* batteur_get_beat_comment(batteur_beat_t* beat);
 BATTEUR_EXPORTED_API  const char* batteur_get_part_name(batteur_beat_t* beat, int part_index);
 BATTEUR_EXPORTED_API  int batteur_get_total_parts(batteur_beat_t* beat);
 BATTEUR_EXPORTED_API  int batteur_get_total_fills(batteur_beat_t* beat, int part_index);

@@ -102,9 +102,16 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
     }
     beat->name = *title;
 
-    const auto group = json.find("group");
-    if (group != json.end() && group->is_string())
-        beat->group = *group;
+    const auto readString = [&json](const char* key, std::string& value) {
+        const auto entry = json.find(key);
+        if (entry != json.end() && entry->is_string())
+            value = *entry;
+    };
+    readString("group", beat->group);
+    readString("author", beat->author);
+    readString("license", beat->license);
+    readString("source", beat->source);
+    readString("comment", beat->comment);
 
     const auto parts = json.find("parts");
     if (parts == json.end() || !parts->is_array() || parts->size() == 0) {

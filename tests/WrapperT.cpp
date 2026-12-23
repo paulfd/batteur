@@ -144,6 +144,10 @@ struct Fixture {
 TEST_CASE("[Wrapper] Null beats are handled gracefully")
 {
     REQUIRE( batteur_get_beat_name(nullptr) == nullptr );
+    REQUIRE( batteur_get_beat_author(nullptr) == nullptr );
+    REQUIRE( batteur_get_beat_license(nullptr) == nullptr );
+    REQUIRE( batteur_get_beat_source(nullptr) == nullptr );
+    REQUIRE( batteur_get_beat_comment(nullptr) == nullptr );
     REQUIRE( batteur_get_part_name(nullptr, 0) == nullptr );
     REQUIRE( batteur_get_total_parts(nullptr) == 0 );
     REQUIRE( batteur_get_total_fills(nullptr, 0) == 0 );
@@ -220,6 +224,26 @@ TEST_CASE("[Wrapper] Beat introspection")
     REQUIRE( batteur_get_total_fills(beat, 1) == 1 );
     REQUIRE( batteur_get_time_numerator(beat) == 4 );
     REQUIRE( batteur_get_time_denominator(beat) == 4 );
+
+    SECTION("Origin and license")
+    {
+        const char* licensed = R"({ "name": "Licensed", "author": "Jane Doe", "license": "CC-BY-4.0",
+            "source": "https://example.com", "comment": "Shortened", "parts": [
+            { "name": "Only", "sequence": { "notes": [[0.0, 0.25, 36, 0.5]] } } ] })";
+        auto* other = batteur_load_beat_from_string("virtual.json", licensed);
+        REQUIRE( other != nullptr );
+        REQUIRE( std::string(batteur_get_beat_author(other)) == "Jane Doe" );
+        REQUIRE( std::string(batteur_get_beat_license(other)) == "CC-BY-4.0" );
+        REQUIRE( std::string(batteur_get_beat_source(other)) == "https://example.com" );
+        REQUIRE( std::string(batteur_get_beat_comment(other)) == "Shortened" );
+        batteur_free_beat(other);
+
+        // Beats without them give empty strings
+        REQUIRE( std::string(batteur_get_beat_author(beat)).empty() );
+        REQUIRE( std::string(batteur_get_beat_license(beat)).empty() );
+        REQUIRE( std::string(batteur_get_beat_source(beat)).empty() );
+        REQUIRE( std::string(batteur_get_beat_comment(beat)).empty() );
+    }
 
     SECTION("A signature that is not the default")
     {

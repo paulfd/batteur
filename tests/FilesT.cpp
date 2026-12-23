@@ -145,6 +145,16 @@ TEST_CASE("[Files] Time signatures")
     REQUIRE( beat->signature.denom == denom );
 }
 
+TEST_CASE("[Files] Origin and license are optional strings")
+{
+    auto beat = buildWith(R"(, "author": "Jane Doe", "license": "CC0-1.0", "source": 12, "comment": null)");
+    REQUIRE( beat );
+    REQUIRE( beat->author == "Jane Doe" );
+    REQUIRE( beat->license == "CC0-1.0" );
+    REQUIRE( beat->source.empty() );
+    REQUIRE( beat->comment.empty() );
+}
+
 TEST_CASE("[Files] Descriptions without a usable name are rejected")
 {
     std::error_code ec;
