@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <string>
 #include <tuple>
+#include <vector>
 
 using Catch::Approx;
 
@@ -168,6 +169,36 @@ TEST_CASE("[Sty] XG drum sounds with a GM counterpart are folded into the GM ran
     REQUIRE( !hasNote(mainA, 27) );
     // Hi Q has no GM counterpart
     REQUIRE( findNote(mainA, 15, 0.5) != nullptr );
+}
+
+TEST_CASE("[Sty] Brush tap swirls play the snare, plain swirls have no GM counterpart")
+{
+    REQUIRE( batteur::toGmPercussion(batteur::YamahaKit::Drums, 28) == 38 );
+    REQUIRE( batteur::toGmPercussion(batteur::YamahaKit::Drums, 26) == 26 );
+}
+
+TEST_CASE("[Sty] A channel that does not set its volume plays at the GM default")
+{
+    const std::vector<uint8_t> data {
+        'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 0, 96,
+        'M', 'T', 'r', 'k', 0, 0, 0, 34,
+        0, 0xB9, 7, 127, // channel 10 at full volume, nothing for channel 9
+        0, 0xFF, 0x06, 6, 'M', 'a', 'i', 'n', ' ', 'A',
+        0, 0x99, 38, 100,
+        0, 0x98, 54, 100,
+        96, 0x89, 38, 0,
+        0, 0x88, 54, 0,
+        0, 0xFF, 0x2F, 0
+    };
+    std::error_code ec;
+    const auto beat = batteur::buildFromStyleData("volume.sty", data, ec);
+    REQUIRE( !ec );
+    REQUIRE( beat != nullptr );
+    const auto snare = findNote(beat->parts[0].mainLoop, 38, 0.0);
+    const auto tambourine = findNote(beat->parts[0].mainLoop, 54, 0.0);
+    REQUIRE( snare != nullptr );
+    REQUIRE( tambourine != nullptr );
+    REQUIRE( tambourine->velocity == Approx(snare->velocity * 100.0f / 127.0f) );
 }
 
 TEST_CASE("[Sty] The tempo is the one the style starts with")

@@ -112,7 +112,8 @@ that have none, and the first `Intro` and `Ending` sections (preferring variatio
 the intro and ending. Every section keeps its length, rounded up to whole bars,
 even when it ends with silent bars. The initial time signature and tempo of the
 style set those of the beat, channel volume and expression (CC 7 / CC 11) are
-applied to preserve the rhythm mix, simultaneous hits of the same drum are
+applied to preserve the rhythm mix (a channel that does not set its volume plays
+at the GM default of 100), simultaneous hits of the same drum are
 merged into the loudest one, quiet styles are boosted toward the
 loudness of the built-in beats without clipping peaks, crash cymbals found in
 the style populate each part's accent, and converted beats are

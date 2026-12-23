@@ -26,6 +26,7 @@ uint8_t fromXgDrums(uint8_t note)
         return 39; // Hand Clap
     case 25: // Brush Tap
     case 27: // Brush Slap
+    case 28: // Brush Tap Swirl
     case 29: // Snare Roll
     case 31: // Snare Soft / L
     case 34: // Open Rim Shot

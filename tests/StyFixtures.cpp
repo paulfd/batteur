@@ -231,6 +231,8 @@ Bytes testStyle()
     t.marker(0, "SFF2");
     t.name("Test Style");
     t.marker(0, "SInt");
+    // Full CC 7, so that velocities are read as they are written
+    t.add(0, Track::otherRank, { static_cast<uint8_t>(0xB0u | rhythm2), 7, 127 });
 
     t.marker(bar, "Intro A");
     for (const auto& [q, number, velocity] : std::vector<std::tuple<uint32_t, uint8_t, uint8_t>> {

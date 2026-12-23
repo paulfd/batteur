@@ -35,6 +35,9 @@ constexpr double minimumDuration { 0.05 };
 constexpr float targetAverageVelocity { 0.72f };
 constexpr float maximumVelocityGain { 2.0f };
 
+// Channel volume (CC 7) of a part that does not set it, as in GM and XG
+constexpr float defaultVolume { 100.0f / 127.0f };
+
 enum class SectionKind {
     None,
     Intro,
@@ -500,7 +503,7 @@ std::unique_ptr<BeatDescription> buildFromStyleData(const fs::path& file, const 
     Section current; // kind None until the first section marker
     std::bitset<16> currentRhythmChannels;
     std::array<float, 16> headerVolume;
-    headerVolume.fill(1.0f);
+    headerVolume.fill(defaultVolume);
     std::array<float, 16> headerExpression;
     headerExpression.fill(1.0f);
     std::array<float, 16> sectionVolume = headerVolume;
