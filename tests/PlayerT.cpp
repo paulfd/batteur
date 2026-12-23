@@ -596,7 +596,8 @@ TEST_CASE("[Player] Entering sequences with an explicit length")
         fixture.recorder.run(fixture.player, samplesPerQuarter + 2400, blockSize);
         fixture.player.stop();
         fixture.recorder.run(fixture.player, 3 * samplesPerBar, blockSize);
-        REQUIRE( playedAt(fixture.recorder.onsetsOf(endingNote), { 7.5 }) );
+        REQUIRE( playedAt(fixture.recorder.onsetsOf(endingNote), { 3.5 }) );
+        REQUIRE( playedAt(fixture.recorder.onsetsOf(firstPartNote), { 0, 1, 2, 3 }) );
     }
 
     SECTION("A fill asked for late waits for the next bar and keeps its downbeat")
@@ -643,7 +644,45 @@ TEST_CASE("[Player] Entering sequences with an explicit length")
         fixture.recorder.run(fixture.player, samplesPerBar, blockSize);
         REQUIRE( noNoteInThePast(fixture) );
         REQUIRE( playedAt(fixture.recorder.onsetsOf(firstFillNote), { 3.5 }) );
-        REQUIRE( playedAt(fixture.recorder.onsetsOf(firstPartNote), { 0, 1, 4, 5 }) );
+        REQUIRE( playedAt(fixture.recorder.onsetsOf(firstPartNote), { 0, 1, 2, 3, 4, 5 }) );
+    }
+
+    SECTION("The main loop goes on up to the first hit of a fill starting late")
+    {
+        // One bar, or two with a silent one that is left out
+        const double silence = GENERATE(0.0, 4.0);
+        CAPTURE( silence );
+        beat.parts[0].fills.push_back(makeSequence(firstFillNote, { silence + 1.0, silence + 2.0, silence + 3.0 }));
+        beat.parts[0].fills[0].bars = silence > 0.0 ? 2u : 1u;
+        Fixture fixture { beat };
+        fixture.player.start();
+
+        SECTION("Asked for at the end of the previous bar")
+        {
+            fixture.recorder.run(fixture.player, 86400, blockSize);
+            fixture.player.fillIn();
+            fixture.recorder.run(fixture.player, almost(2 * samplesPerBar), blockSize);
+            REQUIRE( playedAt(fixture.recorder.onsetsOf(firstFillNote), { 5, 6, 7 }) );
+            REQUIRE( playedAt(fixture.recorder.onsetsOf(firstPartNote), { 0, 1, 2, 3, 4, 8, 9, 10, 11 }) );
+        }
+
+        SECTION("Asked for within the silence")
+        {
+            fixture.recorder.run(fixture.player, samplesPerQuarter / 2, blockSize);
+            fixture.player.fillIn();
+            fixture.recorder.run(fixture.player, samplesPerBar, blockSize);
+            REQUIRE( playedAt(fixture.recorder.onsetsOf(firstFillNote), { 1, 2, 3 }) );
+            REQUIRE( playedAt(fixture.recorder.onsetsOf(firstPartNote), { 0, 4 }) );
+        }
+
+        SECTION("Asked for once it has begun")
+        {
+            fixture.recorder.run(fixture.player, samplesPerQuarter * 3 / 2, blockSize);
+            fixture.player.fillIn();
+            fixture.recorder.run(fixture.player, 3 * samplesPerQuarter, blockSize);
+            REQUIRE( playedAt(fixture.recorder.onsetsOf(firstFillNote), { 2, 3 }) );
+            REQUIRE( playedAt(fixture.recorder.onsetsOf(firstPartNote), { 0, 1, 4 }) );
+        }
     }
 }
 
