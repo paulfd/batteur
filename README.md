@@ -61,6 +61,11 @@ a closing hit on the following bar line).
 Likewise, an ending with an explicit length starts on the next bar line. A fill
 or transition with one joins in right away at the current place in the bar, or
 waits for the next bar line when asked for in the last 0.7 quarter of a bar.
+Without one, the main loop goes on up to the first hit of the fill, transition or
+ending, which takes over from there. If that hit has already gone by, it joins in
+right away, or from the next bar in the last 0.7 quarter of a bar. A pickup in the
+last 0.7 quarter of its first bar is only heard when asked for that late too:
+earlier, it is skipped to join in right away in the bar that follows.
 
 Next to `"intro"` and `"ending"`, an optional `"break"` sequence is a fill common
 to all parts. It is not part of the fills that `batteur_fill_in()` cycles

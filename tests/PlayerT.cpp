@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators_all.hpp>
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 using namespace Catch::literals;
@@ -784,11 +785,11 @@ TEST_CASE("[Player] The main loop restarts on the bar after a fill or an intro")
     REQUIRE( fixture.player.getState() == Player::State::Playing );
     REQUIRE( fixture.recorder.heard(firstFillNote) );
 
-    // Nothing from the loop is heard until the end of the fill. The downbeat
-    // on which the fill starts can come from either.
+    // Nothing from the loop is heard until the end of the fill, starting from
+    // the downbeat of the fill.
     const auto resumesAt = [&](uint8_t number) {
         for (long long time : fixture.recorder.onsetsOf(number))
-            if (time > startBar * samplesPerBar + 1)
+            if (time >= startBar * samplesPerBar - 1)
                 return time;
         return -1LL;
     };
@@ -1249,6 +1250,95 @@ TEST_CASE("[Player] A fill with a pickup asked for late in the bar starts at onc
     // the current bar ends, rather than waiting for another loop.
     REQUIRE( onsets.front() >= requestedAt );
     REQUIRE( onsets.front() < requestedAt + samplesPerQuarter / 2 );
+    REQUIRE( fixture.player.getState() == Player::State::Playing );
+}
+
+TEST_CASE("[Player] Sequences without an explicit length are heard from their first hit")
+{
+    const int blockSize = GENERATE(64, 256, 1000, 2048);
+    enum class Kind { Fill, Transition, Break, Ending };
+    const auto kind = GENERATE(Kind::Fill, Kind::Transition, Kind::Break, Kind::Ending);
+    CAPTURE( blockSize, static_cast<int>(kind) );
+
+    // The first hits come on top of the ones of the loop, or before or after them
+    constexpr uint8_t crashNote { 57 };
+    struct Entry {
+        double firstHit;
+        double request;
+        double expected; // when the first hit is played
+    };
+    const auto entry = GENERATE(
+        Entry { 0.0, 3.5, 4.0 }, // Late in the first bar, waiting for the next
+        Entry { 0.0, 7.5, 8.0 }, // Same, with the loop wrapping around
+        Entry { 0.0063, 7.5, 8.0063 }, // Slightly after the bar line
+        Entry { 2.0, 1.1, 2.0 }, // Later in the current bar
+        Entry { 2.0, 7.5, 10.0 }, // In the next bar
+        Entry { 3.5, 3.4, 3.5 }, // A pickup still ahead
+        Entry { 3.5, 7.4, 7.5 });
+    CAPTURE( entry.firstHit, entry.request );
+
+    auto beat = makeTwoPartBeat();
+    beat.parts[0].mainLoop = makeSequence(firstPartNote,
+        { 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5 });
+    auto sequence = makeSequence(firstFillNote, { entry.firstHit });
+    sequence.emplace_back(entry.firstHit, 0.25, crashNote, 0.8f);
+    sequence.emplace_back(5.0, 0.25, firstFillNote, 0.8f);
+    beat.parts[0].fills.push_back(sequence);
+    beat.parts[0].transition = sequence;
+    beat.breakFill = sequence;
+    beat.ending = sequence;
+
+    Fixture fixture { beat };
+    fixture.player.start();
+    fixture.recorder.run(fixture.player, static_cast<int>(entry.request * samplesPerQuarter), blockSize);
+    switch (kind) {
+    case Kind::Fill:
+        fixture.player.fillIn();
+        break;
+    case Kind::Transition:
+        fixture.player.next();
+        break;
+    case Kind::Break:
+        fixture.player.playBreak();
+        break;
+    case Kind::Ending:
+        fixture.player.stop();
+        break;
+    }
+    const double sequenceStart = entry.expected - entry.firstHit;
+    fixture.recorder.run(fixture.player, 3 * samplesPerBar, blockSize);
+
+    const auto crashes = fixture.recorder.onsetsOf(crashNote);
+    REQUIRE( crashes.size() == 1 );
+    REQUIRE( crashes[0] == Approx(entry.expected * samplesPerQuarter).margin(2) );
+    const auto onsets = fixture.recorder.onsetsOf(firstFillNote);
+    REQUIRE( onsets.size() == 2 );
+    REQUIRE( onsets[0] == crashes[0] );
+    REQUIRE( onsets[1] == Approx((sequenceStart + 5.0) * samplesPerQuarter).margin(2) );
+
+    // The loop plays up to the first hit, and leaves it alone
+    const auto loopOnsets = fixture.recorder.onsetsOf(firstPartNote);
+    const auto loopHitsBefore = std::count_if(loopOnsets.begin(), loopOnsets.end(),
+        [&](long long time) { return time < crashes[0] - 2; });
+    REQUIRE( loopHitsBefore == static_cast<long>(std::ceil(entry.expected / 0.5)) );
+    REQUIRE( std::none_of(loopOnsets.begin(), loopOnsets.end(),
+        [&](long long time) { return time >= crashes[0] - 2 && time <= onsets[1]; }) );
+}
+
+TEST_CASE("[Player] A fill that is all pickup is not skipped when asked for early")
+{
+    auto beat = makeBeat();
+    beat.parts[0].fills.push_back(makeSequence(firstFillNote, { 3.5, 3.75 }));
+
+    Fixture fixture { beat };
+    fixture.player.start();
+    fixture.recorder.run(fixture.player, samplesPerQuarter + 2400);
+    fixture.player.fillIn();
+    fixture.recorder.run(fixture.player, 2 * samplesPerBar);
+    const auto onsets = fixture.recorder.onsetsOf(firstFillNote);
+    REQUIRE( onsets.size() == 2 );
+    REQUIRE( onsets[0] == Approx(3.5 * samplesPerQuarter).margin(2) );
+    REQUIRE( onsets[1] == Approx(3.75 * samplesPerQuarter).margin(2) );
     REQUIRE( fixture.player.getState() == Player::State::Playing );
 }
 
