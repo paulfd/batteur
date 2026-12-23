@@ -153,6 +153,8 @@ credit the dataset. Keeping their `"author"`, `"license"` and `"source"` does th
 
 ## LV2 plugin behavior
 
+Every beat of the `beats` directory is a preset of the plugin, named after its file.
+
 The LV2 plugin works as follows.
 A short press on the main switch triggers a fill, a longer press moves to the next part.
 The fill duration tries to be a bit smart: if you press at the end of the bar, it will do a longer fill over the next bar.
