@@ -54,6 +54,42 @@ const char* batteur_get_beat_name(batteur_beat_t* beat)
     return self->name.c_str();
 }
 
+const char* batteur_get_beat_author(batteur_beat_t* beat)
+{
+    if (!beat)
+        return {};
+
+    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    return self->author.c_str();
+}
+
+const char* batteur_get_beat_license(batteur_beat_t* beat)
+{
+    if (!beat)
+        return {};
+
+    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    return self->license.c_str();
+}
+
+const char* batteur_get_beat_source(batteur_beat_t* beat)
+{
+    if (!beat)
+        return {};
+
+    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    return self->source.c_str();
+}
+
+const char* batteur_get_beat_comment(batteur_beat_t* beat)
+{
+    if (!beat)
+        return {};
+
+    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    return self->comment.c_str();
+}
+
 const char* batteur_get_part_name(batteur_beat_t* beat, int part_index)
 {
     if (!beat)

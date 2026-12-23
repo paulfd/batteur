@@ -136,10 +136,18 @@ static void printBeatDescription(std::ostream& out, const BeatDescription& beat)
     pad(out, 1);
     fmt::print(out, "\"name\": {},\n", quoted(beat.name));
     pad(out, 1);
-    if (beat.group != "") {
-        fmt::print(out, "\"group\": {},\n", quoted(beat.group));
+    const auto printString = [&out](const char* key, const std::string& value) {
+        if (value.empty())
+            return;
+
+        fmt::print(out, "\"{}\": {},\n", key, quoted(value));
         pad(out, 1);
-    }
+    };
+    printString("group", beat.group);
+    printString("author", beat.author);
+    printString("license", beat.license);
+    printString("source", beat.source);
+    printString("comment", beat.comment);
     fmt::print(out, "\"bpm\": {},\n", beat.bpm);
     pad(out, 1);
     // Emit signature when it matches quartersPerBar exactly; otherwise preserve quarters_per_bar

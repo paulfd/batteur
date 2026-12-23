@@ -72,6 +72,20 @@ to all parts. It is not part of the fills that `batteur_fill_in()` cycles
 through, and only plays when asked for with `batteur_break()`, or the break switch
 of the LV2 plug-in.
 
+A few optional strings tell where a beat comes from, and how it can be shared:
+
+```json
+"author": "Jane Doe",
+"license": "CC-BY-4.0",
+"source": "https://example.com/surf-beats",
+"comment": "Loops cut from longer takes, with a new ending."
+```
+
+`"license"` is best given as an [SPDX identifier](https://spdx.org/licenses/), and
+`"comment"` can hold anything else, such as the changes made to the source. They do
+not change how the beat plays. `batteur-serialize` keeps them, and the library gives
+them back through `batteur_get_beat_license()` and the like.
+
 You can also use a description within the JSON file. Inline `"notes"` entries
 use the compact `[time, duration, number, velocity]` array format; the object
 format `{ "time": ..., "duration": ..., "number": ..., "velocity": ... }` is
