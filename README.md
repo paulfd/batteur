@@ -146,7 +146,8 @@ The [beats](beats) directory holds beats to play and to build upon. The ones wit
 [Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove) by Google LLC, and are
 under the [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/)
 license instead of the one of the code: you can share and change them, as long as you
-credit the dataset. Keeping their `"author"`, `"license"` and `"source"` does that.
+credit the dataset. Keeping their `"author"`, `"license"` and `"source"` does that. The ones with
+`"license": "CC0-1.0"` were written for batteur, and can be used without any condition.
 
 ## LV2 plugin behavior
 
