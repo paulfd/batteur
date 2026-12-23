@@ -170,12 +170,12 @@ packaged dependencies are fetched at configure time with [CPM](https://github.co
 
 With `BATTEUR_UI=ON`, additional development-only dependencies are fetched the same way
 (they require CMake 3.23+, to fetch the sfizz git submodules). `BATTEUR_RENDER=ON` only
-needs sfizz and cxxopts:
+needs sfizz, miniaudio and cxxopts:
 
 - [sfizz v1.2.3](https://github.com/sfztools/sfizz/tree/1.2.3) — SFZ synth rendering the drum sounds
 - [Dear ImGui v1.93.1](https://github.com/ocornut/imgui/tree/v1.93.1) — the UI
 - [GLFW 3.4](https://github.com/glfw/glfw/tree/3.4) — window and OpenGL context
-- [miniaudio 0.11.22](https://github.com/mackron/miniaudio/tree/0.11.22) — playback on the default audio output
+- [miniaudio 0.11.22](https://github.com/mackron/miniaudio/tree/0.11.22) — playback on the default audio output, WAV files
 - [cxxopts v3.2.1](https://github.com/jarro2783/cxxopts/tree/v3.2.1) — command-line parsing
 
 Set `CPM_SOURCE_CACHE` to a local directory to reuse downloads (an `external/cpm-cache`

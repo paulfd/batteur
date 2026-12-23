@@ -130,7 +130,8 @@ if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY OR BATTEUR_TOOLS)
 endif()
 
 # 5. Development UI and render demo (BATTEUR_UI, BATTEUR_RENDER): sfizz renders the
-#    SFZ instrument and cxxopts parses the command line.
+#    SFZ instrument, miniaudio plays the audio or writes it to a WAV file, and
+#    cxxopts parses the command line.
 #    These are development-only dependencies, always fetched with CPM (sfizz, imgui
 #    and miniaudio have no reliable system packages); CPM_SOURCE_CACHE and the
 #    offline flow still apply.
@@ -165,6 +166,18 @@ if(BATTEUR_UI OR BATTEUR_RENDER)
             "WAVPACK_ENABLE_ASM OFF"
     )
 
+    # miniaudio: single-header audio playback and WAV encoding; the implementation is
+    # compiled by each tool, only the include directory is needed here.
+    CPMAddPackage(
+        NAME miniaudio
+        VERSION 0.11.22
+        GITHUB_REPOSITORY mackron/miniaudio
+        GIT_TAG 0.11.22
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+    )
+
     # cxxopts: command-line parsing for both tools
     CPMAddPackage(
         NAME cxxopts
@@ -181,8 +194,7 @@ if(BATTEUR_UI OR BATTEUR_RENDER)
     )
 endif()
 
-# 6. Development UI only: Dear ImGui + GLFW + OpenGL draw the window, and miniaudio
-#    plays the audio on the default output device.
+# 6. Development UI only: Dear ImGui + GLFW + OpenGL draw the window.
 if(BATTEUR_UI)
     # Dear ImGui: the core sources and the GLFW/OpenGL3 backends are compiled
     # directly by the ui/ target (see ui/CMakeLists.txt). ImGui releases ship no
@@ -212,18 +224,6 @@ if(BATTEUR_UI)
             "GLFW_INSTALL OFF"
             "GLFW_BUILD_WAYLAND OFF"
             "BUILD_SHARED_LIBS OFF"
-    )
-
-    # miniaudio: single-header audio playback; the implementation is compiled
-    # in ui/AudioEngine.cpp, only the include directory is needed here.
-    CPMAddPackage(
-        NAME miniaudio
-        VERSION 0.11.22
-        GITHUB_REPOSITORY mackron/miniaudio
-        GIT_TAG 0.11.22
-        EXCLUDE_FROM_ALL YES
-        SYSTEM YES
-        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
     )
 endif()
 

@@ -1,3 +1,8 @@
+// Only the WAV encoder is used
+#define MA_NO_DEVICE_IO
+#define MINIAUDIO_IMPLEMENTATION
+#include <miniaudio.h>
+
 #include "Performer.h"
 
 #include "BeatDescription.h"
@@ -9,12 +14,12 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
 #include <iostream>
 #include <memory>
 #include <set>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -80,39 +85,24 @@ std::set<int> findSilentNotes(sfz::Sfizz& synth, const batteur_render::Performan
     return silent;
 }
 
-bool writeWav(const std::string& path, const std::vector<float>& audio, float gain, int sampleRate)
+bool writeWav(const std::string& path, std::vector<float> audio, float gain, int sampleRate)
 {
-    std::vector<char> bytes;
-    bytes.reserve(44 + 2 * audio.size());
-    const auto writeText = [&](const char* text) { bytes.insert(bytes.end(), text, text + 4); };
-    const auto writeInteger = [&](uint32_t value, int size) {
-        for (int i = 0; i < size; ++i)
-            bytes.push_back(static_cast<char>((value >> (8 * i)) & 0xff));
-    };
+    for (float& sample : audio)
+        sample *= gain;
 
-    const auto dataSize = static_cast<uint32_t>(2 * audio.size());
-    writeText("RIFF");
-    writeInteger(36 + dataSize, 4);
-    writeText("WAVE");
-    writeText("fmt ");
-    writeInteger(16, 4);
-    writeInteger(1, 2); // PCM
-    writeInteger(2, 2); // channels
-    writeInteger(sampleRate, 4);
-    writeInteger(4 * sampleRate, 4); // bytes per second
-    writeInteger(4, 2); // bytes per frame
-    writeInteger(16, 2); // bits per sample
-    writeText("data");
-    writeInteger(dataSize, 4);
-    for (const float sample : audio) {
-        const auto value = std::lround(std::clamp(gain * sample, -1.0f, 1.0f) * 32767.0f);
-        writeInteger(static_cast<uint32_t>(value), 2);
-    }
+    std::vector<ma_int16> pcm(audio.size());
+    ma_pcm_f32_to_s16(pcm.data(), audio.data(), audio.size(), ma_dither_mode_triangle);
 
-    std::ofstream file { path, std::ios::binary };
-    file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-    file.close();
-    return !file.fail();
+    const auto config = ma_encoder_config_init(ma_encoding_format_wav, ma_format_s16, 2, static_cast<ma_uint32>(sampleRate));
+    ma_encoder encoder;
+    if (ma_encoder_init_file(path.c_str(), &config, &encoder) != MA_SUCCESS)
+        return false;
+
+    const ma_uint64 frames = pcm.size() / 2;
+    ma_uint64 written { 0 };
+    const auto result = ma_encoder_write_pcm_frames(&encoder, pcm.data(), frames, &written);
+    ma_encoder_uninit(&encoder);
+    return result == MA_SUCCESS && written == frames;
 }
 
 }
@@ -182,7 +172,7 @@ int main(int argc, char** argv)
 
     performanceOptions.sampleRate = sampleRate;
     const auto performance = batteur_render::perform(*beat, performanceOptions);
-    const auto audio = render(synth, performance, sampleRate);
+    auto audio = render(synth, performance, sampleRate);
 
     const auto silentNotes = findSilentNotes(synth, performance);
     if (!silentNotes.empty()) {
@@ -202,7 +192,7 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    if (!writeWav(outputPath, audio, peakLevel / peak, sampleRate)) {
+    if (!writeWav(outputPath, std::move(audio), peakLevel / peak, sampleRate)) {
         std::cerr << "Failed to write '" << outputPath << "'\n";
         return 1;
     }

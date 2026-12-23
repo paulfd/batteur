@@ -15,6 +15,12 @@ target_link_libraries (batteur-render PRIVATE
     cxxopts::cxxopts
 )
 
+# miniaudio is a single-header library, used here for its WAV encoder
+target_include_directories (batteur-render SYSTEM PRIVATE ${miniaudio_SOURCE_DIR})
+
+find_package (Threads REQUIRED)
+target_link_libraries (batteur-render PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+
 if (NOT MSVC)
     install (TARGETS batteur-render
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
