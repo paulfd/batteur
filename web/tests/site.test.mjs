@@ -375,24 +375,30 @@ test('sets the tempo with the buttons and the keyboard', () => open(async (page)
   assert.equal(await bpm.inputValue(), '300');
 }));
 
-test('keeps the tempo of the visitor for the other beats, until the reset', () => open(async (page) => {
+test('keeps the tempo of the visitor for the other beats while it plays', () => open(async (page) => {
   const bpm = () => page.locator('#bpm').inputValue();
   const choose = async (name) => {
     await page.getByRole('button', { name }).click();
     await page.locator('#beat-name', { hasText: name }).waitFor();
   };
   const reset = page.locator('#reset-tempo');
-  await choose('Bossa Nova');
-  assert.equal(await bpm(), '127');
-  await reset.waitFor({ state: 'hidden' });
+  await page.locator('#main').click();
+  await status(page, 'Intro');
   await page.locator('#tempo').fill('200');
   await choose('Reggae');
   assert.equal(await bpm(), '200');
   await reset.click();
   assert.equal(await bpm(), '78');
   await reset.waitFor({ state: 'hidden' });
+
+  // A beat that is chosen while stopped has its own tempo
+  await page.locator('#tempo').fill('200');
+  await page.locator('#stop').click();
+  await status(page, 'Ready');
+  assert.equal(await bpm(), '200');
   await choose('Samba');
   assert.equal(await bpm(), '116');
+  await reset.waitFor({ state: 'hidden' });
 }));
 
 test('loads all the beats', () => open(async (page) => {
