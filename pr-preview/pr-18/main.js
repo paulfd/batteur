@@ -13,27 +13,19 @@ const KITS = {
 };
 const STATUS = ['Ready', 'Intro', 'Playing', 'Fill', 'Moving on', 'Ending'];
 const [STOPPED, , PLAYING, FILL, NEXT, ENDING] = STATUS.keys();
-const HOLD = 750; // To move to the next part, in milliseconds, as in processor.js
+const HOLD = 750; // To move to the next part, in milliseconds, as in the LV2 plug-in
 const CONTROLS = { main: 'Main switch', accent: 'Accent switch', tap: 'Tap tempo' };
 const KEYS = { Space: 'main', KeyA: 'accent', KeyT: 'tap' };
 const LONGEST_TAP = 2000; // Between two taps, in milliseconds
 const FAMILIES = {
-  'Afro-Cuban': 'Latin, Afro and reggae',
-  Afrobeat: 'Latin, Afro and reggae',
-  Ballad: 'Rock and punk',
-  Blues: 'Jazz and blues',
-  Dance: 'Pop and dance',
-  Funk: 'Funk and hip-hop',
-  Gospel: 'Soul and gospel',
-  'Hip-Hop': 'Funk and hip-hop',
-  Jazz: 'Jazz and blues',
-  Latin: 'Latin, Afro and reggae',
-  Pop: 'Pop and dance',
-  Punk: 'Rock and punk',
-  Reggae: 'Latin, Afro and reggae',
-  Rock: 'Rock and punk',
-  Soul: 'Soul and gospel',
+  'Funk and hip-hop': ['Funk', 'Hip-Hop'],
+  'Jazz and blues': ['Blues', 'Jazz'],
+  'Latin, Afro and reggae': ['Afro-Cuban', 'Afrobeat', 'Latin', 'Reggae'],
+  'Pop and dance': ['Dance', 'Pop'],
+  'Rock and punk': ['Ballad', 'Punk', 'Rock'],
+  'Soul and gospel': ['Gospel', 'Soul'],
 };
+const familyOfGroup = new Map(Object.entries(FAMILIES).flatMap(([family, groups]) => groups.map((group) => [group, family])));
 const SETTINGS_KEY = 'batteur.settings';
 const TAPS = 5; // The tempo is the average between the last ones
 
@@ -64,7 +56,9 @@ let status = STOPPED;
 let part = 0;
 let heldEnough = false; // Releasing the main switch moves to the next part
 let chosenTempo = null; // By the visitor, until another beat is chosen while stopped
-let kitReady = false;
+let kitReady = false; // The first one is there
+let audioReady = false; // The engine has a kit and the current beat, and it runs
+let needsClick = false; // The visitor only used a MIDI pedal so far
 
 function showError(error) {
   console.error(error);
@@ -72,7 +66,9 @@ function showError(error) {
   $('error').hidden = false;
 }
 
+$('main').style.setProperty('--hold', `${HOLD}ms`);
 const engine = new Engine({
+  holdDuration: HOLD / 1000,
   onstate(state) {
     dial.setState({ ...state, playing: state.status !== STOPPED });
     showState(state);
@@ -117,14 +113,16 @@ chooseKit();
 // The display
 
 function showState({ status: newStatus, part: newPart, fill }) {
+  const playing = newStatus !== STOPPED;
+  if (playing !== (status !== STOPPED))
+    keepAwake(playing);
+
   status = newStatus;
   part = newPart;
-  const playing = status !== STOPPED;
   $('main').classList.toggle('playing', playing);
   $('stop').hidden = !playing;
-  keepAwake(playing);
   if (kitReady) {
-    $('main-hint').textContent = 'Press to play the intro';
+    $('main-hint').textContent = needsClick ? 'Click the page once to allow the sound' : 'Press to play the intro';
     $('status').textContent = STATUS[status];
     $('count').textContent = status === FILL ? `${fill + 1} of ${beat.parts[part].fills}` : '';
   }
@@ -171,10 +169,11 @@ async function keepAwake(playing) {
   const request = navigator.wakeLock.request('screen').catch(() => null); // Refused on a low battery
   wakeLock = request;
   const lock = await request;
-  lock?.addEventListener('release', () => {
+  const forget = () => {
     if (wakeLock === request)
       wakeLock = null;
-  });
+  };
+  lock ? lock.addEventListener('release', forget) : forget();
 }
 document.addEventListener('visibilitychange', () => keepAwake(status !== STOPPED));
 
@@ -197,6 +196,9 @@ function previewOf({ parts, signature: [beats, unit] }) {
     .filter(({ position }) => position < beats);
 }
 
+let onfirstbeat;
+const firstBeat = new Promise((resolve) => { onfirstbeat = resolve; });
+
 async function selectBeat(entry) {
   const response = await fetch(`beats/${encodeURIComponent(entry.file)}`);
   if (!response.ok)
@@ -206,7 +208,7 @@ async function selectBeat(entry) {
   if (entry !== selected)
     return; // Another one was chosen since
 
-  const isCurrent = !loadedKit || await engine.request('loadBeat', [entry.file, text, tempoOf(entry)]);
+  const isCurrent = !audioReady || await engine.request('loadBeat', [entry.file, text, tempoOf(entry)]);
   if (!isCurrent)
     return;
 
@@ -216,6 +218,8 @@ async function selectBeat(entry) {
   $('parts').replaceChildren(...beat.parts.map(({ name }) => Object.assign(document.createElement('li'), { textContent: name })));
   dial.setBeat(beat.signature, previewOf(JSON.parse(text)));
   setTempo(tempoOf(beat));
+  document.querySelector('.tempo').inert = false;
+  onfirstbeat();
   showState({ status, part: 0, fill: 0 });
   showChoice();
 }
@@ -229,7 +233,6 @@ function titleOf({ name }) {
 }
 
 let selected;
-let selection; // Settles with the load of the selected beat
 function choose(entry) {
   const returns = entry === beat;
   if (returns && entry === selected)
@@ -242,7 +245,7 @@ function choose(entry) {
   history.replaceState(null, '', address);
   showChoice();
   if (returns) {
-    if (loadedKit)
+    if (audioReady)
       engine.send('cancelBeat');
 
     return;
@@ -254,8 +257,7 @@ function choose(entry) {
     taps = [];
   }
 
-  selection = selectBeat(entry);
-  selection.catch(showError);
+  selectBeat(entry).catch(showError);
 }
 
 // Another beat waits for the next bar line when one plays
@@ -271,19 +273,29 @@ function showChoice() {
 
 // The audio starts with the first click or key, and the beat follows
 
-let loadedKit = false;
 let starting;
 function start() {
   const started = engine.start();
-  starting ??= (async () => {
-    engine.setVolume(Number($('volume').value));
-    await started;
-    await selection;
-    loadedKit = true;
-    await engine.request('loadBeat', [beat.file, beatText, Number($('tempo').value)]);
-  })();
-  starting.catch(showError);
+  if (!starting) {
+    starting = prepareAudio(started);
+    starting.catch(showError);
+  }
   return starting;
+}
+
+async function prepareAudio(started) {
+  engine.setVolume(Number($('volume').value));
+  await Promise.all([started, firstBeat]);
+  await engine.whenRunning();
+  let loaded;
+  while (loaded !== beat) { // Another one can be chosen in the meantime
+    loaded = beat;
+    await engine.request('loadBeat', [beat.file, beatText, tempoOf(beat)]);
+  }
+  audioReady = true;
+  needsClick = false;
+  applyTempo(tempoOf(beat));
+  showState({ status, part, fill: 0 });
 }
 
 const pressed = new Set();
@@ -317,7 +329,7 @@ function onSwitch(control, down, time) {
   }
 
   const ready = start();
-  if (loadedKit && !early.has(control)) {
+  if (audioReady && !early.has(control)) {
     press(control, down);
     return;
   }
@@ -431,7 +443,7 @@ function changeTempo(bpm) {
 
 function applyTempo(bpm) {
   setTempo(bpm);
-  if (loadedKit)
+  if (audioReady)
     engine.send('setTempo', bpm, tempoOf(selected));
 }
 
@@ -441,7 +453,7 @@ function tapTempo(time) {
     taps = [];
 
   taps = [...taps, time].slice(-TAPS);
-  if (taps.length < 2)
+  if (taps.length < 2 || !beat)
     return;
 
   // One tap per beat of the signature, which the dial numbers
@@ -499,7 +511,7 @@ for (const button of document.querySelectorAll('.closes-panel'))
   button.addEventListener('click', closePanel);
 
 function silence() {
-  if (loadedKit && status !== STOPPED)
+  if (audioReady && status !== STOPPED)
     engine.send('silence');
 }
 
@@ -511,21 +523,22 @@ addEventListener('keydown', ({ key }) => {
   document.querySelector('.panel.open') ? closePanel() : silence();
 });
 // The panels are in the page itself on a larger screen
-matchMedia('(min-width: 62.01rem)').addEventListener('change', closePanel);
+matchMedia('(max-width: 62rem)').addEventListener('change', closePanel);
 for (const button of document.querySelectorAll('.opens-about'))
   button.addEventListener('click', () => $('about').showModal());
 
 // The beats
 
 function showBeats(beats) {
-  const familyOf = ({ group }) => FAMILIES[group] ?? group;
-  const groups = Map.groupBy
-    ? Map.groupBy(beats, familyOf)
-    : beats.reduce((map, entry) => map.set(familyOf(entry), [...(map.get(familyOf(entry)) ?? []), entry]), new Map());
-  const sections = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([group, entries]) => {
+  const families = new Map();
+  for (const entry of beats) {
+    const family = familyOfGroup.get(entry.group) ?? entry.group;
+    families.set(family, [...(families.get(family) ?? []), entry]);
+  }
+  const sections = [...families].sort(([a], [b]) => a.localeCompare(b)).map(([family, entries]) => {
     const section = document.createElement('section');
     const title = document.createElement('h3');
-    title.textContent = group;
+    title.textContent = family;
     section.append(title, ...entries.map((entry) => {
       const button = document.createElement('button');
       const signature = entry.signature.join('/');
@@ -559,10 +572,11 @@ function showBeats(beats) {
 
 const midi = new MidiInput({
   onswitch(control, down, time) {
-    onSwitch(control, down, time);
     // A message cannot start the audio
-    if (navigator.userActivation?.hasBeenActive === false)
-      $('main-hint').textContent = 'Click the page once to allow the sound';
+    needsClick = !audioReady && navigator.userActivation?.hasBeenActive === false;
+    onSwitch(control, down, time);
+    if (needsClick)
+      showState({ status, part, fill: 0 });
   },
   onactivity() {
     $('midi-light').getAnimations().forEach((animation) => animation.cancel());
@@ -642,9 +656,9 @@ try {
 
   const beats = await response.json();
   showBeats(beats);
-  const shared = `${new URLSearchParams(location.search).get('beat')}.json`;
-  const first = [shared, settings.beat, FIRST_BEAT].find((name) => beats.some(({ file }) => file === name));
-  choose(beats.find(({ file }) => file === first) ?? beats[0]);
+  const shared = new URLSearchParams(location.search).get('beat');
+  const find = (name) => beats.find(({ file }) => file === name);
+  choose((shared && find(`${shared}.json`)) ?? find(settings.beat) ?? find(FIRST_BEAT) ?? beats[0]);
   // Not with scrollIntoView(), which can scroll the page too
   const current = document.querySelector('.beats [aria-pressed="true"]');
   $('beats-panel').scrollTop = current.offsetTop - $('beats-panel').offsetTop - $('beats-panel').clientHeight / 2;

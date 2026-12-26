@@ -257,8 +257,8 @@ kbd {
 }
 
 #main { background: linear-gradient(90deg, var(--cymbals) var(--held), var(--text) 0); color: var(--back); }
-/* Not from the start, since a short press only plays a fill. In all, this lasts as long as HOLD. */
-#main.pressed.can-move { --held: 100%; transition: --held 0.45s linear 0.3s; }
+/* Not from the start, since a short press only plays a fill. In all, this lasts as long as the switch has to be held. */
+#main.pressed.can-move { --held: 100%; transition: --held calc(var(--hold) - 0.3s) linear 0.3s; }
 #main.pressed:not(.can-move) { background: #c9d6e2; }
 #accent.pressed { background: var(--edge); }
 
@@ -287,7 +287,7 @@ dialog td button + button { margin-left: 0.5rem; }
 
 /* A large screen has room around the page, rather than a larger page */
 
-@media (min-width: 62.01rem) {
+@media not all and (max-width: 62rem) {
   html { display: grid; place-items: center; min-height: 100%; background: var(--back); }
   body { width: 100%; max-width: 74rem; max-height: 50rem; }
   header { align-items: start; }

@@ -14,25 +14,28 @@ async function download(path, signal) {
 
 // The audio thread has no time to decode the FLAC files while it plays, so it gets WAV
 // files. The samples have 16 bits, which the conversion keeps as they are.
+const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
+const WAV_HEADER_SIZE = 44;
+const ascii = (text) => [...text].reduce((value, letter) => value * 256 + letter.charCodeAt(0), 0);
+
 async function decode(flac) {
-  const context = new OfflineAudioContext(1, 1, SAMPLE_RATE);
-  const samples = (await context.decodeAudioData(flac)).getChannelData(0);
-  const wav = new ArrayBuffer(44 + 2 * samples.length);
+  const samples = (await decoder.decodeAudioData(flac)).getChannelData(0);
+  const wav = new ArrayBuffer(WAV_HEADER_SIZE + 2 * samples.length);
   const header = new DataView(wav);
-  header.setUint32(0, 0x52494646); // RIFF
-  header.setUint32(4, wav.byteLength - 8, true);
-  header.setUint32(8, 0x57415645); // WAVE
-  header.setUint32(12, 0x666d7420); // fmt
-  header.setUint32(16, 16, true);
-  header.setUint16(20, 1, true);
-  header.setUint16(22, 1, true);
+  header.setUint32(0, ascii('RIFF'));
+  header.setUint32(4, wav.byteLength - 8, true); // The size of what follows
+  header.setUint32(8, ascii('WAVE'));
+  header.setUint32(12, ascii('fmt '));
+  header.setUint32(16, 16, true); // The size of the format
+  header.setUint16(20, 1, true); // Integers
+  header.setUint16(22, 1, true); // Channels
   header.setUint32(24, SAMPLE_RATE, true);
-  header.setUint32(28, 2 * SAMPLE_RATE, true);
-  header.setUint16(32, 2, true);
-  header.setUint16(34, 16, true);
-  header.setUint32(36, 0x64617461); // data
+  header.setUint32(28, 2 * SAMPLE_RATE, true); // Bytes per second
+  header.setUint16(32, 2, true); // Bytes per sample, for all the channels
+  header.setUint16(34, 16, true); // Bits per sample
+  header.setUint32(36, ascii('data'));
   header.setUint32(40, 2 * samples.length, true);
-  const integers = new Int16Array(wav, 44);
+  const integers = new Int16Array(wav, WAV_HEADER_SIZE);
   for (let i = 0; i < samples.length; i++)
     integers[i] = Math.max(-32768, Math.min(32767, Math.round(32768 * samples[i])));
 
@@ -62,11 +65,13 @@ async function downloadKit(file, onprogress, signal) {
 
 export class Engine {
   /**
-   * @param {object} callbacks
-   * @param {(state) => void} callbacks.onstate the state of the player, see processor.js
-   * @param {(error: Error) => void} callbacks.onfail the audio cannot go on
+   * @param {object} options
+   * @param {number} options.holdDuration of the main switch, to move to the next part, in seconds
+   * @param {(state) => void} options.onstate the state of the player, see processor.js
+   * @param {(error: Error) => void} options.onfail the audio cannot go on
    */
-  constructor({ onstate, onfail }) {
+  constructor({ holdDuration, onstate, onfail }) {
+    this.holdDuration = holdDuration;
     this.onstate = onstate;
     this.onfail = onfail;
     this.requests = new Map();
@@ -97,6 +102,21 @@ export class Engine {
     return this.started;
   }
 
+  // Without a click, it is ready but does not run
+  whenRunning() {
+    return new Promise((resolve) => {
+      const check = () => {
+        if (this.context.state !== 'running')
+          return;
+
+        this.context.removeEventListener('statechange', check);
+        resolve();
+      };
+      this.context.addEventListener('statechange', check);
+      check();
+    });
+  }
+
   async connect() {
     const { context } = this;
     const [wasm] = await Promise.all([
@@ -106,7 +126,7 @@ export class Engine {
     this.node = new AudioWorkletNode(context, 'batteur', {
       numberOfInputs: 0,
       outputChannelCount: [2],
-      processorOptions: { wasm },
+      processorOptions: { wasm, holdDuration: this.holdDuration },
     });
     this.node.connect(this.volume).connect(context.destination);
     this.node.port.onmessage = ({ data }) => this.receive(data);

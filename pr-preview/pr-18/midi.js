@@ -62,6 +62,7 @@ export class MidiInput {
     this.device = restoreDevice() ?? ''; // All of them when empty
     this.learning = null; // The switch that waits for a message
     this.receive = this.receive.bind(this);
+    this.connection = null; // Two of them would get each message twice
   }
 
   static get supported() { return 'requestMIDIAccess' in navigator; }
@@ -92,7 +93,15 @@ export class MidiInput {
     save(DEVICE_KEY, device);
   }
 
-  async connect() {
+  connect() {
+    this.connection ??= this.open().catch((error) => {
+      this.connection = null;
+      throw error;
+    });
+    return this.connection;
+  }
+
+  async open() {
     this.access = await navigator.requestMIDIAccess();
     save(DEVICE_KEY, this.device);
     this.access.addEventListener('statechange', () => this.update());
@@ -109,7 +118,7 @@ export class MidiInput {
   }
 
   receive({ data, target, timeStamp }) {
-    if (this.device && this.access.inputs.has(this.device) && target?.id !== this.device)
+    if (this.access.inputs.get(this.device)?.state === 'connected' && target?.id !== this.device)
       return;
 
     const kind = data[0] & 0xf0;

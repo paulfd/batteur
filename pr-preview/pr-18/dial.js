@@ -34,6 +34,7 @@ export class Dial {
     this.frame = 0;
     this.namesOpacity = 1;
     this.lastDraw = 0;
+    document.fonts.addEventListener('loadingdone', () => this.resize());
     new ResizeObserver(() => this.resize()).observe(canvas);
   }
 
@@ -48,7 +49,7 @@ export class Dial {
     this.colors = Object.fromEntries(['band', 'edge', 'soft', 'text', ...RINGS.map(({ name }) => name)]
       .map((name) => [name, style.getPropertyValue(`--${name}`)]));
     this.font = style.fontFamily;
-    document.fonts.ready.then(() => this.redraw());
+    this.measureNames();
     this.redraw();
   }
 
@@ -113,7 +114,6 @@ export class Dial {
     const change = Math.min(0.1, now - this.lastDraw) / 0.4;
     this.lastDraw = now;
     this.namesOpacity = this.playing ? Math.max(0, this.namesOpacity - change) : Math.min(1, this.namesOpacity + change);
-    this.measureNames();
 
     const position = this.position + (now - this.time) / this.barDuration * this.beats;
     const angle = position / this.beats * TURN;
@@ -148,6 +148,23 @@ export class Dial {
       this.redraw();
   }
 
+  // The browsers can round or limit the sizes of the fonts, so the texts are drawn in
+  // the pixels of the canvas instead of parts of its radius
+  setFont(size) {
+    this.context.font = `600 ${size * this.canvas.width / 2}px ${this.font}`;
+    this.context.textAlign = 'center';
+    this.context.textBaseline = 'middle';
+  }
+
+  drawText(text, x, y) {
+    const { context } = this;
+    const scale = this.canvas.width / 2;
+    context.save();
+    context.scale(1 / scale, 1 / scale);
+    context.fillText(text, x * scale, y * scale);
+    context.restore();
+  }
+
   drawTicks() {
     const { context, colors } = this;
     const count = this.beats * this.divisions;
@@ -164,12 +181,10 @@ export class Dial {
     }
 
     context.fillStyle = colors.soft;
-    context.font = `600 0.06px ${this.font}`;
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
+    this.setFont(0.06);
     for (let beat = 0; beat < this.beats; beat++) {
       const angle = beat / this.beats * TURN;
-      context.fillText(beat + 1, 0.96 * Math.sin(angle), -0.96 * Math.cos(angle));
+      this.drawText(beat + 1, 0.96 * Math.sin(angle), -0.96 * Math.cos(angle));
     }
   }
 
@@ -177,12 +192,12 @@ export class Dial {
   measureNames() {
     const { context } = this;
     // At least 10 pixels, as long as it fits in the ring
-    const size = Math.min(0.075, Math.max(0.055, 20 / this.canvas.clientWidth));
-    this.namesFont = `600 ${size}px ${this.font}`;
-    context.font = this.namesFont;
+    this.namesSize = Math.min(0.075, Math.max(0.055, 20 / this.canvas.clientWidth));
+    this.setFont(this.namesSize);
+    const scale = this.canvas.width / 2;
     this.names = new Map(RINGS.map((ring) => {
       const letters = [...ring.name[0].toUpperCase() + ring.name.slice(1)]
-        .map((letter) => ({ letter, angle: context.measureText(letter).width / ring.radius }));
+        .map((letter) => ({ letter, angle: context.measureText(letter).width / scale / ring.radius }));
       const start = Math.asin(NAMES_LEFT / ring.radius);
       return [ring, { letters, start, end: letters.reduce((sum, { angle }) => sum + angle, start) }];
     }));
@@ -193,9 +208,7 @@ export class Dial {
     if (this.namesOpacity === 0)
       return;
 
-    context.font = this.namesFont;
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
+    this.setFont(this.namesSize);
     context.globalAlpha = this.namesOpacity;
     for (const [{ name, radius }, { letters, start }] of this.names) {
       let position = start;
@@ -203,7 +216,7 @@ export class Dial {
       for (const { letter, angle } of letters) {
         context.save();
         context.rotate(position + angle / 2);
-        context.fillText(letter, 0, -radius);
+        this.drawText(letter, 0, -radius);
         context.restore();
         position += angle;
       }
