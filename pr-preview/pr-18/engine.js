@@ -55,12 +55,16 @@ export class Engine {
    */
   start() {
     if (!this.context) {
+      // Otherwise the silent switch of an iPhone mutes the page
+      if (navigator.audioSession)
+        navigator.audioSession.type = 'playback';
+
       this.context = new AudioContext({ latencyHint: 'interactive' });
       this.volume = new GainNode(this.context);
       this.started = this.connect();
     }
     if (this.context.state !== 'running')
-      this.context.resume();
+      this.context.resume().catch(() => {}); // Refused outside of a click, the next one tries again
 
     return this.started;
   }
