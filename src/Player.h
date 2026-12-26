@@ -14,7 +14,6 @@ public:
     Player();
     bool loadBeatDescription(const BeatDescription& description);
     const BeatDescription* getBeatDescription() { return currentBeat; }
-    const Sequence* getCurrentSequence() const noexcept;
     double getTempo() { return 60.0 / secondsPerQuarter; }
     bool start();
     bool stop();
@@ -27,15 +26,12 @@ public:
     void setSampleRate(double sampleRate);
     void setTempo(double bpm);
     void setNoteCallback(NoteCallback cb);
-    const char* getCurrentPartName();
     enum class State { Stopped, Intro, Playing, Fill, Next, Ending };
     State getState() const noexcept;
     double getBarPosition() const noexcept;
     double getSequencePosition() const noexcept;
     int getPartIndex() const noexcept;
     int getFillIndex() const noexcept;
-    void suspendCallback() noexcept;
-    void resumeCallback() noexcept;
 private:
     struct NoteEvents {
         int delay;
@@ -64,7 +60,6 @@ private:
     template<class T, unsigned N>
     using spsc_queue = atomic_queue::AtomicQueue<T, N, T{}, false, false, false, true>;
     spsc_queue<Message, 32> messages;
-    static double totalDuration(const Sequence& sequence);
     /// When to leave the current sequence for the next, and where to start in the
     /// latter, in quarters from their respective beginnings
     struct SequenceEntry {
@@ -78,6 +73,7 @@ private:
     bool enteringFillInState() const;
     bool enteringEndingState() const;
     bool leavingFillInState() const;
+    bool playingMainLoop() const;
     /// Going to the next part without a transition or a fill in between
     bool leavingMainLoopState() const;
     const BeatDescription* currentBeat { nullptr };

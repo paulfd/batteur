@@ -297,12 +297,26 @@ TEST_CASE("[Fill] A last hit further into the next bar makes the fill last until
                                                                 == "A.B.C.D.|1.2.3.4.|.5......|A.B.C.D." );
 }
 
-TEST_CASE("[Ending] Up to an ending that starts late, an intro or a fill starts again")
+TEST_CASE("[Ending] The last hit of a fill on the bar line is played before a late ending too")
 {
-    // The main loop is not brought back in between
-    const auto beat = Beat().intro("1.2.3.4.").part("A.B.C.D.").ending("....y.z.");
-    CHECK( play(beat, "S......E|........|........")
-                   == "1.2.3.4.|1.2.y.z.|........" );
+    const auto beat = Beat().part("A.B.C.D.").fill("1.2.3.4.|5.......").ending("....y.z.");
+    CHECK( play(beat, "SF.....E|........|........")
+        == together(  "A.2.3.4.|A.B.y.z.|........",
+                      "........|5.......|........") );
+
+    // Slightly late, it replaces the first hit of the main loop
+    const auto late = Beat().part("A.B.C.D.").fill({ { 3.0, '4' }, { 4.01, '5' } }).ending("....y.z.");
+    Session session { late };
+    session.press('S');
+    session.playUntil(2.5);
+    session.press('F');
+    session.playUntil(3.5);
+    session.press('E');
+    session.playUntil(9.0);
+    CHECK( session.timesOf('5') == Times { 4.01 } );
+    CHECK( session.timesOf('A') == Times { 0.0 } );
+    CHECK( session.timesOf('B') == Times { 1.0, 5.0 } );
+    CHECK( session.timesOf('y') == Times { 6.0 } );
 }
 
 TEST_CASE("[Merge] The same hit in two sequences following each other is played once")

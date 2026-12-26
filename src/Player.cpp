@@ -224,6 +224,14 @@ void Player::tick(int sampleCount)
             position = startTime;
         };
 
+        // Leave an intro, fill or transition for the main loop, although an ending
+        // is asked for, as it starts later
+        const auto startMainLoopAt = [&] (double switchTime, double startTime = 0.0) {
+            const auto* mainLoop = &currentBeat->parts[partIndex].mainLoop;
+            queuedSequences.insert(queuedSequences.begin() + 1, mainLoop);
+            startNextSequenceAt(switchTime, startTime);
+        };
+
         while (state != State::Stopped) {
             const bool enteringNext = enteringFillInState() || enteringEndingState();
             const auto entry = enteringNext ? nextSequenceEntry() : SequenceEntry {};
@@ -259,6 +267,16 @@ void Player::tick(int sampleCount)
                 }
             }
 
+            // Sequences ending with a hit on the bar line hand over along with it,
+            // unless they have an explicit length and are played in full
+            const bool closesOnBarLine = noteIt == current->end()
+                && current->bars == 0 && endsWithClosingHit(*current, currentQPB);
+            const bool endingAfterMainLoop = enteringEndingState() && !playingMainLoop();
+            if (endingAfterMainLoop && closesOnBarLine) {
+                startMainLoopAt(position, position - barStartedAt(position));
+                continue;
+            }
+
             // Play the current sequence up to the switch, leaving out what it holds
             // from there on: these hits are the ones of the next sequence. The
             // switch can also come after the current sequence loops.
@@ -277,11 +295,9 @@ void Player::tick(int sampleCount)
 
             if (noteIt == current->end()) {
                 const bool leavingSequence = queuedSequences.size() == 2 && state != State::Ending;
-                // With an explicit length, a sequence is played in full instead
-                if (leavingSequence && current->bars == 0 && endsWithClosingHit(*current, currentQPB)) {
+                if (leavingSequence && closesOnBarLine) {
                     // DBG("Exiting fill-in state: removing the top sequence");
-                    const auto barStart = barStartedAt(position);
-                    startNextSequenceAt(position, position - barStart);
+                    startNextSequenceAt(position, position - barStartedAt(position));
                     state = State::Playing;
                     continue;
                 }
@@ -289,6 +305,11 @@ void Player::tick(int sampleCount)
                 if (blockEnd < sequenceDuration) {
                     position = blockEnd;
                     break;
+                }
+
+                if (endingAfterMainLoop) {
+                    startMainLoopAt(sequenceDuration);
+                    continue;
                 }
 
                 blockEnd -= sequenceDuration;
@@ -486,9 +507,11 @@ bool Player::leavingFillInState() const
 
 bool Player::leavingMainLoopState() const
 {
-    if (queuedSequences.size() != 2 || state != State::Next)
-        return false;
+    return queuedSequences.size() == 2 && state == State::Next && playingMainLoop();
+}
 
+bool Player::playingMainLoop() const
+{
     return std::any_of(currentBeat->parts.begin(), currentBeat->parts.end(),
         [this](const Part& part) { return &part.mainLoop == queuedSequences.front(); });
 }
@@ -512,26 +535,10 @@ void Player::setNoteCallback(NoteCallback cb)
     noteCallback = std::move(cb);
 }
 
-const char* Player::getCurrentPartName()
-{
-    if (!currentBeat)
-        return {};
-
-    return currentBeat->parts[partIndex].name.c_str();
-}
-
 void Player::allOff()
 {
     const std::unique_lock<std::mutex> lock { callbackGuard };
     reset();
-}
-
-double Player::totalDuration(const Sequence& sequence)
-{
-    if (sequence.empty())
-        return 0.0;
-
-    return std::ceil(sequence.back().timestamp);
 }
 
 bool Player::isPlaying() const
@@ -571,24 +578,6 @@ int Player::getPartIndex() const noexcept
 int Player::getFillIndex() const noexcept
 {
     return fillIndex;
-}
-
-void Player::suspendCallback() noexcept
-{
-    callbackGuard.lock();
-}
-
-void Player::resumeCallback() noexcept
-{
-    callbackGuard.unlock();
-}
-
-const Sequence* Player::getCurrentSequence() const noexcept
-{
-    if (queuedSequences.size() == 0)
-        return {};
-
-    return queuedSequences.front();
 }
 
 double Player::getSequencePosition() const noexcept

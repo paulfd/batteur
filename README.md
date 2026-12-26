@@ -162,6 +162,7 @@ It also tries to adapt to different fill durations, although this could be impro
 After a fill, a transition or the intro, the part starts from its beginning on the next bar.
 Without a transition, the next part starts on the next bar too, even in the middle of a longer loop.
 Double pressing the main switch will trigger the ending, which acts as a fill. A beat without an ending stops on the next bar.
+If the ending starts late in the bar, the main loop plays up to it, also when asked for during the intro, a fill or a transition.
 The accent switch plays the accent of the current part, or the note set by the "Accent note" control if the part has none.
 The break switch plays the break of the beat, if it has one. As for a fill, the main loop comes back afterwards.
 

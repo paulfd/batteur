@@ -374,6 +374,21 @@ TEST_CASE("[Ending] The main loop goes on up to the first hit of the ending")
                                                      == "A.B.3.4.|........" );
 }
 
+TEST_CASE("[Ending] After an intro, fill or transition, the main loop is back until an ending that starts late")
+{
+    const auto ending = GENERATE(Pattern("....y.z."), wholeBars("....y.z."));
+    const auto beat = Beat()
+        .intro("1.2.3.4.")
+        .part("A.B.C.D.").fill("5.6.7.8.").transition("i.j.k.l.")
+        .part("a.b.c.d.").ending(ending);
+    CHECK( play(beat, "S......E|........|........")
+                   == "1.2.3.4.|A.B.y.z.|........" );
+    CHECK( play(beat, "S.......|F......E|........|........")
+                   == "1.2.3.4.|A.6.7.8.|A.B.y.z.|........" );
+    CHECK( play(beat, "S.......|N......E|........|........")
+                   == "1.2.3.4.|A.j.k.l.|a.b.y.z.|........" );
+}
+
 TEST_CASE("[Ending] The ending replaces a fill or a transition that has not started yet")
 {
     const auto beat = Beat().part("A.B.C.D.").fill("....3.4.").transition("....7.8.")
@@ -517,7 +532,7 @@ TEST_CASE("[Invariant] The drummer never misses, doubles or moves a beat")
         beat.intro(pattern("e.f.g.h."));
 
     if (hasEnding)
-        beat.ending(pattern("w.x.y.z."));
+        beat.ending(pattern("w.x.y.z.", "....y.z."));
 
     const std::string timeline { "S.......|........|........|........|........|........" };
     for (size_t first = 1; first < 17; ++first) {
