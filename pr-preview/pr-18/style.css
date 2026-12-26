@@ -123,7 +123,11 @@ main {
 .now h2, .now p, .now output { display: block; font-size: 1.625rem; font-weight: 600; line-height: 1.25; }
 .now .tempo { display: grid; grid-template: 'label tap' auto 'bpm tap' auto 'slider slider' auto / 1fr auto; align-items: center; }
 .tempo label { grid-area: label; }
-.tempo output { grid-area: bpm; }
+.tempo .value { grid-area: bpm; display: flex; align-items: center; gap: 0.25rem; }
+#reset-tempo { width: 2rem; height: 2rem; padding: 0.3125rem; border: 0; border-radius: 0.375rem; background: none; color: var(--soft); }
+#reset-tempo:hover { background: var(--raised); color: var(--text); }
+#reset-tempo svg { display: block; fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#reset-tempo.unused { visibility: hidden; }
 .tempo input { grid-area: slider; }
 #tap { grid-area: tap; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #tap.pressed { background: var(--edge); }
@@ -296,8 +300,8 @@ dialog td button + button { margin-left: 0.5rem; }
   .now small { display: none; }
   .now h2, .now p { font-size: 1.25rem; }
   .now .part p { color: var(--soft); font-weight: 400; }
-  .now .tempo { grid-area: tempo; grid-template: 'label slider bpm tap' auto / auto 1fr 2.25rem auto; gap: 0.75rem; }
-  .now .tempo output { font-size: 1.125rem; text-align: right; }
+  .now .tempo { grid-area: tempo; grid-template: 'label slider bpm tap' auto / auto 1fr auto auto; gap: 0.625rem; }
+  .now .tempo output { min-width: 2.25rem; font-size: 1.125rem; text-align: right; }
   .dial { margin: 0.5rem 0 1rem; }
   .switches { gap: 0.75rem; }
   .switches button { min-height: 8rem; padding: 0.875rem 1rem; }
@@ -334,6 +338,8 @@ dialog td button + button { margin-left: 0.5rem; }
 }
 
 @media (max-width: 23rem) {
+  .now .tempo label { position: absolute; clip-path: inset(50%); }
+  .now .tempo { grid-template: 'slider bpm tap' auto / 1fr auto auto; }
   header { gap: 0.375rem; }
   header .outline { padding-inline: 0.5625rem; }
 }

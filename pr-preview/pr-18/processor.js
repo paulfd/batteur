@@ -5,6 +5,7 @@ import createBatteur from './batteur.js';
 
 const BLOCK_SIZE = 128;
 const BLOCKS_PER_REPORT = 8;
+const BLOCKS_PER_SAMPLE = 4; // When a kit loads while another one plays
 const NOTES = 128;
 const STOPPED = 0;
 
@@ -19,6 +20,8 @@ class BatteurProcessor extends AudioWorkletProcessor {
     super();
     this.blocks = 0;
     this.hits = [];
+    this.hasKit = false;
+    this.loading = null; // The kit that loads in steps
     this.lastStatus = STOPPED;
     this.pressTime = -Infinity;
     this.releaseTime = -Infinity;
@@ -44,7 +47,7 @@ class BatteurProcessor extends AudioWorkletProcessor {
   async receive({ id, method, args }) {
     try {
       await this.ready;
-      const result = this[method](...args);
+      const result = await this[method](...args);
       if (id !== undefined)
         this.port.postMessage({ id, result });
     } catch (error) {
@@ -52,35 +55,76 @@ class BatteurProcessor extends AudioWorkletProcessor {
     }
   }
 
-  // The files are [path, ArrayBuffer] pairs, and the first one is the SFZ file
+  // The files are [path, ArrayBuffer] pairs, and the first one is the SFZ file.
+  // While another kit plays, they load one at a time between the blocks of audio.
   loadKit(files) {
-    const { module } = this;
-    for (const [path, data] of files) {
-      const pointer = module._malloc(data.byteLength || 1);
-      if (!pointer)
-        throw new Error('Not enough memory for the drum kit');
-
-      module.HEAPU8.set(new Uint8Array(data), pointer);
-      module.ccall('engine_add_file', null, ['string', 'number', 'number'], [path, pointer, data.byteLength]);
-      module._free(pointer);
+    if (this.loading) {
+      this.removeFiles(this.loading.files);
+      this.loading.finish();
+      this.loading = null;
     }
 
-    const loaded = module.ccall('engine_load_kit', 'boolean', ['string'], [files[0][0]]);
-    const missing = module.ccall('engine_missing_files', 'string').split('\n').filter(Boolean);
-    // The samples are decoded by now
-    for (const [path] of files)
-      module.ccall('engine_remove_file', null, ['string'], [path]);
+    this.module._engine_prepare_kit();
+    this.addFile(files[0]);
+    return new Promise((resolve, reject) => {
+      this.loading = { files, count: 1, finish: resolve, fail: reject };
+      while (!this.hasKit && this.loading)
+        this.loadNextSample();
+    });
+  }
 
-    if (!loaded || missing.length > 0)
-      throw new Error(`Could not load the drum kit ${missing.join(', ')}`);
+  addFile([path, data]) {
+    const { module } = this;
+    const pointer = module._malloc(data.byteLength || 1);
+    if (!pointer)
+      throw new Error('Not enough memory for the drum kit');
+
+    module.HEAPU8.set(new Uint8Array(data), pointer);
+    module.ccall('engine_add_file', null, ['string', 'number', 'number'], [path, pointer, data.byteLength]);
+    module._free(pointer);
+  }
+
+  removeFiles(files) {
+    for (const [path] of files)
+      this.module.ccall('engine_remove_file', null, ['string'], [path]);
+  }
+
+  loadNextSample() {
+    const { module, loading } = this;
+    const { files, finish, fail } = loading;
+    const [main] = files[0];
+    try {
+      this.addFile(files[loading.count++]);
+      const isLast = loading.count >= files.length;
+      if (!this.hasKit && !isLast)
+        return;
+
+      const loaded = module.ccall('engine_load_kit', 'boolean', ['string'], [main]);
+      if (!isLast)
+        return;
+
+      const missing = module.ccall('engine_missing_files', 'string').split('\n').filter(Boolean);
+      this.removeFiles(files);
+      if (!loaded || missing.length > 0)
+        throw new Error(`Could not load the drum kit ${missing.join(', ')}`);
+
+      module._engine_use_kit();
+      this.hasKit = true;
+      this.loading = null;
+      finish();
+    } catch (error) {
+      this.loading = null;
+      fail(error);
+    }
   }
 
   // A beat that replaces another one while it plays starts right away
-  loadBeat(name, json) {
+  loadBeat(name, json, bpm) {
     const wasPlaying = this.module._engine_status() !== STOPPED;
     if (!this.module.ccall('engine_load_beat', 'boolean', ['string', 'string'], [name, json]))
       throw new Error(`Could not load ${name}`);
 
+    this.module._engine_set_tempo(bpm);
     this.releaseTime = -Infinity;
     if (wasPlaying)
       this.module._engine_start();
@@ -127,6 +171,9 @@ class BatteurProcessor extends AudioWorkletProcessor {
         heap[this.hitsStart + note] = 0;
       }
     }
+
+    if (this.loading && currentFrame / BLOCK_SIZE % BLOCKS_PER_SAMPLE === 0)
+      this.loadNextSample();
 
     if (++this.blocks >= BLOCKS_PER_REPORT) {
       this.blocks = 0;

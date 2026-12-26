@@ -2,6 +2,7 @@
 
 const PARALLEL_DOWNLOADS = 8;
 const KITS_FOLDER = 'kits/';
+const SAMPLE_RATE = 44100; // Of all the samples of the kits
 
 async function download(path, signal) {
   const response = await fetch(new URL(path, import.meta.url), { signal });
@@ -9,6 +10,33 @@ async function download(path, signal) {
     throw new Error(`Could not download ${path} (${response.status})`);
 
   return response.arrayBuffer();
+}
+
+// The audio thread has no time to decode the FLAC files while it plays, so it gets WAV
+// files. The samples have 16 bits, which the conversion keeps as they are.
+async function decode(flac) {
+  const context = new OfflineAudioContext(1, 1, SAMPLE_RATE);
+  const samples = (await context.decodeAudioData(flac)).getChannelData(0);
+  const wav = new ArrayBuffer(44 + 2 * samples.length);
+  const header = new DataView(wav);
+  header.setUint32(0, 0x52494646); // RIFF
+  header.setUint32(4, wav.byteLength - 8, true);
+  header.setUint32(8, 0x57415645); // WAVE
+  header.setUint32(12, 0x666d7420); // fmt
+  header.setUint32(16, 16, true);
+  header.setUint16(20, 1, true);
+  header.setUint16(22, 1, true);
+  header.setUint32(24, SAMPLE_RATE, true);
+  header.setUint32(28, 2 * SAMPLE_RATE, true);
+  header.setUint16(32, 2, true);
+  header.setUint16(34, 16, true);
+  header.setUint32(36, 0x64617461); // data
+  header.setUint32(40, 2 * samples.length, true);
+  const integers = new Int16Array(wav, 44);
+  for (let i = 0; i < samples.length; i++)
+    integers[i] = Math.max(-32768, Math.min(32767, Math.round(32768 * samples[i])));
+
+  return wav;
 }
 
 // The files are [path, content] pairs, and the first one is the SFZ file
@@ -23,7 +51,7 @@ async function downloadKit(file, onprogress, signal) {
   const worker = async () => {
     while (next < names.length) {
       const sample = folder + names[next++];
-      samples.push([`/${sample}`, await download(sample, signal)]);
+      samples.push([`/${sample}`, await decode(await download(sample, signal))]);
       signal.throwIfAborted();
       onprogress(samples.length / names.length);
     }
@@ -97,9 +125,11 @@ export class Engine {
   async loadKit(file, onprogress) {
     this.kitDownload?.abort();
     this.kitDownload = new AbortController();
-    this.files = await downloadKit(file, onprogress, this.kitDownload.signal);
+    const { signal } = this.kitDownload;
+    this.files = await downloadKit(file, onprogress, signal);
     this.onfirstkit();
     await this.sendKit();
+    signal.throwIfAborted();
   }
 
   // Returns when the audio thread has the last kit, or right away before it starts
