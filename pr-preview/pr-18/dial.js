@@ -1,19 +1,23 @@
-// Draws the bar on a drum head. A hand goes around it once per bar, and each hit
-// leaves a mark at its place in the bar, on the ring of its drum.
+// Draws the bar as a dial. A hand goes around it once per bar, and each hit leaves
+// a mark at its place in the bar, on the ring of its drum.
 
 const TURN = 2 * Math.PI;
 
+const INNER = 0.3;
+const OUTER = 0.835;
+const RING_WIDTH = 0.08;
+
 // From the rim to the center
 const RINGS = [
-  { name: 'cymbals', radius: 0.86, notes: [49, 51, 52, 53, 55, 57, 58, 59] },
-  { name: 'hats', radius: 0.74, notes: [26, 42, 44, 46] },
-  { name: 'toms', radius: 0.62, notes: [41, 43, 45, 47, 48, 50] },
-  { name: 'snare', radius: 0.5, notes: [37, 38, 39, 40] },
-  { name: 'kick', radius: 0.38, notes: [35, 36] },
+  { name: 'cymbals', radius: 0.785, notes: [49, 51, 52, 53, 55, 57, 58, 59] },
+  { name: 'hats', radius: 0.68, notes: [26, 42, 44, 46] },
+  { name: 'toms', radius: 0.575, notes: [41, 43, 45, 47, 48, 50] },
+  { name: 'snare', radius: 0.47, notes: [37, 38, 39, 40] },
+  { name: 'kick', radius: 0.365, notes: [35, 36] },
 ];
 const ringOfNote = new Map(RINGS.flatMap((ring) => ring.notes.map((note) => [note, ring])));
 
-export class Drumhead {
+export class Dial {
   constructor(canvas) {
     this.canvas = canvas;
     this.context = canvas.getContext('2d');
@@ -21,6 +25,7 @@ export class Drumhead {
     this.marks = [];
     this.preview = [];
     this.beats = 4;
+    this.divisions = 4;
     this.barDuration = 2;
     this.position = 0;
     this.time = 0;
@@ -37,19 +42,22 @@ export class Drumhead {
     this.canvas.width = size;
     this.canvas.height = size;
     const style = getComputedStyle(this.canvas);
-    this.colors = Object.fromEntries(['line', 'hand', ...RINGS.map(({ name }) => name)]
+    this.colors = Object.fromEntries(['band', 'edge', 'soft', 'text', ...RINGS.map(({ name }) => name)]
       .map((name) => [name, style.getPropertyValue(`--${name}`)]));
+    this.font = style.fontFamily;
+    document.fonts.ready.then(() => this.redraw());
     this.redraw();
   }
 
   /**
    * Show what a bar of the beat looks like, until it plays.
    *
-   * @param {number} beats in the bar
+   * @param {[number, number]} signature
    * @param {{ note, velocity, position }[]} hits
    */
-  setBeat(beats, hits) {
+  setBeat([beats, unit], hits) {
     this.beats = beats;
+    this.divisions = Math.max(1, 16 / unit); // Up to the sixteenths
     this.preview = hits;
     this.redraw();
   }
@@ -86,22 +94,19 @@ export class Drumhead {
     context.setTransform(scale, 0, 0, scale, scale, scale);
     context.clearRect(-1, -1, 2, 2);
 
-    context.strokeStyle = colors.line;
-    context.lineWidth = 0.006;
+    context.strokeStyle = colors.band;
+    context.lineWidth = RING_WIDTH;
     for (const { radius } of RINGS) {
       context.beginPath();
       context.arc(0, 0, radius, 0, TURN);
       context.stroke();
     }
+    this.drawTicks();
 
-    // The lugs of the drum are the beats of the bar
-    for (let beat = 0; beat < this.beats; beat++) {
-      context.save();
-      context.rotate(beat / this.beats * TURN);
-      context.fillStyle = beat === 0 ? colors.hand : colors.line;
-      context.fillRect(-0.0125, -0.99, 0.025, beat === 0 ? 0.075 : 0.05);
-      context.restore();
-    }
+    const position = this.position + (now - this.time) / this.barDuration * this.beats;
+    const angle = position / this.beats * TURN;
+    if (this.playing)
+      this.drawTrail(angle);
 
     // The marks last until the hand comes back
     this.marks = this.marks.filter(({ time }) => now - time < this.barDuration);
@@ -109,24 +114,67 @@ export class Drumhead {
       for (const mark of this.marks) {
         const age = (now - mark.time) / this.barDuration;
         const flash = this.calm.matches ? 0 : Math.max(0, 1 - (now - mark.time) / 0.18);
-        this.drawHit(mark, Math.min(1, 3 * (1 - age)), flash);
+        // The last bar stays behind the hand, as a hint of the next one
+        this.drawHit(mark, Math.max(0.35, Math.min(1, 2.2 - 2.4 * age)), flash);
       }
     } else {
       for (const hit of this.preview)
-        this.drawHit(hit, 0.55, 0);
+        this.drawHit(hit, 0.6, 0);
     }
 
     if (this.playing) {
-      const position = this.position + (now - this.time) / this.barDuration * this.beats;
       context.save();
-      context.rotate(position / this.beats * TURN);
-      context.fillStyle = colors.hand;
-      context.fillRect(-0.006, -0.93, 0.012, 0.61);
+      context.rotate(angle);
+      context.fillStyle = colors.text;
+      context.fillRect(-0.005, -OUTER, 0.01, OUTER - INNER);
       context.restore();
     }
 
     if (this.playing || this.marks.length > 0)
       this.redraw();
+  }
+
+  drawTicks() {
+    const { context, colors } = this;
+    const count = this.beats * this.divisions;
+    for (let tick = 0; tick < count; tick++) {
+      const onBeat = tick % this.divisions === 0;
+      context.save();
+      context.rotate(tick / count * TURN);
+      context.fillStyle = onBeat ? colors.text : colors.edge;
+      if (onBeat)
+        context.fillRect(-0.006, -0.915, 0.012, 0.055);
+      else
+        context.fillRect(-0.003, -0.895, 0.006, 0.03);
+      context.restore();
+    }
+
+    context.fillStyle = colors.soft;
+    context.font = `600 0.06px ${this.font}`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    for (let beat = 0; beat < this.beats; beat++) {
+      const angle = beat / this.beats * TURN;
+      context.fillText(beat + 1, 0.96 * Math.sin(angle), -0.96 * Math.cos(angle));
+    }
+  }
+
+  drawTrail(angle) {
+    const { context } = this;
+    if (!context.createConicGradient)
+      return;
+
+    context.save();
+    context.rotate(angle - TURN / 4);
+    const gradient = context.createConicGradient(0, 0, 0);
+    gradient.addColorStop(0.86, 'rgb(255 255 255 / 0%)');
+    gradient.addColorStop(1, 'rgb(255 255 255 / 25%)');
+    context.fillStyle = gradient;
+    context.beginPath();
+    context.arc(0, 0, OUTER, -0.14 * TURN, 0);
+    context.arc(0, 0, INNER, 0, -0.14 * TURN, true);
+    context.fill();
+    context.restore();
   }
 
   drawHit({ note, velocity, position }, opacity, flash) {
@@ -140,7 +188,7 @@ export class Drumhead {
     context.fillStyle = this.colors[ring.name];
     context.beginPath();
     context.arc(ring.radius * Math.cos(angle), ring.radius * Math.sin(angle),
-      0.016 + 0.034 * velocity + 0.03 * flash, 0, TURN);
+      0.012 + 0.024 * velocity + 0.02 * flash, 0, TURN);
     context.fill();
     context.globalAlpha = 1;
   }
