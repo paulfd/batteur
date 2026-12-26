@@ -225,7 +225,8 @@ void Player::tick(int sampleCount)
         };
 
         while (state != State::Stopped) {
-            const bool enteringNext = enteringFillInState() || enteringEndingState();
+            const bool leavingMainLoop = leavingMainLoopState();
+            const bool enteringNext = enteringFillInState() || enteringEndingState() || leavingMainLoop;
             const auto entry = enteringNext ? nextSequenceEntry() : SequenceEntry {};
 
             noteIt = std::find_if(
@@ -252,6 +253,9 @@ void Player::tick(int sampleCount)
                 }
 
                 startNextSequenceAt(entry.switchTime, entry.startTime);
+                if (leavingMainLoop)
+                    state = State::Playing;
+
                 continue;
             }
 
@@ -312,9 +316,11 @@ void Player::tick(int sampleCount)
                 continue;
             }
 
-            // A note right at the end of the block belongs to the next one
-            if (noteIt->timestamp >= blockEnd) {
-                position = blockEnd;
+            // A note right at the end of the block belongs to the next one, where a
+            // button pressed at that very time can still replace it. The end is
+            // subject to rounding, and must not go past the note.
+            if (noteIt->timestamp >= blockEnd - barLineTolerance) {
+                position = std::min(blockEnd, noteIt->timestamp);
                 break;
             }
 
@@ -376,7 +382,9 @@ void Player::tick(int sampleCount)
     auto deferredIt = deferredNotes.begin();
     while (deferredIt != deferredNotes.end() && deferredIt->delay < sampleCount) {
         float velocity = clamp(deferredIt->velocity, 0.0f, 1.0f);
-        noteCallback(deferredIt->delay, deferredIt->number, velocity);
+        if (noteCallback)
+            noteCallback(deferredIt->delay, deferredIt->number, velocity);
+
         deferredIt++;
     }
 
@@ -407,17 +415,22 @@ Player::SequenceEntry Player::nextSequenceEntry() const
     const double lateThreshold = quartersPerBar - lateFillThreshold;
     const bool isLate = relPosition > lateThreshold;
 
+    // The next part starts from its beginning on the bar line
+    if (leavingMainLoopState())
+        return { relPosition <= barLineTolerance ? barStart : nextBarLine, 0.0 };
+
+    // Silent bars at the start are left out
+    const double firstTimestamp = next.empty() ? 0.0 : next.front().timestamp;
+    const double silentBars = std::floor((firstTimestamp + barLineTolerance) / quartersPerBar) * quartersPerBar;
+    const double firstHit = std::max(0.0, firstTimestamp - silentBars);
+
     // A sequence with an explicit length is laid out on whole bars. When its first
     // hit comes late in the bar, the current sequence goes on up to there. Asked
     // for past that point, fills and transitions join in at the current place in
     // the bar, or wait for the next one at the very end of the bar; an ending
     // always waits, so that it is heard from its start.
     if (next.bars > 0) {
-        const double firstHit = next.empty() ? 0.0 : next.front().timestamp;
-        // Silent bars at the start are left out
-        const double silentBars = std::floor((firstHit + barLineTolerance) / quartersPerBar) * quartersPerBar;
-        const double hitInBar = std::max(0.0, firstHit - silentBars);
-        const double start = hitInBar < lateStartThreshold ? 0.0 : hitInBar - lateStartMargin;
+        const double start = firstHit < lateStartThreshold ? 0.0 : firstHit - lateStartMargin;
         const bool startHasPassed = start < relPosition - barLineTolerance;
 
         if (!startHasPassed)
@@ -430,30 +443,23 @@ Player::SequenceEntry Player::nextSequenceEntry() const
     }
 
     // Without one, the current sequence goes on up to the first hit of the next
-    const double firstHit = next.front().timestamp;
+    const double lastHit = next.back().timestamp - silentBars;
     const bool hasPickup = firstHit > lateThreshold;
     const bool hasPassed = firstHit < relPosition - barLineTolerance;
+    const bool isOver = lastHit < relPosition - barLineTolerance;
 
-    if (firstHit >= quartersPerBar) {
-        // The first bar is silent: leave it out
-        if (isLate)
-            return { nextBarLine, quartersPerBar };
-
-        return { position, relPosition + quartersPerBar };
-    }
-
-    if (isLate && !hasPickup)
-        return { nextBarLine + firstHit, firstHit };
+    if (isLate && (!hasPickup || isOver))
+        return { nextBarLine + firstHit, silentBars + firstHit };
 
     if (hasPassed)
-        return { position, relPosition };
+        return { position, silentBars + relPosition };
 
     // Asked for early, a pickup is skipped to join in right away in the bar that
     // follows it, unless there would be nothing left to play
-    if (hasPickup && !isLate && next.back().timestamp > relPosition + quartersPerBar)
-        return { position, relPosition + quartersPerBar };
+    if (hasPickup && !isLate && lastHit > relPosition + quartersPerBar)
+        return { position, silentBars + relPosition + quartersPerBar };
 
-    return { barStart + firstHit, firstHit };
+    return { barStart + firstHit, silentBars + firstHit };
 }
 
 bool Player::enteringFillInState() const
@@ -469,6 +475,15 @@ bool Player::enteringEndingState() const
 bool Player::leavingFillInState() const
 {
     return queuedSequences.size() == 2 && state != State::Ending;
+}
+
+bool Player::leavingMainLoopState() const
+{
+    if (queuedSequences.size() != 2 || state != State::Next)
+        return false;
+
+    return std::any_of(currentBeat->parts.begin(), currentBeat->parts.end(),
+        [this](const Part& part) { return &part.mainLoop == queuedSequences.front(); });
 }
 
 void Player::setSampleRate(double sampleRate)
@@ -537,7 +552,7 @@ double Player::getBarPosition() const noexcept
     if (!currentBeat)
         return {};   
 
-    return std::fmod(this->position * 4.0 / currentBeat->signature.denom, 
+    return std::fmod(this->position * currentBeat->signature.denom / 4.0, 
         static_cast<double>(currentBeat->signature.num));
 }
 

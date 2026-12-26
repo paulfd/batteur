@@ -189,13 +189,15 @@ TEST_CASE("[Next] The main loop goes on up to the first hit of the transition")
                     == "A.B.C.D.|A.B.3.4.|a.b.c.d." );
 }
 
-TEST_CASE("[Next] Without a transition, the next part starts at the end of the loop")
+TEST_CASE("[Next] Without a transition, the next part starts on the next bar")
 {
     CHECK( play(Beat().part("A.B.C.D.").part("a.b.c.d."), "S.N.....|........|........")
                                                        == "A.B.C.D.|a.b.c.d.|a.b.c.d." );
-    // Not on the next bar line, if the loop is longer than that
+    CHECK( play(Beat().part("A.B.C.D.").part("a.b.c.d."), "S......N|........|........")
+                                                       == "A.B.C.D.|a.b.c.d.|a.b.c.d." );
+    // Even in the middle of a longer loop
     CHECK( play(Beat().part("A.B.C.D.|E.F.G.H.").part("a.b.c.d."), "S.N.....|........|........")
-                                                                == "A.B.C.D.|E.F.G.H.|a.b.c.d." );
+                                                                == "A.B.C.D.|a.b.c.d.|a.b.c.d." );
 }
 
 TEST_CASE("[Next] The first part comes after the last one")
@@ -409,6 +411,43 @@ TEST_CASE("[Invariant] The drummer never misses, doubles or moves a beat")
                     if (!isRight || hasEnded != ends)
                         FAIL("Pressed " << buttons << "\nHeard   " << heard);
                 }
+            }
+        }
+    }
+}
+
+TEST_CASE("[Invariant] No beat is missed or doubled when pressing between the eighth notes")
+{
+    // Same with a single button, every 20th of a quarter over two bars. This goes
+    // through the bar lines, the beats, and the last 0.7 quarter of the bars.
+    const bool explicitLengths = GENERATE(false, true);
+    const auto pattern = [&](const char* drawing) {
+        return explicitLengths ? wholeBars(drawing) : Pattern(drawing);
+    };
+    const auto beat = Beat()
+        .part(pattern("A.B.C.D.|E.F.G.H.")).fill(pattern("1.2.3.4.")).transition(pattern("I.J.K.L."))
+        .part(pattern("a.b.c.d.")) // Without a transition
+        .breakFill(pattern("5.6.7.8."));
+
+    for (char button : { 'F', 'N', 'B' }) {
+        for (int bar : { 0, 4 }) { // While the first part plays, then the second
+            for (int step = 1; step <= 160; ++step) {
+                const double time = bar * 4.0 + step / 20.0;
+                Session session { beat, { 1000 } };
+                session.press('S');
+                if (bar > 0) {
+                    session.playUntil(5.0);
+                    session.press('N');
+                }
+                session.playUntil(time);
+                session.press(button);
+                session.playUntil(bar * 4.0 + 15.75);
+
+                const auto hits = session.hits();
+                CAPTURE( explicitLengths, button, time );
+                REQUIRE( hits.size() == static_cast<size_t>(bar * 4 + 16) );
+                for (size_t i = 0; i < hits.size(); ++i)
+                    REQUIRE( std::abs(hits[i].time - static_cast<double>(i)) < 1e-3 );
             }
         }
     }

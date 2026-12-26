@@ -75,6 +75,8 @@ private:
     bool enteringFillInState() const;
     bool enteringEndingState() const;
     bool leavingFillInState() const;
+    /// Going to the next part without a transition or a fill in between
+    bool leavingMainLoopState() const;
     const BeatDescription* currentBeat { nullptr };
     double position { 0.0 };
     std::vector<const Sequence*> queuedSequences;

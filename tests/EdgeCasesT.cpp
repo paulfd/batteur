@@ -1,8 +1,5 @@
 // The finer points of how batteur plays, through the C API. See Timeline.h for how
 // to read the drawings, and BehaviorT.cpp for the behavior in the usual cases.
-//
-// The tests tagged [!shouldfail] show known defects: they state what should
-// happen, and the test run fails once it does, so that the tag gets removed.
 #include "Timeline.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators_all.hpp>
@@ -88,6 +85,14 @@ TEST_CASE("[When] Buttons pressed along with start are taken in order")
     session.press('N');
     session.playUntil(5.75);
     CHECK( session.timesOf('1').empty() );
+    // Asked for right on a bar line, the next part starts at once
+    CHECK( session.timesOf('A').empty() );
+    CHECK( session.timesOf('a') == Times { 0.0, 4.0 } );
+}
+
+TEST_CASE("[When] The next part starts at once when asked for right on a bar line")
+{
+    const auto session = pressAt(Beat().part("A.B.C.D.").part("a.b.c.d."), 4.0, 'N', 4.5);
     CHECK( session.timesOf('A') == Times { 0.0 } );
     CHECK( session.timesOf('a') == Times { 4.0 } );
 }
@@ -108,7 +113,7 @@ TEST_CASE("[When] Mashing a button is the same as pressing it once")
 
 TEST_CASE("[Fill] A fill has nothing to play between its last hit and the last 0.7 quarter")
 {
-    // The press is lost, and still counts as playing the first fill
+    // Nothing is changed to the main loop, but it counts as playing the first fill
     const auto fill = GENERATE(Pattern("1.2.3.4."), wholeBars("1.2.3.4."));
     CHECK( play(Beat().part("A.B.C.D.").fill(fill).fill("5.6.7.8."), "S.....F.|..F.....")
                                                                   == "A.B.C.D.|A.B.7.8." );
@@ -143,11 +148,11 @@ TEST_CASE("[Fill] A fill that is only a pickup is played at its place")
                                                  == "AaBbCcD1|AaBbCcDd" );
 }
 
-TEST_CASE("[Fill] A fill that is only a pickup waits for the next bar if just missed", "[!shouldfail]")
+TEST_CASE("[Fill] A fill that is only a pickup waits for the next bar if just missed")
 {
-    // It is skipped altogether without an explicit length
-    CHECK( play(Beat().part("AaBbCcDd").fill(".......1"), "S......F|........")
-                                                       == "AaBbCcDd|AaBbCcD1" );
+    const auto fill = GENERATE(Pattern(".......1"), wholeBars(".......1"));
+    CHECK( play(Beat().part("AaBbCcDd").fill(fill), "S......F|........")
+                                                 == "AaBbCcDd|AaBbCcD1" );
 }
 
 TEST_CASE("[Fill] A silent bar at the start of a fill is left out")
@@ -160,21 +165,14 @@ TEST_CASE("[Fill] A silent bar at the start of a fill is left out")
                    == "A.B.C.D.|1.2.3.4.|A.B.C.D." );
 }
 
-TEST_CASE("[Fill] With an explicit length, the main loop fills the silence after a silent bar too")
+TEST_CASE("[Fill] The main loop goes on up to the first hit after a silent bar")
 {
-    const auto beat = Beat().part("A.B.C.D.").fill(wholeBars("........|..2.3.4."));
+    const auto fill = GENERATE(Pattern("........|....3.4."), wholeBars("........|....3.4."));
+    const auto beat = Beat().part("A.B.C.D.").fill(fill);
     CHECK( play(beat, "SF......|........")
-                   == "A.2.3.4.|A.B.C.D." );
+                   == "A.B.3.4.|A.B.C.D." );
     CHECK( play(beat, "S......F|........|........")
-                   == "A.B.C.D.|A.2.3.4.|A.B.C.D." );
-}
-
-TEST_CASE("[Fill] The main loop goes on during the silence before a fill", "[!shouldfail]")
-{
-    // It is cut as soon as the fill is asked for if the first bar is silent,
-    // without an explicit length
-    CHECK( play(Beat().part("A.B.C.D.").fill("........|....3.4."), "SF......|........")
-                                                                == "A.B.3.4.|A.B.C.D." );
+                   == "A.B.C.D.|A.B.3.4.|A.B.C.D." );
 }
 
 TEST_CASE("[Fill] A last hit slightly after the bar line replaces the first of the main loop")
@@ -318,9 +316,9 @@ TEST_CASE("[Position] The position in the bar is counted in beats")
     }
 }
 
-TEST_CASE("[Position] The beats are the ones of the time signature", "[!shouldfail]")
+TEST_CASE("[Position] The beats are the ones of the time signature")
 {
-    // One quarter into a bar of 6/8 is two beats, but 0.5 is given
+    // One quarter into a bar of 6/8 is two beats
     Session session { Beat().meter(6, 8).part("ABCDEF") };
     session.press('S');
     session.playUntil(1.0);

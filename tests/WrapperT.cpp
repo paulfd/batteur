@@ -212,6 +212,14 @@ TEST_CASE("[Wrapper] Loading a beat into a player")
     REQUIRE( !batteur_playing(player) );
     REQUIRE( batteur_get_status(player) == BATTEUR_STOPPED );
 
+    // A note callback is not required
+    batteur_start(player);
+    batteur_tick(player, 256);
+    REQUIRE( batteur_playing(player) );
+    batteur_note_cb(player, nullptr, nullptr);
+    batteur_tick(player, 48000);
+    REQUIRE( batteur_playing(player) );
+
     REQUIRE( !batteur_load(player, nullptr) );
     REQUIRE( !batteur_load(nullptr, beat) );
 

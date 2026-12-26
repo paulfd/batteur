@@ -68,6 +68,7 @@ ending, which takes over from there. If that hit has already gone by, it joins i
 right away, or from the next bar in the last 0.7 quarter of a bar. A pickup in the
 last 0.7 quarter of its first bar is only heard when asked for that late too:
 earlier, it is skipped to join in right away in the bar that follows.
+With or without an explicit length, silent bars at the start of a sequence are left out.
 
 Next to `"intro"` and `"ending"`, an optional `"break"` sequence is a fill common
 to all parts. It is not part of the fills that `batteur_fill_in()` cycles
@@ -159,6 +160,7 @@ A short press on the main switch triggers a fill, a longer press moves to the ne
 The fill duration tries to be a bit smart: if you press at the end of the bar, it will do a longer fill over the next bar.
 It also tries to adapt to different fill durations, although this could be improved.
 After a fill, a transition or the intro, the part starts from its beginning on the next bar.
+Without a transition, the next part starts on the next bar too, even in the middle of a longer loop.
 Double pressing the main switch will trigger the ending, which acts as a fill.
 The accent switch plays the accent of the current part, or the note set by the "Accent note" control if the part has none.
 The break switch plays the break of the beat, if it has one. As for a fill, the main loop comes back afterwards.
