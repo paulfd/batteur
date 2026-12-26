@@ -72,6 +72,9 @@ private:
         double startTime { 0.0 };
     };
     SequenceEntry nextSequenceEntry() const;
+    /// The bar line at the current position, or else the next one
+    double upcomingBarLine() const;
+    bool stoppingWithoutEnding() const;
     bool enteringFillInState() const;
     bool enteringEndingState() const;
     bool leavingFillInState() const;

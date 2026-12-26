@@ -240,6 +240,18 @@ void Player::tick(int sampleCount)
             const auto sequenceDuration =
                 std::max(barCount(*current, currentQPB), 1.0) * currentQPB;
 
+            if (stoppingWithoutEnding()) {
+                const double stopTime = upcomingBarLine();
+                if (noteIt == current->end() || noteIt->timestamp >= stopTime - barLineTolerance) {
+                    if (blockEnd < stopTime)
+                        position = blockEnd;
+                    else
+                        reset(false);
+
+                    break;
+                }
+            }
+
             // Play the current sequence up to the switch, leaving out what it holds
             // from there on: these hits are the ones of the next sequence. The
             // switch can also come after the current sequence loops.
@@ -417,7 +429,7 @@ Player::SequenceEntry Player::nextSequenceEntry() const
 
     // The next part starts from its beginning on the bar line
     if (leavingMainLoopState())
-        return { relPosition <= barLineTolerance ? barStart : nextBarLine, 0.0 };
+        return { upcomingBarLine(), 0.0 };
 
     // Silent bars at the start are left out
     const double firstTimestamp = next.empty() ? 0.0 : next.front().timestamp;
@@ -460,6 +472,17 @@ Player::SequenceEntry Player::nextSequenceEntry() const
         return { position, silentBars + relPosition + quartersPerBar };
 
     return { barStart + firstHit, silentBars + firstHit };
+}
+
+double Player::upcomingBarLine() const
+{
+    const double quartersPerBar = currentBeat->quartersPerBar;
+    return std::ceil((position - barLineTolerance) / quartersPerBar) * quartersPerBar;
+}
+
+bool Player::stoppingWithoutEnding() const
+{
+    return state == State::Ending && !currentBeat->ending;
 }
 
 bool Player::enteringFillInState() const

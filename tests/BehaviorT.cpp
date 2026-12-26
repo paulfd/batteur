@@ -350,10 +350,26 @@ TEST_CASE("[Ending] An ending does not wait for the end of a long loop")
                                                                              == "A.B.C.D.|1.2.3.4.|........" );
 }
 
-TEST_CASE("[Ending] Without an ending, the loop is played to its end")
+TEST_CASE("[Ending] Without an ending, the beat stops on the next bar line")
 {
-    CHECK( play(Beat().part("A.B.C.D.|E.F.G.H."), "S.E.....|........|........|........")
-                                               == "A.B.C.D.|E.F.G.H.|........|........" );
+    CHECK( play(Beat().part("A.B.C.D."), "S.E.....|........")
+                                      == "A.B.C.D.|........" );
+
+    // Even in the middle of a longer loop, intro, fill or transition
+    const auto beat = Beat()
+        .intro("i.j.k.l.|m.n.o.p.")
+        .part("A.B.C.D.|E.F.G.H.").fill("1.2.3.4.|5.6.7.8.").transition("q.r.s.t.|u.v.w.x.")
+        .part("a.b.c.d.");
+    CHECK( play(beat, "S.E.....|........|........")
+                   == "i.j.k.l.|........|........" );
+    CHECK( play(beat, "S.......|........|.......E|........|........")
+                   == "i.j.k.l.|m.n.o.p.|A.B.C.D.|........|........" );
+    CHECK( play(beat, "S.......|........|F.E.....|........|........")
+                   == "i.j.k.l.|m.n.o.p.|A.2.3.4.|........|........" );
+    CHECK( play(beat, "S.......|........|N.E.....|........|........")
+                   == "i.j.k.l.|m.n.o.p.|A.r.s.t.|........|........" );
+    CHECK( statusDuring(beat, "S.......|........|..E.....|........")
+                           == "IIIIIIII|IIIIIIII|PPEEEEEE|--------" );
 }
 
 TEST_CASE("[Ending] An ending can be asked for at any time")

@@ -77,6 +77,14 @@ TEST_CASE("[When] An ending asked for right on a bar line starts at once")
     CHECK( session.timesOf('B') == Times { 1.0 } );
 }
 
+TEST_CASE("[When] A beat without an ending stops at once when asked right on a bar line")
+{
+    const auto session = pressAt(Beat().part("A.B.C.D.|E.F.G.H."), 4.0, 'E', 12.0);
+    CHECK( session.timesOf('D') == Times { 3.0 } );
+    CHECK( session.timesOf('E').empty() );
+    CHECK( batteur_get_status(session.player()) == BATTEUR_STOPPED );
+}
+
 TEST_CASE("[When] Buttons pressed along with start are taken in order")
 {
     Session session { Beat().part("A.B.C.D.").fill("1.2.3.4.").part("a.b.c.d.") };
