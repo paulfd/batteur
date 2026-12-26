@@ -4,6 +4,8 @@ This repository holds the `batteur` library, a backing drum machine that can be 
 It contains both a shared library version and an LV2 plugin.
 It is meant to be used with a drum sound generator within a more global LV2 or Jack session.
 
+You can [try it in your browser](https://paulfd.github.io/batteur/), see [web](web) for how this page is made.
+
 Yet to do:
 - C API documentation
 - Update tests and harden the thing a little bit.

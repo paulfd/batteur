@@ -78,7 +78,8 @@ void pressButtons(Session& session, const std::string& buttons)
     double columnStart { 0.0 };
     for (char button : withoutBarLines(buttons)) {
         if (button != '.') {
-            session.playUntil(button == 'S' ? columnStart : columnStart + quartersPerColumn / 2);
+            const bool isStart = button == 'S' || button == 's';
+            session.playUntil(isStart ? columnStart : columnStart + quartersPerColumn / 2);
             session.press(button);
         }
         columnStart += quartersPerColumn;
@@ -295,6 +296,7 @@ void Session::press(char button)
 {
     switch (button) {
     case 'S': return batteur_start(player());
+    case 's': return batteur_start_without_intro(player());
     case 'F': return batteur_fill_in(player());
     case 'N': return batteur_next(player());
     case 'B': return batteur_break(player());

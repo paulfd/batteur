@@ -82,6 +82,12 @@ TEST_CASE("[Intro] The intro is played once, before the main loop")
                            == "IIIIIIII|PPPPPPPP|PPPPPPPP" );
 }
 
+TEST_CASE("[Intro] The beat can be started without its intro")
+{
+    CHECK( play(Beat().intro("1.2.3.4.").part("A.B.C.D."), "s.......|........")
+                                                        == "A.B.C.D.|A.B.C.D." );
+}
+
 TEST_CASE("[Intro] The last hit of an intro can fall on the first beat of the main loop")
 {
     CHECK( play(Beat().intro("1.2.3.4.|5.......").part("A.B.C.D."), "S.......|........|........")

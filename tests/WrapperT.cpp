@@ -76,6 +76,7 @@ TEST_CASE("[Wrapper] Null players are handled gracefully")
     batteur_next(nullptr);
     batteur_stop(nullptr);
     batteur_start(nullptr);
+    batteur_start_without_intro(nullptr);
     batteur_all_off(nullptr);
     batteur_free(nullptr);
 }

@@ -31,9 +31,9 @@
  * The buttons are:
  *     S  batteur_start      F  batteur_fill_in    N  batteur_next
  *     E  batteur_stop, which plays the ending     B  batteur_break
- *     X  batteur_all_off
+ *     X  batteur_all_off    s  batteur_start_without_intro
  *
- * Start is pressed right at the beginning of its column, and the others in the
+ * S and s are pressed right at the beginning of their column, and the others in the
  * middle of theirs: a hit in the same column has already been played. In 4/4, the
  * last column of a bar is the only one where a press is "late", within the last
  * 0.7 quarter of the bar.

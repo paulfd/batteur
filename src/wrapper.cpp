@@ -276,6 +276,15 @@ void batteur_start(batteur_player_t* player)
     self->start();
 }
 
+void batteur_start_without_intro(batteur_player_t* player)
+{
+    if (!player)
+        return;
+    
+    auto self = reinterpret_cast<batteur::Player*>(player);
+    self->startWithoutIntro();
+}
+
 void batteur_all_off(batteur_player_t* player)
 {
     if (!player)

@@ -422,7 +422,7 @@ TEST_CASE("[Reset] Loading a beat starts afresh, with its tempo")
     session.press('N');
     session.playUntil(0.25);
     session.press('F');
-    session.playUntil(0.5);
+    session.playUntil(4.5); // Back in the main loop
     REQUIRE( batteur_get_part_index(session.player()) == 1 );
     REQUIRE( batteur_get_fill_index(session.player()) == 1 );
 
@@ -432,12 +432,12 @@ TEST_CASE("[Reset] Loading a beat starts afresh, with its tempo")
     CHECK( batteur_get_part_index(session.player()) == 0 );
     CHECK( batteur_get_fill_index(session.player()) == 0 );
 
-    session.playUntil(4.0);
+    session.playUntil(8.0);
     session.press('S');
-    session.playUntil(5.0);
-    CHECK( session.timesOf('a') == Times { 4.0 } );
+    session.playUntil(9.0);
+    CHECK( session.timesOf('a') == Times { 8.0 } );
     // The hit being held is forgotten
-    CHECK( velocitiesOf(session, 'E') == std::vector<float> { 0.8f } );
+    CHECK( velocitiesOf(session, 'E') == std::vector<float> { 0.8f, 0.0f, 0.8f } );
 }
 
 TEST_CASE("[Reset] All off goes back to the first part and the first fill")
@@ -497,40 +497,41 @@ TEST_CASE("[Position] The beats are the ones of the time signature")
     CHECK( std::abs(batteur_get_bar_position(session.player()) - 2.0) < 1e-3 );
 }
 
-TEST_CASE("[Position] The part and fill numbers are the ones to be played next")
+TEST_CASE("[Position] The part number is the one asked for, even before it is heard")
 {
-    Session session { Beat().part("A.B.C.D.").fill("1.2.3.4.").fill("5.6.7.8.").part("a.b.c.d.").breakFill("w.x.y.z.") };
-    const auto part = [&] { return batteur_get_part_index(session.player()); };
-    const auto fill = [&] { return batteur_get_fill_index(session.player()); };
+    Session session { Beat().part("A.B.C.D.").part("a.b.c.d.") };
     session.press('S');
     session.playUntil(0.5);
-    CHECK( part() == 0 );
-    CHECK( fill() == 0 );
-
-    session.press('F');
-    session.playUntil(0.6);
-    CHECK( fill() == 1 );
-
-    session.playUntil(4.5);
-    session.press('B'); // Leaves the fills alone
-    session.playUntil(4.6);
-    CHECK( fill() == 1 );
-
-    session.playUntil(8.5);
-    session.press('F'); // Back to the first one
-    session.playUntil(8.6);
-    CHECK( fill() == 0 );
-
-    session.playUntil(12.5);
-    session.press('F');
-    session.playUntil(12.6);
-    CHECK( fill() == 1 );
-
-    session.playUntil(16.5);
+    CHECK( batteur_get_part_index(session.player()) == 0 );
     session.press('N');
-    session.playUntil(16.6);
-    CHECK( part() == 1 ); // Before it is heard
-    CHECK( fill() == 0 );
+    session.playUntil(0.6);
+    CHECK( batteur_get_part_index(session.player()) == 1 );
+}
+
+TEST_CASE("[Position] The fill number is the one that plays, or the next one outside of a fill")
+{
+    Session session { Beat().part("A.B.C.D.").fill("1.2.3.4.").fill("5.6.7.8.").part("a.b.c.d.").breakFill("w.x.y.z.") };
+    const auto fillDuring = [&](char button, double time) {
+        session.playUntil(time);
+        session.press(button);
+        session.playUntil(time + 0.1);
+        return batteur_get_fill_index(session.player());
+    };
+    const auto fillAt = [&](double time) {
+        session.playUntil(time);
+        return batteur_get_fill_index(session.player());
+    };
+    session.press('S');
+    CHECK( fillAt(0.25) == 0 );
+    CHECK( fillDuring('F', 0.5) == 0 );
+    CHECK( fillAt(4.25) == 1 );
+    CHECK( fillDuring('B', 4.5) == 1 ); // Leaves the fills alone
+    CHECK( fillAt(8.25) == 1 );
+    CHECK( fillDuring('F', 8.5) == 1 );
+    CHECK( fillAt(12.25) == 0 ); // Back to the first one
+    CHECK( fillDuring('F', 12.5) == 0 );
+    CHECK( fillAt(16.25) == 1 );
+    CHECK( fillDuring('N', 16.5) == 0 ); // Of the next part
 }
 
 TEST_CASE("[Meter] Bars can last a fractional number of quarters")
