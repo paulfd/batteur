@@ -319,7 +319,7 @@ void Player::tick(int sampleCount)
             // A note right at the end of the block belongs to the next one, where a
             // button pressed at that very time can still replace it. The end is
             // subject to rounding, and must not go past the note.
-            if (noteIt->timestamp >= blockEnd - barLineTolerance) {
+            if (noteIt->timestamp >= blockEnd - roundingTolerance) {
                 position = std::min(blockEnd, noteIt->timestamp);
                 break;
             }
@@ -552,7 +552,7 @@ double Player::getBarPosition() const noexcept
     if (!currentBeat)
         return {};   
 
-    return std::fmod(this->position * currentBeat->signature.denom / 4.0, 
+    return std::fmod(this->position * currentBeat->signature.denom / 4.0,
         static_cast<double>(currentBeat->signature.num));
 }
 

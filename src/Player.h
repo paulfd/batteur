@@ -108,6 +108,8 @@ private:
     static constexpr double lateStartThreshold { 0.25 };
     static constexpr double lateStartMargin { 0.05 };
     static constexpr double barLineTolerance { 1e-6 };
+    // Small enough not to slow the player down over time
+    static constexpr double roundingTolerance { 1e-9 };
 };
 
 }
