@@ -1,0 +1,345 @@
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('fonts/instrument-sans.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --back: #12263a;
+  --raised: #23415c;
+  --edge: #5b7590;
+  --groove: #32506c;
+  --soft: #a3b7ca;
+  --text: #eef3f7;
+
+  /* The colors of the dial */
+  --band: #1a3148;
+  --cymbals: #f2c14e;
+  --hats: #8ab8ff;
+  --toms: #6fc3b2;
+  --snare: #ffffff;
+  --kick: #ff7a59;
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+h1, h2, h3, p, ul { margin: 0; padding: 0; font-size: inherit; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 40rem;
+  margin: 0;
+  padding: 1.5rem 2.25rem 2rem;
+  background: var(--back);
+  color: var(--text);
+  font: 1rem/1.45 'Instrument Sans', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+a { color: inherit; text-underline-offset: 0.2em; }
+button, select { font: inherit; color: inherit; cursor: pointer; }
+small, label, output { font-size: 0.9375rem; }
+:focus-visible { outline: 3px solid var(--cymbals); outline-offset: 3px; }
+
+header { display: flex; align-items: center; gap: 0.5rem; }
+h1 { margin-right: auto; font-size: 1.125rem; font-weight: 600; }
+
+.outline {
+  min-height: 2.5rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  background: none;
+  font-weight: 600;
+}
+
+.outline:hover { background: var(--raised); }
+.opens-panel, .closing { display: none; }
+
+main {
+  flex: 1;
+  display: grid;
+  grid-template: 'beats dial now' auto 'beats dial sound' minmax(0, 1fr) 'error error error' auto 'switches switches switches' auto / 16rem minmax(0, 1fr) 16rem;
+  gap: 0 2rem;
+  min-height: 0;
+  margin-top: 1rem;
+}
+
+/* The beats */
+
+.panel { min-height: 0; margin-bottom: 1.5rem; }
+#beats-panel { grid-area: beats; overflow-y: auto; scrollbar-color: var(--groove) transparent; }
+.beats section { margin-bottom: 1rem; }
+.beats h3 { padding: 0 0.625rem 0.25rem; color: var(--soft); font-size: 0.9375rem; font-weight: 600; }
+
+.beats button {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.3125rem 0.625rem;
+  border: 0;
+  border-radius: 0.375rem;
+  outline-offset: -3px;
+  background: none;
+  text-align: left;
+}
+
+.beats button span { color: var(--soft); white-space: nowrap; }
+.beats button:hover { background: var(--band); }
+.beats button[aria-pressed='true'] { background: var(--text); color: var(--back); font-weight: 600; }
+.beats button[aria-pressed='true'] span { color: inherit; }
+
+/* The dial fills the smallest side of its place */
+
+.dial {
+  grid-area: dial;
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  margin-bottom: 1.5rem;
+  container-type: size;
+}
+
+.dial > * { grid-area: 1 / 1; }
+.dial canvas { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); }
+.center { display: grid; text-align: center; line-height: 1.3; pointer-events: none; }
+.center strong { font-size: clamp(1.0625rem, 5cqmin, 1.75rem); font-weight: 600; }
+.center span { color: var(--soft); font-size: clamp(0.875rem, 3.2cqmin, 1.0625rem); }
+
+/* The settings */
+
+.now { grid-area: now; display: grid; gap: 1.25rem; padding-top: 0.25rem; }
+.now small, label { display: block; color: var(--soft); }
+.now h2, .now p, .now output { display: block; font-size: 1.625rem; font-weight: 600; line-height: 1.25; }
+.now .tempo { display: grid; grid-template: 'label tap' auto 'bpm tap' auto 'slider slider' auto / 1fr auto; align-items: center; }
+.tempo label { grid-area: label; }
+.tempo output { grid-area: bpm; }
+.tempo input { grid-area: slider; }
+#tap { grid-area: tap; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#tap.pressed { background: var(--edge); }
+#tap kbd { margin-left: 0.25rem; }
+.sound { grid-area: sound; display: grid; gap: 1.25rem; align-content: start; margin-bottom: 0; padding: 1.25rem 0 1rem; overflow-y: auto; }
+
+input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 2rem;
+  margin: 0;
+  border-radius: 0.5rem;
+  background: linear-gradient(var(--groove), var(--groove)) center / 100% 0.25rem no-repeat;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+input[type='range']::-moz-range-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+select {
+  width: 100%;
+  min-height: 2.5rem;
+  margin-top: 0.375rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  background: var(--back);
+}
+
+.check { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.625rem; color: inherit; cursor: pointer; }
+.check input { width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--text); }
+.kit-progress { display: block; margin-top: 0.5rem; color: var(--soft); }
+.kit-progress:empty { display: none; }
+.kit-progress:not(:empty)::before { content: 'Downloading the kit: '; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.9375rem; list-style: none; }
+
+.legend li::before {
+  content: '';
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.4375rem;
+  border-radius: 50%;
+  background: var(--color);
+}
+
+.legend .cymbals { --color: var(--cymbals); }
+.legend .hats { --color: var(--hats); }
+.legend .toms { --color: var(--toms); }
+.legend .snare { --color: var(--snare); }
+.legend .kick { --color: var(--kick); }
+
+.link { justify-self: start; padding: 0; border: 0; background: none; color: var(--soft); font-size: 0.9375rem; text-decoration: underline; text-underline-offset: 0.2em; }
+.link:hover { color: var(--text); }
+
+.error { grid-area: error; margin-bottom: 1rem; padding: 0.75rem 1rem; border-radius: 0.5rem; background: #ffe3dc; color: #8a1f08; font-weight: 600; }
+
+/* The switches */
+
+.switches { grid-area: switches; display: grid; grid-template-columns: 2.4fr 1fr; gap: 0.875rem; }
+
+.switches button {
+  display: grid;
+  grid-template: 'label key' 1fr 'hint hint' auto / 1fr auto;
+  min-height: 6.75rem;
+  padding: 1rem 1.375rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--raised);
+  text-align: left;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.switches span { font-size: 1.625rem; font-weight: 600; line-height: 1.2; }
+.switches small { grid-area: hint; font-size: 1rem; }
+
+kbd {
+  align-self: start;
+  padding: 0.0625rem 0.4375rem;
+  border: 1px solid currentcolor;
+  border-radius: 0.25rem;
+  font: 0.875rem/1.4 'Instrument Sans', sans-serif;
+  opacity: 0.75;
+}
+
+/* The time to hold the switch goes across it */
+@property --held {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
+#main { background: linear-gradient(90deg, var(--cymbals) var(--held), var(--text) 0); color: var(--back); }
+#main.pressed.playing { --held: 100%; transition: --held 0.75s linear; }
+#main.pressed:not(.playing) { background: #c9d6e2; }
+#accent.pressed { background: var(--edge); }
+
+/* The dialogs */
+
+dialog {
+  width: min(38rem, 100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 1.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.75rem;
+  background: var(--back);
+  color: var(--text);
+}
+
+dialog::backdrop { background: rgb(6 15 24 / 70%); }
+dialog h2 { margin-bottom: 0.75rem; font-size: 1.375rem; font-weight: 600; line-height: 1.25; }
+dialog p + p { margin-top: 0.75rem; }
+dialog form { margin-top: 1.25rem; }
+.device select { max-width: 20rem; display: block; }
+dialog table { width: 100%; margin: 1rem 0; border-collapse: collapse; }
+dialog th { text-align: left; font-weight: 600; }
+dialog th, dialog td { padding: 0.5rem 0.75rem 0.5rem 0; border-top: 1px solid var(--groove); }
+dialog td:last-child { padding-right: 0; text-align: right; white-space: nowrap; }
+dialog td button + button { margin-left: 0.5rem; }
+
+@media (max-height: 50rem) {
+  .now, .sound { gap: 0.875rem; }
+  .now h2, .now p, .now output { font-size: 1.375rem; }
+  .switches button { min-height: 5.5rem; padding-block: 0.75rem; }
+}
+
+@media (hover: none) {
+  kbd { display: none; }
+}
+
+/* Phones and small tablets: the dial and the switches, with the panels on top */
+
+@media (max-width: 62rem) {
+  body {
+    min-height: 0;
+    padding: max(0.75rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+    overscroll-behavior: none;
+  }
+
+  .opens-panel { display: block; }
+  .wide { display: none; }
+
+  main {
+    grid-template: 'now' auto 'dial' minmax(0, 1fr) 'error' auto 'switches' auto / minmax(0, 1fr);
+    margin-top: 0.75rem;
+  }
+
+  .now { grid-template: 'beat part' auto 'tempo tempo' auto / 1fr auto; gap: 0.25rem 1rem; padding: 0; }
+  .now small { display: none; }
+  .now h2, .now p { font-size: 1.25rem; }
+  .now .part p { color: var(--soft); font-weight: 400; }
+  .now .tempo { grid-area: tempo; grid-template: 'label slider bpm tap' auto / auto 1fr 2.25rem auto; gap: 0.75rem; }
+  .now .tempo output { font-size: 1.125rem; text-align: right; }
+  .dial { margin: 0.5rem 0 1rem; }
+  .switches { gap: 0.75rem; }
+  .switches button { min-height: 8rem; padding: 0.875rem 1rem; }
+  .switches small { font-size: 0.9375rem; line-height: 1.3; }
+
+  main .panel { display: none; }
+
+  main .panel.open {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 0 max(1rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+    background: var(--back);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .panel.open > * + * { margin-top: 1.5rem; }
+  .panel.open > .beats { margin-top: 0.5rem; }
+
+  .panel.open .closing {
+    display: flex;
+    justify-content: end;
+    position: sticky;
+    top: 0;
+    padding: max(0.75rem, env(safe-area-inset-top)) 0 0.5rem;
+    background: var(--back);
+  }
+  .beats { columns: 2 17rem; column-gap: 2rem; }
+  .beats section { break-inside: avoid; }
+  .beats button { padding-block: 0.625rem; }
+}
+
+@media (max-width: 23rem) {
+  header { gap: 0.375rem; }
+  header .outline { padding-inline: 0.5625rem; }
+}
+
+@media (max-width: 62rem) and (max-height: 32rem) and (orientation: landscape) {
+  main { grid-template: 'dial now' auto 'dial error' auto 'dial switches' minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); gap: 0.75rem 1.25rem; margin-top: 0.5rem; }
+  .dial { margin: 0; }
+  .switches button { min-height: 0; }
+}

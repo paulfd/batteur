@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>batteur, a drummer under your foot</title>
+  <meta name="description" content="Play with batteur in your browser: a backing drummer that follows a single switch.">
+  <meta name="theme-color" content="#12263a">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <header>
+    <h1>batteur</h1>
+    <!-- Small screens only show one of the panels at a time -->
+    <button class="outline opens-panel" type="button" aria-controls="beats-panel" aria-expanded="false">Beats</button>
+    <button class="outline opens-panel" type="button" aria-controls="sound-panel" aria-expanded="false">Sound</button>
+    <button id="connect" class="outline" type="button" aria-label="Connect MIDI"><span class="wide">Connect </span>MIDI</button>
+  </header>
+
+  <main>
+    <section id="beats-panel" class="panel" aria-label="Beats">
+      <div class="closing"><button class="outline closes-panel" type="button">Close</button></div>
+      <div id="beats" class="beats"></div>
+    </section>
+
+    <div class="dial">
+      <canvas id="dial" aria-hidden="true"></canvas>
+      <p class="center"><strong id="status" role="status">Loading</strong><span id="count"></span></p>
+    </div>
+
+    <section class="now" aria-label="Now">
+      <div class="beat"><small>Beat</small><h2 id="beat-name">&nbsp;</h2></div>
+      <div class="part"><small>Part</small><p id="beat-part">&nbsp;</p></div>
+      <div class="tempo">
+        <label for="tempo">Tempo</label>
+        <output id="bpm" for="tempo">120</output>
+        <button id="tap" class="outline" type="button">Tap <kbd>T</kbd></button>
+        <input id="tempo" type="range" min="40" max="240" step="1" value="120">
+      </div>
+    </section>
+
+    <section id="sound-panel" class="panel sound" aria-label="Sound">
+      <div class="closing"><button class="outline closes-panel" type="button">Close</button></div>
+      <div>
+        <label for="volume">Volume</label>
+        <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8">
+      </div>
+      <div>
+        <label for="kit">Drum kit</label>
+        <select id="kit" autocomplete="off"></select>
+        <label class="check"><input id="room" type="checkbox" autocomplete="off"> Room reverb</label>
+        <output id="kit-progress" class="kit-progress" for="kit room"></output>
+      </div>
+      <ul class="legend" aria-label="Colors of the drums">
+        <li class="cymbals">Cymbals</li><li class="hats">Hats</li><li class="toms">Toms</li><li class="snare">Snare</li><li class="kick">Kick</li>
+      </ul>
+      <button id="about-open" class="link" type="button">About and credits</button>
+    </section>
+
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <div class="switches">
+      <button id="main" type="button" aria-describedby="main-hint"><span id="main-label">Start</span><small id="main-hint">Loading the drums</small><kbd>Space</kbd></button>
+      <button id="accent" type="button"><span>Accent</span><small>Play a crash on top</small><kbd>A</kbd></button>
+    </div>
+  </main>
+
+  <dialog id="midi" aria-labelledby="midi-title">
+    <h2 id="midi-title">MIDI pedal</h2>
+    <p id="midi-hint">Allow the access to your MIDI devices to press the switches with a pedal or a keyboard.</p>
+    <div id="midi-panel" hidden>
+      <label class="device">Input <select id="device"></select></label>
+      <table>
+        <tbody id="mappings"></tbody>
+      </table>
+      <p id="midi-message" role="status">Waiting for a message.</p>
+      <p>To hold the switch, the pedal has to send a message when you release it too. Set it to “momentary” if it has the choice.</p>
+    </div>
+    <form method="dialog"><button class="outline">Close</button></form>
+  </dialog>
+
+  <dialog id="about" aria-labelledby="about-title">
+    <h2 id="about-title">A drummer that follows your foot</h2>
+    <p>Pick a beat, press the switch, and play along: it brings the fills, the changes and the ending when you ask.</p>
+    <p><a href="https://github.com/paulfd/batteur">Get the library and the LV2 plug-in</a></p>
+    <p>Drums: AVL Drumkits Balanced, made from the <a href="http://www.bandshed.net/avldrumkits/">AVL Drumkits</a> by Glen MacArthur, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>, played by <a href="https://sfz.tools/sfizz/">sfizz</a>.</p>
+    <p id="beat-credit"></p>
+    <form method="dialog"><button class="outline">Close</button></form>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,239 @@
+// Black Pearl 5pc Balanced, made from the AVL Drumkits by Glen MacArthur (CC-BY-SA-3.0).
+// See README.md for the credits and the license.
+<control> default_path=drums/
+
+// Kick
+<group> key=35 pan=0 loop_mode=one_shot amp_veltrack=90
+<region> lovel=1 hivel=26 sample=36-Pearl22Kick-1.flac volume=0.7
+<region> lovel=27 hivel=52 sample=36-Pearl22Kick-2.flac volume=-1.7
+<region> lovel=53 hivel=77 sample=36-Pearl22Kick-3.flac volume=-1.2
+<region> lovel=78 hivel=102 sample=36-Pearl22Kick-4.flac offset=10 volume=-2.6
+<region> lovel=103 hivel=127 sample=36-Pearl22Kick-5.flac volume=-2.8
+<group> key=36 pan=0 loop_mode=one_shot amp_veltrack=90
+<region> lovel=1 hivel=26 sample=36-Pearl22Kick-1.flac volume=0.7
+<region> lovel=27 hivel=52 sample=36-Pearl22Kick-2.flac volume=-1.7
+<region> lovel=53 hivel=77 sample=36-Pearl22Kick-3.flac volume=-1.2
+<region> lovel=78 hivel=102 sample=36-Pearl22Kick-4.flac offset=10 volume=-2.6
+<region> lovel=103 hivel=127 sample=36-Pearl22Kick-5.flac volume=-2.8
+
+// Side stick
+<group> key=37 pan=-6 loop_mode=one_shot amp_veltrack=97
+<region> lovel=1 hivel=26 sample=37-Sidestick2-1.flac volume=3.5
+<region> lovel=27 hivel=52 sample=37-Sidestick2-2.flac volume=-2.4
+<region> lovel=53 hivel=77 sample=37-Sidestick2-3.flac volume=-2.3
+<region> lovel=78 hivel=102 sample=37-Sidestick2-4.flac volume=-1.3
+<region> lovel=103 hivel=127 sample=37-Sidestick2-5.flac volume=-1.8
+
+// Snare
+<group> key=38 pan=-6 loop_mode=one_shot amp_veltrack=97
+<region> lovel=1 hivel=65 sample=38-PearlSnare2-1.flac volume=12.9
+<region> lovel=66 hivel=87 sample=38-PearlSnare2-2.flac volume=3.6
+<region> lovel=88 hivel=106 sample=38-PearlSnare2-3.flac volume=-0.5
+<region> lovel=107 hivel=119 sample=38-PearlSnare2-4.flac offset=16 volume=-0.2
+<region> lovel=120 hivel=127 sample=38-PearlSnare2-5.flac volume=0.3
+
+// Hand clap
+<group> key=39 pan=0 loop_mode=one_shot amp_veltrack=100 fil_type=lpf_1p cutoff=4000 fil_veltrack=2800 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=39-HandClap-1.flac volume=5.8
+<region> lovel=27 hivel=52 sample=39-HandClap-2.flac volume=2.5
+<region> lovel=53 hivel=77 sample=39-HandClap-3.flac volume=-0.7
+<region> lovel=78 hivel=102 sample=39-HandClap-4.flac volume=-2.8
+<region> lovel=103 hivel=127 sample=39-HandClap-5.flac volume=-3.9
+
+// Snare edge
+<group> key=40 pan=-6 loop_mode=one_shot amp_veltrack=97
+<region> lovel=1 hivel=65 sample=40-PearlSnare2Edge-1.flac volume=2.5
+<region> lovel=66 hivel=87 sample=40-PearlSnare2Edge-2.flac volume=0.3
+<region> lovel=88 hivel=106 sample=40-PearlSnare2Edge-3.flac volume=-1.9
+<region> lovel=107 hivel=119 sample=40-PearlSnare2Edge-4.flac volume=-1.3
+<region> lovel=120 hivel=127 sample=40-PearlSnare2Edge-5.flac volume=-0.1
+
+// Floor tom
+<group> key=41 pan=35 loop_mode=one_shot amp_veltrack=97 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-5
+<region> lovel=1 hivel=26 sample=41-Pearl16FloorTom-1.flac offset=42 volume=8.9
+<region> lovel=27 hivel=52 sample=41-Pearl16FloorTom-2.flac offset=94 volume=4.0
+<region> lovel=53 hivel=77 sample=41-Pearl16FloorTom-3.flac offset=54 volume=0.5
+<region> lovel=78 hivel=102 sample=41-Pearl16FloorTom-4.flac offset=31 volume=-0.6
+<region> lovel=103 hivel=127 sample=41-Pearl16FloorTom-5.flac offset=47 volume=-2.3
+<group> key=43 pan=35 loop_mode=one_shot amp_veltrack=97 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-5
+<region> lovel=1 hivel=26 sample=41-Pearl16FloorTom-1.flac offset=42 volume=8.9
+<region> lovel=27 hivel=52 sample=41-Pearl16FloorTom-2.flac offset=94 volume=4.0
+<region> lovel=53 hivel=77 sample=41-Pearl16FloorTom-3.flac offset=54 volume=0.5
+<region> lovel=78 hivel=102 sample=41-Pearl16FloorTom-4.flac offset=31 volume=-0.6
+<region> lovel=103 hivel=127 sample=41-Pearl16FloorTom-5.flac offset=47 volume=-2.3
+
+// Closed hi-hat
+<group> key=42 pan=-30 loop_mode=one_shot amp_veltrack=100 group=1 off_by=1 off_mode=time off_time=0.04 eq1_type=peak eq1_freq=1000 eq1_bw=2 eq1_gain=-4 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=42-SabianRockHatClosed-1.flac offset=96 volume=4.7
+<region> lovel=27 hivel=52 sample=42-SabianRockHatClosed-2.flac offset=53 volume=3.6
+<region> lovel=53 hivel=77 sample=42-SabianRockHatClosed-3.flac offset=64 volume=-1.8
+<region> lovel=78 hivel=102 sample=42-SabianRockHatClosed-4.flac offset=81 volume=-1.8
+<region> lovel=103 hivel=127 sample=42-SabianRockHatClosed-5.flac offset=140 volume=-3.4
+
+// Pedal hi-hat
+<group> key=44 pan=-30 loop_mode=one_shot amp_veltrack=100 group=1 off_by=1 off_mode=time off_time=0.04 eq1_type=lshelf eq1_freq=300 eq1_bw=1 eq1_gain=-8 eq2_type=peak eq2_freq=1000 eq2_bw=2 eq2_gain=-4 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=44-SabianRockHatPedal-1.flac offset=551 volume=0.2
+<region> lovel=27 hivel=52 sample=44-SabianRockHatPedal-2.flac offset=890 volume=-4.5
+<region> lovel=53 hivel=77 sample=44-SabianRockHatPedal-3.flac offset=672 volume=-4.1
+<region> lovel=78 hivel=102 sample=44-SabianRockHatPedal-4.flac offset=659 volume=-5.2
+<region> lovel=103 hivel=127 sample=44-SabianRockHatPedal-5.flac offset=659 volume=-6.2
+
+// Open hi-hat
+<group> key=46 pan=-30 loop_mode=one_shot amp_veltrack=100 group=1 off_by=1 off_mode=time off_time=0.04 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-2 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=46-SabianRockHatSemiOpen-1.flac offset=32 volume=-0.5
+<region> lovel=27 hivel=52 sample=46-SabianRockHatSemiOpen-2.flac volume=-2.3
+<region> lovel=53 hivel=77 sample=46-SabianRockHatSemiOpen-3.flac volume=-3.0
+<region> lovel=78 hivel=102 sample=46-SabianRockHatSemiOpen-4.flac volume=-5.4
+<region> lovel=103 hivel=127 sample=46-SabianRockHatSemiOpen-5.flac volume=-4.7
+
+// Swish hi-hat
+<group> key=26 pan=-30 loop_mode=one_shot amp_veltrack=100 group=1 off_by=1 off_mode=time off_time=0.04 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-2 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=48-SabianRockHatSwish-1.flac offset=207 volume=1.0
+<region> lovel=27 hivel=52 sample=48-SabianRockHatSwish-2.flac offset=236 volume=-3.6
+<region> lovel=53 hivel=77 sample=48-SabianRockHatSwish-3.flac offset=236 volume=-4.6
+<region> lovel=78 hivel=102 sample=48-SabianRockHatSwish-4.flac offset=269 volume=-4.3
+<region> lovel=103 hivel=127 sample=48-SabianRockHatSwish-5.flac offset=269 volume=-5.3
+
+// Mid tom
+<group> key=45 pan=12 loop_mode=one_shot amp_veltrack=97 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-3
+<region> lovel=1 hivel=26 sample=47-Pearl13Tom2-1.flac offset=32 volume=3.2
+<region> lovel=27 hivel=52 sample=47-Pearl13Tom2-2.flac offset=116 volume=-1.8
+<region> lovel=53 hivel=77 sample=47-Pearl13Tom2-3.flac volume=-2.2
+<region> lovel=78 hivel=102 sample=47-Pearl13Tom2-4.flac volume=-2.4
+<region> lovel=103 hivel=127 sample=47-Pearl13Tom2-5.flac volume=-2.0
+<group> key=47 pan=12 loop_mode=one_shot amp_veltrack=97 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-3
+<region> lovel=1 hivel=26 sample=47-Pearl13Tom2-1.flac offset=32 volume=3.2
+<region> lovel=27 hivel=52 sample=47-Pearl13Tom2-2.flac offset=116 volume=-1.8
+<region> lovel=53 hivel=77 sample=47-Pearl13Tom2-3.flac volume=-2.2
+<region> lovel=78 hivel=102 sample=47-Pearl13Tom2-4.flac volume=-2.4
+<region> lovel=103 hivel=127 sample=47-Pearl13Tom2-5.flac volume=-2.0
+
+// High tom
+<group> key=48 pan=-16 loop_mode=one_shot amp_veltrack=97 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-3
+<region> lovel=1 hivel=26 sample=45-Pearl12Tom-1.flac offset=63 volume=1.1
+<region> lovel=27 hivel=52 sample=45-Pearl12Tom-2.flac offset=13 volume=-2.9
+<region> lovel=53 hivel=77 sample=45-Pearl12Tom-3.flac offset=4 volume=-4.8
+<region> lovel=78 hivel=102 sample=45-Pearl12Tom-4.flac volume=-5.5
+<region> lovel=103 hivel=127 sample=45-Pearl12Tom-5.flac volume=-6.4
+<group> key=50 pan=-16 loop_mode=one_shot amp_veltrack=97 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-3
+<region> lovel=1 hivel=26 sample=45-Pearl12Tom-1.flac offset=63 volume=1.1
+<region> lovel=27 hivel=52 sample=45-Pearl12Tom-2.flac offset=13 volume=-2.9
+<region> lovel=53 hivel=77 sample=45-Pearl12Tom-3.flac offset=4 volume=-4.8
+<region> lovel=78 hivel=102 sample=45-Pearl12Tom-4.flac volume=-5.5
+<region> lovel=103 hivel=127 sample=45-Pearl12Tom-5.flac volume=-6.4
+
+// Crash 1
+<group> key=49 pan=-24 loop_mode=one_shot amp_veltrack=100 group=6 off_by=7 off_mode=time off_time=0.08 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-8 eq2_type=hshelf eq2_freq=5000 eq2_bw=1 eq2_gain=5
+<region> lovel=1 hivel=26 sample=49-SabianAA16Crash-1.flac offset=436 volume=8.5
+<region> lovel=27 hivel=52 sample=49-SabianAA16Crash-2.flac offset=648 volume=7.1
+<region> lovel=53 hivel=77 sample=49-SabianAA16Crash-3.flac offset=132 volume=-0.4
+<region> lovel=78 hivel=102 sample=49-SabianAA16Crash-4.flac offset=57 volume=-1.4
+<region> lovel=103 hivel=127 sample=49-SabianAA16Crash-5.flac offset=5 volume=-4.9
+
+// Crash 1 choke
+<group> key=28 pan=-24 loop_mode=one_shot amp_veltrack=100 group=7 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-8 eq2_type=hshelf eq2_freq=5000 eq2_bw=1 eq2_gain=5
+<region> lovel=1 hivel=127 sample=50-SabianAA16CrashChoke.flac offset=16 volume=-7.5
+
+// Ride
+<group> key=51 pan=36 loop_mode=one_shot amp_veltrack=100 group=4 off_by=5 off_mode=time off_time=0.08 eq1_type=peak eq1_freq=250 eq1_bw=2 eq1_gain=-9 eq2_type=peak eq2_freq=900 eq2_bw=2 eq2_gain=-3 eq3_type=hshelf eq3_freq=5000 eq3_bw=1 eq3_gain=3 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=51-SabianAAX20Ride-1.flac offset=10 volume=2.0
+<region> lovel=27 hivel=52 sample=51-SabianAAX20Ride-2.flac offset=55 volume=0.6
+<region> lovel=53 hivel=77 sample=51-SabianAAX20Ride-3.flac offset=82 volume=-5.5
+<region> lovel=78 hivel=102 sample=51-SabianAAX20Ride-4.flac volume=-5.4
+<region> lovel=103 hivel=127 sample=51-SabianAAX20Ride-5.flac offset=7 volume=-6.4
+
+// Ride choke
+<group> key=29 pan=36 loop_mode=one_shot amp_veltrack=100 group=5 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-8 eq2_type=hshelf eq2_freq=5000 eq2_bw=1 eq2_gain=5
+<region> lovel=1 hivel=127 sample=52-SabianAAX20RideChoke.flac volume=-10.9
+
+// Ride bell
+<group> key=53 pan=36 loop_mode=one_shot amp_veltrack=100 group=4 off_by=5 off_mode=time off_time=0.08 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-4 eq2_type=hshelf eq2_freq=5000 eq2_bw=1 eq2_gain=1 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=53-SabianAAX20RideBell-1.flac volume=6.4
+<region> lovel=27 hivel=52 sample=53-SabianAAX20RideBell-2.flac offset=228 volume=-1.2
+<region> lovel=53 hivel=77 sample=53-SabianAAX20RideBell-3.flac volume=-3.4
+<region> lovel=78 hivel=102 sample=53-SabianAAX20RideBell-4.flac volume=-1.1
+<region> lovel=103 hivel=127 sample=53-SabianAAX20RideBell-5.flac volume=-2.1
+
+// Crashed ride
+<group> key=59 pan=36 loop_mode=one_shot amp_veltrack=100 group=4 off_by=5 off_mode=time off_time=0.08 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-8 eq2_type=hshelf eq2_freq=5000 eq2_bw=1 eq2_gain=5
+<region> lovel=1 hivel=26 sample=59-SabianAAX20RideShank-1.flac volume=-5.0
+<region> lovel=27 hivel=52 sample=59-SabianAAX20RideShank-2.flac offset=18 volume=-7.9
+<region> lovel=53 hivel=77 sample=59-SabianAAX20RideShank-3.flac offset=2 volume=-6.6
+<region> lovel=78 hivel=102 sample=59-SabianAAX20RideShank-4.flac offset=27 volume=-6.4
+<region> lovel=103 hivel=127 sample=59-SabianAAX20RideShank-5.flac offset=24 volume=-8.5
+
+// Tambourine
+<group> key=54 pan=30 loop_mode=one_shot amp_veltrack=100 fil_type=lpf_1p cutoff=4000 fil_veltrack=2800 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=54-Tambourine-1.flac volume=1.1
+<region> lovel=27 hivel=52 sample=54-Tambourine-2.flac volume=-3.7
+<region> lovel=53 hivel=77 sample=54-Tambourine-3.flac volume=-8.1
+<region> lovel=78 hivel=102 sample=54-Tambourine-4.flac volume=-11.2
+<region> lovel=103 hivel=127 sample=54-Tambourine-5.flac volume=-12.9
+
+// Splash
+<group> key=55 pan=-16 loop_mode=one_shot amp_veltrack=100 eq1_type=peak eq1_freq=900 eq1_bw=2 eq1_gain=-3
+<region> lovel=1 hivel=26 sample=55-ZildjianA10Splash-1.flac offset=124 volume=-3.8
+<region> lovel=27 hivel=52 sample=55-ZildjianA10Splash-2.flac offset=369 volume=-8.1
+<region> lovel=53 hivel=77 sample=55-ZildjianA10Splash-3.flac volume=-8.8
+<region> lovel=78 hivel=102 sample=55-ZildjianA10Splash-4.flac offset=465 volume=-9.6
+<region> lovel=103 hivel=127 sample=55-ZildjianA10Splash-5.flac offset=90 volume=-10.2
+
+// Cowbell
+<group> key=56 pan=-20 loop_mode=one_shot amp_veltrack=100
+<region> lovel=1 hivel=26 sample=56-Cowbell-1.flac offset=198 volume=3.5
+<region> lovel=27 hivel=52 sample=56-Cowbell-2.flac offset=4 volume=-3.1
+<region> lovel=53 hivel=77 sample=56-Cowbell-3.flac volume=-4.2
+<region> lovel=78 hivel=102 sample=56-Cowbell-4.flac volume=-5.3
+<region> lovel=103 hivel=127 sample=56-Cowbell-5.flac volume=-7.3
+
+// Crash 2
+<group> key=57 pan=24 loop_mode=one_shot amp_veltrack=100 group=8 off_by=9 off_mode=time off_time=0.08 eq1_type=peak eq1_freq=300 eq1_bw=2 eq1_gain=-4 eq2_type=peak eq2_freq=900 eq2_bw=2 eq2_gain=-4 eq3_type=hshelf eq3_freq=5000 eq3_bw=1 eq3_gain=3
+<region> lovel=1 hivel=26 sample=57-SabianAAX17Crash-1.flac offset=262 volume=16.5
+<region> lovel=27 hivel=52 sample=57-SabianAAX17Crash-2.flac offset=107 volume=10.2
+<region> lovel=53 hivel=77 sample=57-SabianAAX17Crash-3.flac offset=210 volume=4.9
+<region> lovel=78 hivel=102 sample=57-SabianAAX17Crash-4.flac offset=37 volume=-4.4
+<region> lovel=103 hivel=127 sample=57-SabianAAX17Crash-5.flac volume=-6.6
+
+// Crash 2 choke
+<group> key=58 pan=24 loop_mode=one_shot amp_veltrack=100 group=9 eq1_type=peak eq1_freq=300 eq1_bw=2 eq1_gain=-4 eq2_type=peak eq2_freq=900 eq2_bw=2 eq2_gain=-4 eq3_type=hshelf eq3_freq=5000 eq3_bw=1 eq3_gain=3
+<region> lovel=1 hivel=127 sample=58-SabianAAX17CrashChoke.flac volume=-9.5
+
+// Crash 3
+<group> key=52 pan=-36 loop_mode=one_shot amp_veltrack=100 eq1_type=peak eq1_freq=350 eq1_bw=1.5 eq1_gain=-4 eq2_type=peak eq2_freq=900 eq2_bw=2 eq2_gain=-4 eq3_type=hshelf eq3_freq=5000 eq3_bw=1 eq3_gain=3
+<region> lovel=1 hivel=26 sample=60-Paiste2002-22-1.flac offset=76 volume=10.3
+<region> lovel=27 hivel=52 sample=60-Paiste2002-22-2.flac volume=4.9
+<region> lovel=53 hivel=77 sample=60-Paiste2002-22-3.flac offset=26 volume=-1.0
+<region> lovel=78 hivel=102 sample=60-Paiste2002-22-4.flac volume=-2.9
+<region> lovel=103 hivel=127 sample=60-Paiste2002-22-5.flac volume=-6.1
+
+// High roto tom
+<group> key=60 pan=-16 loop_mode=one_shot amp_veltrack=97
+<region> lovel=1 hivel=26 sample=61-RotoTomHi-1.flac volume=4.3
+<region> lovel=27 hivel=52 sample=61-RotoTomHi-2.flac volume=5.9
+<region> lovel=53 hivel=77 sample=61-RotoTomHi-3.flac volume=6.9
+<region> lovel=78 hivel=102 sample=61-RotoTomHi-4.flac volume=3.2
+<region> lovel=103 hivel=127 sample=61-RotoTomHi-5.flac volume=4.0
+
+// Mid roto tom
+<group> key=62 pan=16 loop_mode=one_shot amp_veltrack=97
+<region> lovel=1 hivel=26 sample=62-RotoTomMid-1.flac volume=5.7
+<region> lovel=27 hivel=52 sample=62-RotoTomMid-2.flac volume=3.8
+<region> lovel=53 hivel=77 sample=62-RotoTomMid-3.flac volume=2.7
+<region> lovel=78 hivel=102 sample=62-RotoTomMid-4.flac volume=2.2
+<region> lovel=103 hivel=127 sample=62-RotoTomMid-5.flac offset=12 volume=1.3
+
+// Low roto tom
+<group> key=64 pan=0 loop_mode=one_shot amp_veltrack=97
+<region> lovel=1 hivel=26 sample=63-RotoTomLo-1.flac volume=7.8
+<region> lovel=27 hivel=52 sample=63-RotoTomLo-2.flac volume=5.7
+<region> lovel=53 hivel=77 sample=63-RotoTomLo-3.flac volume=-0.3
+<region> lovel=78 hivel=102 sample=63-RotoTomLo-4.flac volume=0.9
+<region> lovel=103 hivel=127 sample=63-RotoTomLo-5.flac volume=-0.0
+
+// Maraca
+<group> key=70 pan=-30 loop_mode=one_shot amp_veltrack=100 fil_type=lpf_1p cutoff=4000 fil_veltrack=2800 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=64-Maraca-1.flac offset=212 volume=3.6
+<region> lovel=27 hivel=52 sample=64-Maraca-2.flac offset=212 volume=-1.2
+<region> lovel=53 hivel=77 sample=64-Maraca-3.flac offset=212 volume=-5.7
+<region> lovel=78 hivel=102 sample=64-Maraca-4.flac offset=212 volume=-8.9
+<region> lovel=103 hivel=127 sample=64-Maraca-5.flac offset=212 volume=-10.7
