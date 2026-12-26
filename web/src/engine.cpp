@@ -4,11 +4,8 @@
 #include <batteur.h>
 #include <sfizz.h>
 #include <emscripten/emscripten.h>
-#include <algorithm>
 #include <array>
-#include <functional>
 #include <string>
-#include <vector>
 
 namespace {
 
@@ -27,6 +24,7 @@ struct Engine {
     batteur_beat_t* nextBeat { nullptr }; // Replaces the other one on the next bar line
     double nextTempo { 120.0 };
     int delay { 0 }; // Where batteur is in the block
+    bool ending { false }; // batteur gets the request at the next tick
     bool silencing { false };
     int accentNote { -1 };
     std::array<std::array<float, blockSize>, 2> output {};
@@ -88,7 +86,8 @@ void tick()
         loadNextBeat();
 
     // An ending goes on up to its last note
-    const bool changesBeat = engine.nextBeat && status != BATTEUR_ENDING;
+    const bool changesBeat = engine.nextBeat && status != BATTEUR_ENDING && !engine.ending;
+    engine.ending = false;
     const int barLine = changesBeat ? samplesToBarLine() : blockSize;
     if (barLine >= blockSize) {
         batteur_tick(engine.player, blockSize);
@@ -109,8 +108,10 @@ void addPrevious()
 {
     float* tails[] { engine.tail[0].data(), engine.tail[1].data() };
     sfizz_render_block(engine.previous, tails, 2, blockSize);
-    for (size_t c = 0; c < engine.output.size(); ++c)
-        std::transform(engine.output[c].begin(), engine.output[c].end(), engine.tail[c].begin(), engine.output[c].begin(), std::plus<float>());
+    for (size_t c = 0; c < engine.output.size(); ++c) {
+        for (int i = 0; i < blockSize; ++i)
+            engine.output[c][i] += engine.tail[c][i];
+    }
 
     if (sfizz_get_num_active_voices(engine.previous) == 0)
         freeSynth(engine.previous);
@@ -127,6 +128,9 @@ void silence()
     batteur_all_off(engine.player);
     sfizz_all_sound_off(engine.synth);
     freeSynth(engine.previous);
+    engine.hits.fill(0.0f);
+    engine.accentNote = -1;
+    engine.ending = false;
     engine.silencing = false;
 }
 
@@ -225,6 +229,10 @@ EMSCRIPTEN_KEEPALIVE bool engine_load_beat(const char* name, const char* json, d
     engine_cancel_beat();
     engine.nextBeat = beat;
     engine.nextTempo = bpm;
+    // Without waiting for the audio, which can be suspended
+    if (batteur_get_status(engine.player) == BATTEUR_STOPPED)
+        loadNextBeat();
+
     return true;
 }
 
@@ -233,7 +241,12 @@ EMSCRIPTEN_KEEPALIVE bool engine_beat_waits() { return engine.nextBeat != nullpt
 EMSCRIPTEN_KEEPALIVE void engine_start() { batteur_start(engine.player); }
 EMSCRIPTEN_KEEPALIVE void engine_fill_in() { batteur_fill_in(engine.player); }
 EMSCRIPTEN_KEEPALIVE void engine_next() { batteur_next(engine.player); }
-EMSCRIPTEN_KEEPALIVE void engine_end() { batteur_stop(engine.player); }
+EMSCRIPTEN_KEEPALIVE void engine_end()
+{
+    engine.ending = true;
+    batteur_stop(engine.player);
+}
+
 EMSCRIPTEN_KEEPALIVE void engine_silence() { engine.silencing = true; }
 
 EMSCRIPTEN_KEEPALIVE void engine_set_tempo(double bpm, double nextBpm)
@@ -272,7 +285,9 @@ EMSCRIPTEN_KEEPALIVE const float* engine_output(int channel) { return engine.out
 
 EMSCRIPTEN_KEEPALIVE void engine_render()
 {
-    tick();
+    if (!engine.silencing)
+        tick();
+
     float* channels[] { engine.output[0].data(), engine.output[1].data() };
     sfizz_render_block(engine.synth, channels, 2, blockSize);
     if (engine.previous)

@@ -9,15 +9,13 @@ const BLOCKS_PER_SAMPLE = 4; // When a kit loads while another one plays
 const NOTES = 128;
 const STOPPED = 0;
 
-// Of the LV2 plug-in, in seconds
-const SWITCH_DURATION = 0.75;
-
 // The audio thread has no clock in most browsers, and sfizz reads it
 globalThis.performance ??= { now: () => currentTime * 1000 };
 
 class BatteurProcessor extends AudioWorkletProcessor {
   constructor({ processorOptions }) {
     super();
+    this.holdDuration = processorOptions.holdDuration; // In seconds
     this.blocks = 0;
     this.hits = [];
     this.hasKit = false;
@@ -114,17 +112,22 @@ class BatteurProcessor extends AudioWorkletProcessor {
       this.loading = null;
       finish();
     } catch (error) {
+      this.removeFiles(files);
       this.loading = null;
       fail(error);
     }
   }
 
   // A beat that replaces another one while it plays starts on the next bar line.
-  // The answer comes then, and it is false if yet another beat took its place.
+  // The answer comes then, or right away when nothing plays. It is false if yet another beat took its place.
   loadBeat(name, json, bpm) {
     this.cancelBeat();
     if (!this.module.ccall('engine_load_beat', 'boolean', ['string', 'string', 'number'], [name, json, bpm]))
       throw new Error(`Could not load ${name}`);
+
+    this.releaseTime = -Infinity;
+    if (!this.module._engine_beat_waits())
+      return true;
 
     return new Promise((resolve) => { this.beatLoaded = resolve; });
   }
@@ -144,9 +147,9 @@ class BatteurProcessor extends AudioWorkletProcessor {
     const { module } = this;
     if (module._engine_status() === STOPPED)
       module._engine_start();
-    else if (currentTime - this.releaseTime < SWITCH_DURATION)
+    else if (currentTime - this.releaseTime < this.holdDuration)
       module._engine_end();
-    else if (currentTime - this.pressTime < SWITCH_DURATION || module._engine_total_parts() === 1)
+    else if (currentTime - this.pressTime < this.holdDuration || module._engine_total_parts() === 1)
       module._engine_fill_in();
     else
       module._engine_next();

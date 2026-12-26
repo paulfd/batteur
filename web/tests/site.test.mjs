@@ -49,23 +49,27 @@ function fakeDevices() {
   };
 }
 
-async function open(run, options) {
+async function open(run, options, prepare = async () => {}) {
   const context = await browser.newContext(options);
-  const page = await context.newPage();
-  const problems = [];
-  page.setDefaultTimeout(15000);
-  page.on('pageerror', (error) => problems.push(String(error)));
-  page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
-  page.on('request', (request) => {
-    if (!request.url().startsWith(server.url))
-      problems.push(`Request to another site: ${request.url()}`);
-  });
-  await page.addInitScript(fakeDevices);
-  await page.goto(server.url);
-  await status(page, 'Ready');
-  await run(page);
-  assert.deepEqual(problems, []);
-  await context.close();
+  try {
+    const page = await context.newPage();
+    const problems = [];
+    page.setDefaultTimeout(15000);
+    page.on('pageerror', (error) => problems.push(String(error)));
+    page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+    page.on('request', (request) => {
+      if (!request.url().startsWith(server.url))
+        problems.push(`Request to another site: ${request.url()}`);
+    });
+    await page.addInitScript(fakeDevices);
+    await prepare(page);
+    await page.goto(server.url);
+    await status(page, 'Ready');
+    await run(page);
+    assert.deepEqual(problems, []);
+  } finally {
+    await context.close();
+  }
 }
 
 const status = (page, text) => page.locator('#status', { hasText: text }).waitFor();
@@ -253,6 +257,78 @@ test('starts once when pressed several times before the audio is ready', () => o
   await faster(page);
   await status(page, 'Playing');
 }));
+
+test('waits for the beats when it is used before', () => {
+  let sendBeats;
+  const allowed = new Promise((resolve) => { sendBeats = resolve; });
+  return open(async (page) => {
+    await page.keyboard.press('t');
+    await page.keyboard.press('t');
+    await page.keyboard.press('Space');
+    await page.locator('#accent').click();
+    await page.waitForTimeout(500);
+    sendBeats();
+    await status(page, 'Intro');
+    assert.equal(await page.locator('#bpm').inputValue(), '120');
+  }, {}, (page) => page.route('**/beats/index.json', async (route) => {
+    await allowed;
+    await route.continue();
+  }));
+});
+
+test('plays the beat that was chosen while the audio starts', () => open(async (page) => {
+  await page.evaluate(() => {
+    document.getElementById('main').dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+    document.getElementById('main').dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
+  });
+  await page.getByRole('button', { name: 'Jazz Waltz' }).click();
+  await status(page, 'Intro');
+  await page.locator('#beat-name', { hasText: 'Jazz Waltz' }).waitFor();
+  const loads = await page.evaluate(() => window.sent.filter(({ method }) => method === 'loadBeat'));
+  assert.equal(loads.at(-1).args[0], 'Jazz Waltz.json');
+}, {}, (page) => page.addInitScript(() => {
+  // What the page sends to the engine
+  window.sent = [];
+  const { postMessage } = MessagePort.prototype;
+  MessagePort.prototype.postMessage = function (message, ...rest) {
+    window.sent.push({ method: message.method, args: message.method === 'loadBeat' ? message.args : [] });
+    return postMessage.call(this, message, ...rest);
+  };
+})));
+
+test('starts once when a pedal came before the first click', () => open(async (page) => {
+  const pedal = () => page.evaluate(() => {
+    window.sendMidi(0xb0, 64, 127);
+    window.sendMidi(0xb0, 64, 0);
+  });
+  await page.locator('#connect', { hasText: 'Test pedal' }).waitFor();
+  await pedal();
+  await page.locator('#main-hint', { hasText: 'Click the page once' }).waitFor();
+  await page.waitForTimeout(1000); // For all but the audio to be ready
+  await page.locator('#main').click();
+  await status(page, 'Intro');
+  await page.waitForTimeout(500);
+  await status(page, 'Intro');
+  await faster(page);
+  await status(page, 'Playing');
+}, {}, (page) => page.addInitScript(() => {
+  localStorage.setItem('batteur.midi.device', '');
+  // The scripts of the tests count as clicks, so this stands for the rules of the browsers
+  let clicked = false;
+  addEventListener('pointerdown', () => { clicked = true; }, { capture: true });
+  Object.defineProperty(navigator, 'userActivation', { value: { get hasBeenActive() { return clicked; } } });
+  window.AudioContext = class extends AudioContext {
+    constructor(options) {
+      super(options);
+      if (!clicked)
+        super.suspend();
+    }
+
+    resume() {
+      return clicked ? super.resume() : Promise.reject(new Error('Not from a click'));
+    }
+  };
+})));
 
 test('taps the tempo, with a key and with MIDI', () => open(async (page) => {
   // The times are given, since the test itself is not that regular

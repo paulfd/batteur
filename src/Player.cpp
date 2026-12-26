@@ -49,6 +49,7 @@ void Player::reset(bool clearPending)
     position = 0.0;
     queuedSequences.clear();
     fillIndex = 0;
+    playedFill = -1;
     partIndex = 0;
     potentialNotesToMerge.clear();
     sequencePass = 0;
