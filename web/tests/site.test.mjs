@@ -190,7 +190,7 @@ test('fits on a phone, with the beats and the sound in panels', () => open(async
   await page.locator('#beat-name', { hasText: 'Bossa Nova' }).waitFor();
   await page.locator('#beats-panel').waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Sound' }).tap();
-  await page.locator('#kit').selectOption('Black_Pearl_5pc');
+  await page.locator('#kit').selectOption('Tiny_Red_Zeppelin');
   await page.locator('#sound-panel').getByRole('button', { name: 'Close' }).tap();
   await page.locator('#main').tap();
   await status(page, 'Playing');
@@ -220,7 +220,7 @@ test('keeps the space bar for the main switch after a click elsewhere', () => op
       // The list opens outside of the page, so only the last click tells that it's the mouse
       await page.locator('#volume').click();
       await page.locator('#kit').focus();
-      await page.locator('#kit').selectOption('Black_Pearl_5pc');
+      await page.locator('#kit').selectOption('Tiny_Red_Zeppelin');
     },
   ];
   for (const click of clicks) {
@@ -320,14 +320,14 @@ test('changes the beat on the next bar line', () => open(async (page) => {
 test('remembers the choices, and opens the beat of the address', () => open(async (page) => {
   const current = page.locator('.beats [aria-pressed="true"]');
   await page.getByRole('button', { name: 'Jazz Waltz' }).click();
-  await page.locator('#kit').selectOption('Red_Zeppelin_4pc');
+  await page.locator('#kit').selectOption('Tiny_Buskman');
   await page.locator('#volume').fill('0.5');
   assert.match(page.url(), /\?beat=Jazz\+Waltz$/);
 
   await page.goto(server.url);
   await status(page, 'Ready');
   assert.match(await current.textContent(), /^Jazz Waltz/);
-  assert.equal(await page.locator('#kit').inputValue(), 'Red_Zeppelin_4pc');
+  assert.equal(await page.locator('#kit').inputValue(), 'Tiny_Buskman');
   assert.equal(await page.locator('#volume').inputValue(), '0.5');
 
   await page.goto(`${server.url}/?beat=Bossa+Nova`);
@@ -461,7 +461,7 @@ test('plays all the kits', () => open(async (page) => {
 
 test('has a drum for all the notes of the beats', async () => {
   const kits = (await readdir(`${site}/kits`)).filter((file) => file.endsWith('.sfz'));
-  assert.equal(kits.length, 14);
+  assert.equal(kits.length, 4);
   const keysOf = async (kit) => new Set([...(await read(`kits/${kit}`)).matchAll(/key=(\d+)/g)].map(([, key]) => Number(key)));
   const keysOfKits = await Promise.all(kits.map(keysOf));
   const notesOf = (value) => {

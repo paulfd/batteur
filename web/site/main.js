@@ -7,12 +7,9 @@ import { MidiInput, describe } from './midi.js';
 const FIRST_BEAT = 'Rock Driving.json';
 const KITS = {
   Tiny_Black_Pearl: 'Tiny Black Pearl',
-  Black_Pearl_4pc: 'Black Pearl, 4 pieces',
-  Black_Pearl_4pc_Alt: 'Black Pearl, 4 pieces, alternate',
-  Black_Pearl_5pc: 'Black Pearl, 5 pieces',
-  Red_Zeppelin_4pc: 'Red Zeppelin, 4 pieces',
-  Red_Zeppelin_5pc: 'Red Zeppelin, 5 pieces',
-  AVL_Drumkits_Percussion: 'Percussion',
+  Tiny_Red_Zeppelin: 'Tiny Red Zeppelin',
+  Tiny_Blonde_Bop: 'Tiny Blonde Bop',
+  Tiny_Buskman: 'Tiny Buskman',
 };
 const STATUS = ['Ready', 'Intro', 'Playing', 'Fill', 'Moving on', 'Ending'];
 const [STOPPED, , PLAYING, FILL, NEXT, ENDING] = STATUS.keys();
