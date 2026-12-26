@@ -61,6 +61,11 @@ bool Player::start()
     return messages.try_push(Message::Start);
 }
 
+bool Player::startWithoutIntro()
+{
+    return messages.try_push(Message::StartWithoutIntro);
+}
+
 bool Player::stop()
 {
     return messages.try_push(Message::Stop);
@@ -81,9 +86,9 @@ bool Player::next()
     return messages.try_push(Message::Next);
 }
 
-void Player::_start()
+void Player::_start(bool withIntro)
 {
-    if (currentBeat->intro) {
+    if (withIntro && currentBeat->intro) {
         queuedSequences.push_back(&*currentBeat->intro);
         queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
         state = State::Intro;
@@ -156,7 +161,11 @@ void Player::updateState()
         switch (msg) {
         case Message::Start:
             if (state == State::Stopped)
-                _start();
+                _start(true);
+            break;
+        case Message::StartWithoutIntro:
+            if (state == State::Stopped)
+                _start(false);
             break;
         case Message::Stop:
             if (state != State::Stopped && state != State::Ending)

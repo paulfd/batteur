@@ -17,6 +17,7 @@ public:
     const Sequence* getCurrentSequence() const noexcept;
     double getTempo() { return 60.0 / secondsPerQuarter; }
     bool start();
+    bool startWithoutIntro();
     bool stop();
     bool fillIn();
     bool playBreak();
@@ -52,7 +53,7 @@ private:
     };
 
     void updateState();
-    void _start();
+    void _start(bool withIntro);
     void _stop();
     void _fillIn();
     void _playBreak();
@@ -60,7 +61,7 @@ private:
 
     void reset(bool clearPending = true);
 
-    enum class Message { Start = 1, Stop, Fill, Next, Break };
+    enum class Message { Start = 1, Stop, Fill, Next, Break, StartWithoutIntro };
     State state { State::Stopped };
     template<class T, unsigned N>
     using spsc_queue = atomic_queue::AtomicQueue<T, N, T{}, false, false, false, true>;

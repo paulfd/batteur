@@ -84,7 +84,7 @@ const engine = new Engine({
 });
 
 async function chooseKit() {
-  const file = `${$('kit').value}_Balanced${$('room').checked ? '_Room' : ''}.sfz`;
+  const file = `${$('kit').value}_Balanced.sfz`;
   const showProgress = (ratio) => {
     const percentage = `${Math.round(100 * ratio)}%`;
     $('kit-progress').textContent = percentage;
@@ -110,14 +110,11 @@ $('kit').append(...Object.entries(KITS).map(([value, name]) => new Option(name, 
 if (settings.kit in KITS)
   $('kit').value = settings.kit;
 
-$('room').checked = settings.room === true;
 $('volume').value = settings.volume ?? $('volume').value;
-for (const control of [$('kit'), $('room')]) {
-  control.addEventListener('change', () => {
-    remember({ kit: $('kit').value, room: $('room').checked });
-    chooseKit();
-  });
-}
+$('kit').addEventListener('change', () => {
+  remember({ kit: $('kit').value });
+  chooseKit();
+});
 chooseKit();
 
 // The display

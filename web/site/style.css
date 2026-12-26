@@ -71,7 +71,7 @@ h1 { font-size: 1.125rem; font-weight: 600; }
 main {
   flex: 1;
   display: grid;
-  grid-template: 'beats dial now' auto 'beats dial sound' minmax(0, 1fr) 'error error error' auto 'switches switches switches' auto / 16rem minmax(0, 1fr) 16rem;
+  grid-template: 'now dial beats' minmax(0, 1fr) 'now dial sound' auto 'error error error' auto 'switches switches switches' auto / 17rem minmax(0, 1fr) 17rem;
   gap: 0 2rem;
   min-height: 0;
   margin-top: 1rem;
@@ -131,24 +131,27 @@ main {
 
 /* The settings */
 
-.now { grid-area: now; display: grid; gap: 1.25rem; padding-top: 0.25rem; }
-.now small, label { display: block; color: var(--soft); }
-.now h2, #bpm { font-size: 1.625rem; font-weight: 600; line-height: 1.25; }
+.now { grid-area: now; display: grid; grid-template: 'beat' auto 'tempo' auto 'parts' auto / minmax(0, 1fr); gap: 1rem; align-content: end; margin-bottom: 1.5rem; }
+.now .beat { grid-area: beat; }
+label { display: block; color: var(--soft); }
+.now h2 { font-size: 1.625rem; font-weight: 600; line-height: 1.25; }
 #beat-next { color: var(--cymbals); font-weight: 600; }
 #beat-next:empty { display: none; }
-#parts { display: flex; flex-wrap: wrap; gap: 0.25rem 0.375rem; margin: 0.125rem 0 0 -0.4375rem; color: var(--soft); list-style: none; }
-#parts li { padding: 0 0.4375rem; border-radius: 0.375rem; }
+
+/* One part per line, down to the main switch that moves through them */
+#parts { grid-area: parts; display: grid; gap: 0.125rem; color: var(--soft); list-style: none; }
+#parts li { padding: 0.1875rem 0.625rem; border-radius: 0.375rem; }
 #parts [aria-current] { color: var(--text); font-weight: 600; background: var(--raised); }
 #parts .coming { box-shadow: inset 0 0 0 1px var(--cymbals); color: var(--text); }
-.now .tempo { display: grid; grid-template: 'label tap' auto 'bpm bpm' auto 'slider slider' auto / 1fr auto; align-items: center; }
-.tempo label { grid-area: label; }
-.tempo .value { grid-area: bpm; display: flex; align-items: center; gap: 0.25rem; }
+
+.tempo { grid-area: tempo; display: grid; grid-template: 'bpm reset tap' auto 'slider slider slider' auto / auto 1fr auto; gap: 0.375rem; align-items: center; }
+.tempo .value { grid-area: bpm; display: flex; align-items: center; border: 1px solid var(--edge); border-radius: 0.5rem; }
 .quarter { width: 0.625rem; height: 1.25rem; fill: var(--soft); stroke: var(--soft); stroke-width: 1.5; }
-.step { width: 1.75rem; height: 2rem; padding: 0; border: 0; border-radius: 0.375rem; background: none; color: var(--soft); font-size: 1.25rem; line-height: 1; }
+.step { width: 2.25rem; height: 2.375rem; padding: 0; border: 0; border-radius: 0.375rem; background: none; color: var(--soft); font-size: 1.25rem; line-height: 1; }
 .step:hover { background: var(--raised); color: var(--text); }
-#bpm { width: 3.5rem; padding: 0; border: 0; border-radius: 0.25rem; background: none; color: inherit; font-family: inherit; text-align: center; font-variant-numeric: inherit; -moz-appearance: textfield; appearance: textfield; }
+#bpm { width: 2.625rem; font-size: 1.25rem; font-weight: 600; padding: 0; border: 0; border-radius: 0.25rem; background: none; color: inherit; font-family: inherit; text-align: center; font-variant-numeric: inherit; -moz-appearance: textfield; appearance: textfield; }
 #bpm::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-#reset-tempo { width: 2rem; height: 2rem; padding: 0.3125rem; border: 0; border-radius: 0.375rem; background: none; color: var(--soft); }
+#reset-tempo { grid-area: reset; width: 2rem; height: 2rem; padding: 0.3125rem; border: 0; border-radius: 0.375rem; background: none; color: var(--soft); }
 #reset-tempo:hover { background: var(--raised); color: var(--text); }
 #reset-tempo svg { display: block; fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #reset-tempo.unused { visibility: hidden; }
@@ -156,7 +159,9 @@ main {
 #tap { grid-area: tap; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #tap.pressed { background: var(--edge); }
 #tap kbd, #stop kbd { margin-left: 0.25rem; }
-.sound { grid-area: sound; display: grid; gap: 1.25rem; align-content: start; margin-bottom: 0; padding: 1.25rem 0 1rem; overflow-y: auto; }
+.sound { grid-area: sound; display: grid; gap: 0.625rem; }
+.sound > div:not(.panel-title) { display: grid; grid-template-columns: 5rem 1fr; align-items: center; }
+.sound .kit-progress { grid-column: 2; }
 
 input[type='range'] {
   -webkit-appearance: none;
@@ -190,15 +195,12 @@ input[type='range']::-moz-range-thumb {
 select {
   width: 100%;
   min-height: 2.5rem;
-  margin-top: 0.375rem;
   padding: 0 0.625rem;
   border: 1px solid var(--edge);
   border-radius: 0.5rem;
   background: var(--back);
 }
 
-.check { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.625rem; color: inherit; cursor: pointer; }
-.check input { width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--text); }
 .kit-progress { display: block; margin-top: 0.5rem; color: var(--soft); }
 .kit-progress:empty { display: none; }
 .kit-progress:not(:empty)::before { content: 'Downloading the kit: '; }
@@ -274,7 +276,7 @@ dialog::backdrop { background: rgb(6 15 24 / 70%); }
 dialog h2 { margin-bottom: 0.75rem; font-size: 1.375rem; font-weight: 600; line-height: 1.25; }
 dialog p + p { margin-top: 0.75rem; }
 dialog form { margin-top: 1.25rem; }
-.device select { max-width: 20rem; display: block; }
+.device select { max-width: 20rem; display: block; margin-top: 0.375rem; }
 dialog table { width: 100%; margin: 1rem 0; border-collapse: collapse; }
 dialog th { text-align: left; font-weight: 600; }
 dialog th, dialog td { padding: 0.5rem 0.75rem 0.5rem 0; border-top: 1px solid var(--groove); }
@@ -289,8 +291,8 @@ dialog td button + button { margin-left: 0.5rem; }
 }
 
 @media (max-height: 50rem) {
-  .now, .sound { gap: 0.875rem; }
-  .now h2, #bpm { font-size: 1.375rem; }
+  .now { gap: 0.75rem; }
+  .now h2 { font-size: 1.375rem; }
   .gestures > span { font-size: 1.1875rem; }
   .gestures small { font-size: 0.9375rem; }
   .switches button { min-height: 5.5rem; padding-block: 0.75rem; }
@@ -319,16 +321,13 @@ dialog td button + button { margin-left: 0.5rem; }
     margin-top: 0.75rem;
   }
 
-  .now { grid-template: 'beat' auto 'parts' auto 'tempo' auto / minmax(0, 1fr); gap: 0.25rem; padding: 0; }
-  .now small { display: none; }
+  .now { grid-template: 'beat' auto 'parts' auto 'tempo' auto / minmax(0, 1fr); gap: 0.375rem; margin: 0; }
   .now h2 { font-size: 1.25rem; }
   .now .beat { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
-  .now .parts { grid-area: parts; }
-  #parts { margin-top: 0; font-size: 0.9375rem; }
-  .now .tempo label { position: absolute; clip-path: inset(50%); }
-  .now .tempo { grid-area: tempo; grid-template: 'slider bpm tap' auto / minmax(0, 1fr) auto auto; gap: 0.625rem; }
-  #bpm { width: 2.5rem; font-size: 1.125rem; }
-  .step { width: 2.25rem; height: 2.5rem; }
+  #parts { display: flex; flex-wrap: wrap; margin-left: -0.4375rem; font-size: 0.9375rem; }
+  #parts li { padding: 0 0.4375rem; }
+  .tempo { grid-template: 'slider bpm reset tap' auto / minmax(0, 1fr) auto auto auto; }
+  #bpm { width: 2.375rem; font-size: 1.125rem; }
   .dial { margin: 0.5rem 0 1rem; }
   .switches { gap: 0.75rem; }
   .switches button { min-height: 8rem; padding: 0.875rem 1rem; }
@@ -365,7 +364,7 @@ dialog td button + button { margin-left: 0.5rem; }
 }
 
 @media (max-width: 23rem) {
-  .now .tempo { grid-template: 'bpm tap' auto / 1fr auto; }
+  .tempo { grid-template: 'bpm reset tap' auto / auto 1fr auto; }
   .tempo input[type='range'] { display: none; }
   .switches button { padding-inline: 0.75rem; }
   .gestures > span { padding-inline: 0.375rem; font-size: 0.9375rem; white-space: nowrap; }

@@ -111,8 +111,6 @@ test('stops the sound at once, with the button and with Escape', () => open(asyn
     () => page.locator('#stop').click(),
     () => page.keyboard.press('Escape'),
   ];
-  await page.locator('#room').click(); // The reverb stops too
-  await page.locator('#kit-progress:empty').waitFor({ state: 'attached' });
   for (const stop of stops) {
     await page.locator('#main').click();
     await status(page, 'Intro');
@@ -213,7 +211,6 @@ test('keeps the space bar for the main switch after a click elsewhere', () => op
     },
     () => page.locator('#tap').click(),
     () => page.locator('#accent').click(),
-    () => page.locator('#room').click(),
     async () => {
       // The list opens outside of the page, so only the last click tells that it's the mouse
       await page.locator('#volume').click();
@@ -230,13 +227,12 @@ test('keeps the space bar for the main switch after a click elsewhere', () => op
     await faster(page);
     await status(page, 'Playing');
   }
-  assert.ok(await page.locator('#room').isChecked());
 
   // With the keyboard alone, the space bar still acts on the focused control
   await page.keyboard.press('Shift');
-  await page.locator('#room').focus();
+  await page.locator('#about-open').focus();
   await page.keyboard.press('Space');
-  assert.ok(!await page.locator('#room').isChecked());
+  await page.locator('#about').waitFor();
 }));
 
 test('starts once when pressed several times before the audio is ready', () => open(async (page) => {
@@ -304,9 +300,8 @@ test('changes the beat on the next bar line', () => open(async (page) => {
 
   await name.getByText('Jazz Waltz').waitFor();
   assert.equal(await next.textContent(), '');
-  await status(page, 'Intro');
-  await faster(page);
-  await status(page, 'Playing');
+  await page.waitForTimeout(200);
+  await status(page, 'Playing'); // Without an intro
 
   // After a stop, it only gets ready
   await page.locator('#tempo').fill('30');
@@ -437,8 +432,8 @@ test('plays all the kits', () => open(async (page) => {
   await page.locator('#main').click();
   await status(page, 'Intro');
   for (const kit of await page.locator('#kit option').evaluateAll((options) => options.map(({ value }) => value))) {
-    await page.locator('#kit').selectOption(kit);
-    await page.locator('#room').click(); // Replaces the previous download
+    await page.locator('#kit').selectOption('Tiny_Black_Pearl');
+    await page.locator('#kit').selectOption(kit); // Replaces the previous download
     await page.waitForFunction(() => document.getElementById('kit-progress').textContent === '');
     await page.waitForTimeout(700); // For the analyser to only hear this kit
     assert.ok(await page.evaluate(() => window.peak()) > 0.01, kit);

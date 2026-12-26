@@ -10,7 +10,7 @@ accent of the part. The tempo follows the last taps on the tap button, one per n
 all of them, in the browsers with [Web MIDI](https://caniuse.com/midi). "Learn" maps the next note or controller
 to one of them.
 
-A beat that is chosen while another one plays starts on the next bar line. "Stop" and Escape silence the page
+A beat that is chosen while another one plays starts on the next bar line, without its intro. "Stop" and Escape silence the page
 at once. The address holds the beat, such as `?beat=Jazz+Waltz`.
 
 ## Build

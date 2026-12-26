@@ -99,7 +99,7 @@ void tick()
         batteur_tick(engine.player, barLine);
 
     loadNextBeat();
-    batteur_start(engine.player);
+    batteur_start_without_intro(engine.player);
     engine.delay = barLine;
     batteur_tick(engine.player, blockSize - barLine);
     engine.delay = 0;
