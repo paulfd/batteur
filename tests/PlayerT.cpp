@@ -849,16 +849,19 @@ TEST_CASE("[Player] Fills are cycled through in order")
 
     fixture.player.fillIn();
     fixture.recorder.tick(fixture.player, 64);
-    REQUIRE( fixture.player.getFillIndex() == 1 );
+    REQUIRE( fixture.player.getFillIndex() == 0 );
     fixture.recorder.run(fixture.player, 4 * samplesPerBar);
+    // Outside of a fill, this is the next one
+    REQUIRE( fixture.player.getFillIndex() == 1 );
     REQUIRE( fixture.recorder.heard(firstFillNote) );
     REQUIRE( !fixture.recorder.heard(secondFillNote) );
 
     fixture.player.fillIn();
     fixture.recorder.tick(fixture.player, 64);
+    REQUIRE( fixture.player.getFillIndex() == 1 );
+    fixture.recorder.run(fixture.player, 4 * samplesPerBar);
     // Wraps back around to the first fill
     REQUIRE( fixture.player.getFillIndex() == 0 );
-    fixture.recorder.run(fixture.player, 4 * samplesPerBar);
     REQUIRE( fixture.recorder.heard(secondFillNote) );
 }
 
@@ -1114,6 +1117,21 @@ TEST_CASE("[Player] The sequence position tracks the bar")
         REQUIRE( fixture.player.getBarPosition() >= 0.0 );
         REQUIRE( fixture.player.getBarPosition() < 4.0 );
     }
+}
+
+TEST_CASE("[Player] The bar position counts the beats of the time signature")
+{
+    auto beat = makeBeat();
+    beat.quartersPerBar = 3.0;
+    beat.signature = { 6, 8 };
+    Fixture fixture { beat };
+    fixture.startAndSettle();
+
+    fixture.recorder.run(fixture.player, samplesPerQuarter * 2);
+    const auto position = fixture.player.getSequencePosition();
+    REQUIRE( position > 1.5 );
+    REQUIRE( position < 2.5 );
+    REQUIRE( fixture.player.getBarPosition() == Approx(2.0 * position).margin(1e-9) );
 }
 
 TEST_CASE("[Player] Suspending the callback freezes the transport")

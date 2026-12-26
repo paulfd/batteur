@@ -177,6 +177,7 @@ TEST_CASE("[Wrapper] Null players are handled gracefully")
     batteur_next(nullptr);
     batteur_stop(nullptr);
     batteur_start(nullptr);
+    batteur_start_without_intro(nullptr);
     batteur_all_off(nullptr);
     batteur_free(nullptr);
 }
@@ -310,6 +311,17 @@ TEST_CASE("[Wrapper] Loading a beat into a player")
     REQUIRE( batteur_get_tempo(fixture.player) == 85.0_a );
 }
 
+TEST_CASE("[Wrapper] Starting without the intro")
+{
+    Fixture fixture;
+
+    batteur_start_without_intro(fixture.player);
+    fixture.tick(2 * samplesPerBar);
+    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_PLAYING );
+    REQUIRE( fixture.collector.heard(36) );
+    REQUIRE( !fixture.collector.heard(40) );
+}
+
 TEST_CASE("[Wrapper] Running the transport through every state")
 {
     Fixture fixture;
@@ -326,7 +338,7 @@ TEST_CASE("[Wrapper] Running the transport through every state")
     batteur_fill_in(fixture.player);
     batteur_tick(fixture.player, 64);
     REQUIRE( batteur_get_status(fixture.player) == BATTEUR_FILL_IN );
-    REQUIRE( batteur_get_fill_index(fixture.player) == 1 );
+    REQUIRE( batteur_get_fill_index(fixture.player) == 0 );
     fixture.tick(2 * samplesPerBar);
     REQUIRE( batteur_get_status(fixture.player) == BATTEUR_PLAYING );
     REQUIRE( fixture.collector.heard(38) );

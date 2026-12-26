@@ -60,11 +60,14 @@ BATTEUR_EXPORTED_API  void batteur_break(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_next(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_stop(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_start(batteur_player_t* player);
+/** Start with the first part, such as to go on from another beat. */
+BATTEUR_EXPORTED_API  void batteur_start_without_intro(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_all_off(batteur_player_t* player);
 BATTEUR_EXPORTED_API  bool batteur_playing(batteur_player_t* player);
 BATTEUR_EXPORTED_API  batteur_status_t batteur_get_status(batteur_player_t* player);
 BATTEUR_EXPORTED_API  double batteur_get_bar_position(batteur_player_t* player);
 BATTEUR_EXPORTED_API  int batteur_get_part_index(batteur_player_t* player);
+/** The index of the fill that plays, or of the next one to play outside of a fill. */
 BATTEUR_EXPORTED_API  int batteur_get_fill_index(batteur_player_t* player);
 
 #ifdef __cplusplus

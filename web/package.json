@@ -1,0 +1,12 @@
+{
+  "name": "batteur-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tests/server.mjs build/site",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.56.0"
+  }
+}

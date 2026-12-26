@@ -49,6 +49,7 @@ void Player::reset(bool clearPending)
     position = 0.0;
     queuedSequences.clear();
     fillIndex = 0;
+    playedFill = -1;
     partIndex = 0;
     potentialNotesToMerge.clear();
     sequencePass = 0;
@@ -59,6 +60,11 @@ void Player::reset(bool clearPending)
 bool Player::start()
 {
     return messages.try_push(Message::Start);
+}
+
+bool Player::startWithoutIntro()
+{
+    return messages.try_push(Message::StartWithoutIntro);
 }
 
 bool Player::stop()
@@ -81,9 +87,9 @@ bool Player::next()
     return messages.try_push(Message::Next);
 }
 
-void Player::_start()
+void Player::_start(bool withIntro)
 {
-    if (currentBeat->intro) {
+    if (withIntro && currentBeat->intro) {
         queuedSequences.push_back(&*currentBeat->intro);
         queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
         state = State::Intro;
@@ -112,6 +118,7 @@ void Player::_fillIn()
     queuedSequences.push_back(&currentBeat->parts[partIndex].fills[fillIndex]);
     queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
     state = State::Fill;
+    playedFill = fillIndex;
     fillIndex = (fillIndex + 1) % currentBeat->parts[partIndex].fills.size();
 }
 
@@ -121,6 +128,7 @@ void Player::_playBreak()
         return;
 
     queuedSequences.push_back(&*currentBeat->breakFill);
+    playedFill = -1;
     queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
     state = State::Fill;
 }
@@ -154,7 +162,11 @@ void Player::updateState()
         switch (msg) {
         case Message::Start:
             if (state == State::Stopped)
-                _start();
+                _start(true);
+            break;
+        case Message::StartWithoutIntro:
+            if (state == State::Stopped)
+                _start(false);
             break;
         case Message::Stop:
             if (state != State::Stopped && state != State::Ending)
@@ -537,7 +549,7 @@ double Player::getBarPosition() const noexcept
     if (!currentBeat)
         return {};   
 
-    return std::fmod(this->position * 4.0 / currentBeat->signature.denom, 
+    return std::fmod(this->position * currentBeat->signature.denom / 4.0, 
         static_cast<double>(currentBeat->signature.num));
 }
 
@@ -548,7 +560,7 @@ int Player::getPartIndex() const noexcept
 
 int Player::getFillIndex() const noexcept
 {
-    return fillIndex;
+    return state == State::Fill && playedFill >= 0 ? playedFill : fillIndex;
 }
 
 void Player::suspendCallback() noexcept

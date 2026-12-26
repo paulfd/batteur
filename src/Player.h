@@ -17,6 +17,7 @@ public:
     const Sequence* getCurrentSequence() const noexcept;
     double getTempo() { return 60.0 / secondsPerQuarter; }
     bool start();
+    bool startWithoutIntro();
     bool stop();
     bool fillIn();
     bool playBreak();
@@ -33,6 +34,7 @@ public:
     double getBarPosition() const noexcept;
     double getSequencePosition() const noexcept;
     int getPartIndex() const noexcept;
+    /// The fill that plays, or the next one to play outside of a fill
     int getFillIndex() const noexcept;
     void suspendCallback() noexcept;
     void resumeCallback() noexcept;
@@ -51,7 +53,7 @@ private:
     };
 
     void updateState();
-    void _start();
+    void _start(bool withIntro);
     void _stop();
     void _fillIn();
     void _playBreak();
@@ -59,7 +61,7 @@ private:
 
     void reset(bool clearPending = true);
 
-    enum class Message { Start = 1, Stop, Fill, Next, Break };
+    enum class Message { Start = 1, Stop, Fill, Next, Break, StartWithoutIntro };
     State state { State::Stopped };
     template<class T, unsigned N>
     using spsc_queue = atomic_queue::AtomicQueue<T, N, T{}, false, false, false, true>;
@@ -82,7 +84,8 @@ private:
     NoteCallback noteCallback {};
     double secondsPerQuarter { 0.5 };
     double sampleRate { 48e3 };
-    int fillIndex { 0 };
+    int fillIndex { 0 }; // The next one to play
+    int playedFill { -1 }; // The last one asked for, or -1 for a break
     int partIndex { 0 };
     std::mutex callbackGuard;
 
