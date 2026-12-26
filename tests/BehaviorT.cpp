@@ -1,0 +1,415 @@
+// What batteur promises to someone pressing its buttons, through the C API.
+// See Timeline.h for how to read the drawings, and EdgeCasesT.cpp for the
+// finer points.
+#include "Timeline.h"
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators_all.hpp>
+#include <cmath>
+#include <string>
+
+using namespace batteur_test;
+
+TEST_CASE("[Loop] The main loop plays over and over")
+{
+    CHECK( play(Beat().part("A.B.C.D."), "S.......|........|........")
+                                      == "A.B.C.D.|A.B.C.D.|A.B.C.D." );
+}
+
+TEST_CASE("[Loop] A loop can last several bars")
+{
+    CHECK( play(Beat().part("A.B.C.D.|E.F.G.H."), "S.......|........|........|........")
+                                               == "A.B.C.D.|E.F.G.H.|A.B.C.D.|E.F.G.H." );
+}
+
+TEST_CASE("[Loop] A loop lasts whole bars, even if it ends with silence")
+{
+    CHECK( play(Beat().part("A......."), "S.......|........|........")
+                                      == "A.......|A.......|A......." );
+    CHECK( play(Beat().part("A.B.....|..C....."), "S.......|........|........")
+                                               == "A.B.....|..C.....|A.B....." );
+}
+
+TEST_CASE("[Loop] A loop with an explicit length can end with silent bars")
+{
+    CHECK( play(Beat().part(wholeBars("A.B.C.D.|........")), "S.......|........|........|........")
+                                                          == "A.B.C.D.|........|A.B.C.D.|........" );
+}
+
+TEST_CASE("[Loop] Bars follow the time signature")
+{
+    CHECK( play(Beat().meter(3, 4).part("A.B.C."), "S.....|......|......")
+                                                == "A.B.C.|A.B.C.|A.B.C." );
+    CHECK( play(Beat().meter(6, 8).part("ABCDEF"), "S.....|......|......")
+                                                == "ABCDEF|ABCDEF|ABCDEF" );
+    CHECK( play(Beat().meter(7, 8).part("A.B.C.D"), "S......|.......|.......")
+                                                 == "A.B.C.D|A.B.C.D|A.B.C.D" );
+}
+
+TEST_CASE("[Loop] Every hit is released after its duration")
+{
+    Session session { Beat().part({ { 0.0, 'A', 0.8f, 0.25 }, { 1.0, 'B', 0.5f, 2.0 } }) };
+    session.press('S');
+    session.playUntil(3.5);
+
+    const auto& events = session.events();
+    REQUIRE( events.size() == 4 );
+    CHECK( (events[0].note == 'A' && events[0].velocity == 0.8f) );
+    CHECK( (events[1].note == 'A' && events[1].velocity == 0.0f) );
+    CHECK( std::abs(events[1].time - 0.25) < 1e-4 );
+    CHECK( (events[2].note == 'B' && events[2].velocity == 0.5f) );
+    CHECK( (events[3].note == 'B' && events[3].velocity == 0.0f) );
+    CHECK( std::abs(events[3].time - 3.0) < 1e-4 );
+}
+
+TEST_CASE("[Intro] The intro is played once, before the main loop")
+{
+    const auto beat = Beat().intro("1.2.3.4.").part("A.B.C.D.");
+    CHECK( play(beat, "S.......|........|........")
+                   == "1.2.3.4.|A.B.C.D.|A.B.C.D." );
+    CHECK( statusDuring(beat, "S.......|........|........")
+                           == "IIIIIIII|PPPPPPPP|PPPPPPPP" );
+}
+
+TEST_CASE("[Fill] Asked for early, a fill joins in at the current place in the bar")
+{
+    // With or without an explicit length
+    const auto fill = GENERATE(Pattern("1.2.3.4."), wholeBars("1.2.3.4."));
+    const auto beat = Beat().part("A.B.C.D.").fill(fill);
+    CHECK( play(beat, "SF......|........")
+                   == "A.2.3.4.|A.B.C.D." );
+    CHECK( play(beat, "S.F.....|........")
+                   == "A.B.3.4.|A.B.C.D." );
+    CHECK( play(beat, "S...F...|........")
+                   == "A.B.C.4.|A.B.C.D." );
+}
+
+TEST_CASE("[Fill] Asked for at the end of a bar, a fill plays in full over the next bar")
+{
+    const auto fill = GENERATE(Pattern("1.2.3.4."), wholeBars("1.2.3.4."));
+    CHECK( play(Beat().part("A.B.C.D.").fill(fill), "S......F|........|........")
+                                                 == "A.B.C.D.|1.2.3.4.|A.B.C.D." );
+}
+
+TEST_CASE("[Fill] The main loop goes on up to the first hit of the fill")
+{
+    const auto fill = GENERATE(Pattern("....3.4."), wholeBars("....3.4."));
+    const auto beat = Beat().part("A.B.C.D.").fill(fill);
+    CHECK( play(beat, "SF......|........|........")
+                   == "A.B.3.4.|A.B.C.D.|A.B.C.D." );
+    CHECK( play(beat, "S....F..|........|........")
+                   == "A.B.C.4.|A.B.C.D.|A.B.C.D." );
+    CHECK( play(beat, "S......F|........|........")
+                   == "A.B.C.D.|A.B.3.4.|A.B.C.D." );
+}
+
+TEST_CASE("[Fill] After a fill, the main loop starts again from its first bar")
+{
+    const auto beat = Beat().part("A.B.C.D.|E.F.G.H.").fill("1.2.3.4.");
+    CHECK( play(beat, "S.F.....|........|........")
+                   == "A.B.3.4.|A.B.C.D.|E.F.G.H." );
+    CHECK( play(beat, "S.......|..F.....|........|........")
+                   == "A.B.C.D.|E.F.3.4.|A.B.C.D.|E.F.G.H." );
+    CHECK( play(beat, "S......F|........|........|........")
+                   == "A.B.C.D.|1.2.3.4.|A.B.C.D.|E.F.G.H." );
+    // Waiting for the fill can take the loop back to its beginning
+    CHECK( play(beat, "S.......|.......F|........|........")
+                   == "A.B.C.D.|E.F.G.H.|1.2.3.4.|A.B.C.D." );
+}
+
+TEST_CASE("[Fill] A fill can last several bars")
+{
+    const auto beat = Beat().part("A.B.C.D.").fill("1.2.3.4.|5.6.7.8.");
+    CHECK( play(beat, "S.F.....|........|........")
+                   == "A.B.3.4.|5.6.7.8.|A.B.C.D." );
+    CHECK( play(beat, "S......F|........|........|........")
+                   == "A.B.C.D.|1.2.3.4.|5.6.7.8.|A.B.C.D." );
+}
+
+TEST_CASE("[Fill] The last hit of a fill can fall on the first beat of the main loop")
+{
+    CHECK( play(Beat().part("A.B.C.D.").fill("1.2.3.4.|5......."), "S.F.....|........|........")
+        == together(                                               "A.B.3.4.|A.B.C.D.|A.B.C.D.",
+                                                                   "........|5.......|........") );
+    // An explicit length says otherwise: here, the fill has a second bar
+    CHECK( play(Beat().part("A.B.C.D.").fill(wholeBars("1.2.3.4.|5.......")), "S.F.....|........|........")
+                                                                           == "A.B.3.4.|5.......|A.B.C.D." );
+}
+
+TEST_CASE("[Fill] Each request plays the next fill of the part, then the first again")
+{
+    const auto beat = Beat().part("A.B.C.D.").fill("1.2.3.4.").fill("5.6.7.8.");
+    CHECK( play(beat, "S.F.....|..F.....|..F.....|........")
+                   == "A.B.3.4.|A.B.7.8.|A.B.3.4.|A.B.C.D." );
+}
+
+TEST_CASE("[Fill] Pressing again during a fill does nothing")
+{
+    const auto beat = Beat().part("A.B.C.D.").fill("1.2.3.4.").fill("5.6.7.8.");
+    CHECK( play(beat, "SF.F.F.F|........|..F.....")
+                   == "A.2.3.4.|A.B.C.D.|A.B.7.8." );
+}
+
+TEST_CASE("[Fill] The status goes from playing to fill as soon as the button is pressed")
+{
+    const auto beat = Beat().part("A.B.C.D.").fill("1.2.3.4.");
+    CHECK( statusDuring(beat, "S.F.....|........")
+                           == "PPFFFFFF|PPPPPPPP" );
+    CHECK( statusDuring(beat, "S......F|........|........")
+                           == "PPPPPPPF|FFFFFFFF|PPPPPPPP" );
+}
+
+TEST_CASE("[Break] A break plays like a fill, without using up the fills of the part")
+{
+    const auto beat = Beat().part("A.B.C.D.").fill("1.2.3.4.").fill("5.6.7.8.").breakFill("w.x.y.z.");
+    CHECK( play(beat, "S.B.....|..F.....|..B.....|..F.....")
+                   == "A.B.y.z.|A.B.3.4.|A.B.y.z.|A.B.7.8." );
+    CHECK( play(beat, "S......B|........|........")
+                   == "A.B.C.D.|w.x.y.z.|A.B.C.D." );
+    CHECK( statusDuring(beat, "S.B.....|........")
+                           == "PPFFFFFF|PPPPPPPP" );
+}
+
+TEST_CASE("[Next] The transition of the part leads to the next part")
+{
+    const auto transition = GENERATE(Pattern("1.2.3.4."), wholeBars("1.2.3.4."));
+    const auto beat = Beat().part("A.B.C.D.").transition(transition).part("a.b.c.d.");
+    CHECK( play(beat, "S.N.....|........|........")
+                   == "A.B.3.4.|a.b.c.d.|a.b.c.d." );
+    CHECK( play(beat, "S......N|........|........")
+                   == "A.B.C.D.|1.2.3.4.|a.b.c.d." );
+    CHECK( statusDuring(beat, "S......N|........|........")
+                           == "PPPPPPPN|NNNNNNNN|PPPPPPPP" );
+}
+
+TEST_CASE("[Next] The main loop goes on up to the first hit of the transition")
+{
+    const auto transition = GENERATE(Pattern("....3.4."), wholeBars("....3.4."));
+    CHECK( play(Beat().part("A.B.C.D.").transition(transition).part("a.b.c.d."),
+                       "S......N|........|........")
+                    == "A.B.C.D.|A.B.3.4.|a.b.c.d." );
+}
+
+TEST_CASE("[Next] Without a transition, the next part starts at the end of the loop")
+{
+    CHECK( play(Beat().part("A.B.C.D.").part("a.b.c.d."), "S.N.....|........|........")
+                                                       == "A.B.C.D.|a.b.c.d.|a.b.c.d." );
+    // Not on the next bar line, if the loop is longer than that
+    CHECK( play(Beat().part("A.B.C.D.|E.F.G.H.").part("a.b.c.d."), "S.N.....|........|........")
+                                                                == "A.B.C.D.|E.F.G.H.|a.b.c.d." );
+}
+
+TEST_CASE("[Next] The first part comes after the last one")
+{
+    CHECK( play(Beat().part("A.B.C.D.").part("a.b.c.d."), "S.N.....|..N.....|........")
+                                                       == "A.B.C.D.|a.b.c.d.|A.B.C.D." );
+    // A lone part follows itself
+    CHECK( play(Beat().part("A.B.C.D.").transition("1.2.3.4."), "S.N.....|........")
+                                                             == "A.B.3.4.|A.B.C.D." );
+}
+
+TEST_CASE("[Next] Each part has its own fills, starting from the first one")
+{
+    const auto beat = Beat()
+        .part("A.B.C.D.").fill("1.2.3.4.").fill("5.6.7.8.")
+        .part("a.b.c.d.").fill("w.x.y.z.");
+    CHECK( play(beat, "S.F.....|..N.....|..F.....|..N.....|..F.....")
+                   == "A.B.3.4.|A.B.C.D.|a.b.y.z.|a.b.c.d.|A.B.3.4." );
+}
+
+TEST_CASE("[Next] Asking for a fill or for another part while changing parts does nothing")
+{
+    const auto beat = Beat().part("A.B.C.D.").fill("5.6.7.8.").transition("1.2.3.4.").part("a.b.c.d.");
+    CHECK( play(beat, "SN.F.N.F|........|........")
+                   == "A.2.3.4.|a.b.c.d.|a.b.c.d." );
+}
+
+TEST_CASE("[Next] The transition replaces a fill that has not started yet")
+{
+    const auto beat = Beat().part("A.B.C.D.").fill("1.2.3.4.").transition("5.6.7.8.").part("a.b.c.d.");
+    CHECK( play(beat, "S......F|........|........")
+                   == "A.B.C.D.|1.2.3.4.|A.B.C.D." );
+    // Pressed right after it, and before the bar line
+    Session session { beat };
+    session.press('S');
+    session.playUntil(3.6);
+    session.press('F');
+    session.playUntil(3.8);
+    session.press('N');
+    session.playUntil(9.5);
+    CHECK( session.timesOf('1').empty() );
+    CHECK( session.timesOf('5') == std::vector<double> { 4.0 } );
+    CHECK( session.timesOf('8') == std::vector<double> { 7.0 } );
+    CHECK( session.timesOf('a') == std::vector<double> { 8.0 } );
+}
+
+TEST_CASE("[Next] A fill that is already playing leads to the next part itself")
+{
+    const auto beat = Beat().part("A.B.C.D.").fill("1.2.3.4.").transition("5.6.7.8.").part("a.b.c.d.");
+    CHECK( play(beat, "SF.N....|........")
+                   == "A.2.3.4.|a.b.c.d." );
+}
+
+TEST_CASE("[Next] Without a transition, a waiting fill leads to the next part")
+{
+    CHECK( play(Beat().part("A.B.C.D.").fill("....3.4.").part("a.b.c.d."), "SFN.....|........")
+                                                                        == "A.B.3.4.|a.b.c.d." );
+}
+
+TEST_CASE("[Ending] An ending with an explicit length starts on the next bar line")
+{
+    const auto beat = Beat().part("A.B.C.D.").ending(wholeBars("1.2.3.4."));
+    CHECK( play(beat, "SE......|........|........")
+                   == "A.B.C.D.|1.2.3.4.|........" );
+    CHECK( play(beat, "S......E|........|........")
+                   == "A.B.C.D.|1.2.3.4.|........" );
+    CHECK( statusDuring(beat, "S.E.....|........|........")
+                           == "PPEEEEEE|EEEEEEEE|--------" );
+}
+
+TEST_CASE("[Ending] An ending without an explicit length joins in like a fill")
+{
+    const auto beat = Beat().part("A.B.C.D.").ending("1.2.3.4.|5.......");
+    CHECK( play(beat, "S.E.....|........|........|........")
+                   == "A.B.3.4.|5.......|........|........" );
+    CHECK( play(beat, "S......E|........|........|........")
+                   == "A.B.C.D.|1.2.3.4.|5.......|........" );
+}
+
+TEST_CASE("[Ending] An ending does not wait for the end of a long loop")
+{
+    CHECK( play(Beat().part("A.B.C.D.|E.F.G.H.").ending(wholeBars("1.2.3.4.")), "S.E.....|........|........")
+                                                                             == "A.B.C.D.|1.2.3.4.|........" );
+}
+
+TEST_CASE("[Ending] Without an ending, the loop is played to its end")
+{
+    CHECK( play(Beat().part("A.B.C.D.|E.F.G.H."), "S.E.....|........|........|........")
+                                               == "A.B.C.D.|E.F.G.H.|........|........" );
+}
+
+TEST_CASE("[Ending] An ending can be asked for at any time")
+{
+    const auto beat = Beat()
+        .intro("i.j.k.l.")
+        .part("A.B.C.D.").fill("1.2.3.4.|5.6.7.8.").transition("p.q.r.s.|t.u.v.w.")
+        .part("a.b.c.d.").ending(wholeBars("W.X.Y.Z."));
+
+    // The intro, fill or transition is cut at the next bar line
+    CHECK( play(beat, "S.E.....|........|........")
+                   == "i.j.k.l.|W.X.Y.Z.|........" );
+    CHECK( play(beat, "S.......|F.E.....|........|........")
+                   == "i.j.k.l.|A.2.3.4.|W.X.Y.Z.|........" );
+    CHECK( play(beat, "S.......|N.E.....|........|........")
+                   == "i.j.k.l.|A.q.r.s.|W.X.Y.Z.|........" );
+}
+
+TEST_CASE("[Ending] Nothing else is heard once an ending is asked for")
+{
+    const auto beat = Beat()
+        .part("A.B.C.D.").fill("1.2.3.4.").part("a.b.c.d.")
+        .breakFill("5.6.7.8.").ending(wholeBars("W.X.Y.Z."));
+    CHECK( play(beat, "S.E.F.N.|B.E.S.F.|........")
+                   == "A.B.C.D.|W.X.Y.Z.|........" );
+}
+
+TEST_CASE("[Ending] Starting again goes back to the intro and the first part")
+{
+    const auto beat = Beat().intro("1.2.3.4.").part("A.B.C.D.").part("a.b.c.d.").ending("5.6.7.8.");
+    CHECK( play(beat, "S.......|..N.....|..E.....|........|S.......|........")
+                   == "1.2.3.4.|A.B.C.D.|a.b.7.8.|........|1.2.3.4.|A.B.C.D." );
+}
+
+TEST_CASE("[Stopped] Nothing is heard before start, whatever is pressed")
+{
+    const auto beat = Beat().part("A.B.C.D.").fill("1.2.3.4.").part("a.b.c.d.").breakFill("5.6.7.8.").ending("9.......");
+    CHECK( play(beat, "F.N.B.E.|........|S.......")
+                   == "........|........|A.B.C.D." );
+    CHECK( statusDuring(beat, "F.N.B.E.|........|S.......")
+                           == "--------|--------|PPPPPPPP" );
+}
+
+TEST_CASE("[Stopped] All off silences everything at once, from any status")
+{
+    const auto beat = Beat().intro("1.2.3.4.").part("A.B.C.D.").fill("5.6.7.8.").ending("9.......");
+    CHECK( play(beat, "S.X.....|S.......|F.X.....|S.......")
+                   == "1.2.....|1.2.3.4.|A.6.....|1.2.3.4." );
+    CHECK( statusDuring(beat, "S.X.....|........")
+                           == "II------|--------" );
+}
+
+TEST_CASE("[Ignored] Starting twice does not restart the beat")
+{
+    CHECK( play(Beat().part("A.B.C.D."), "S.S.....|....S...")
+                                      == "A.B.C.D.|A.B.C.D." );
+}
+
+TEST_CASE("[Ignored] Fills, breaks and part changes are ignored during the intro")
+{
+    const auto beat = Beat().intro("1.2.3.4.").part("A.B.C.D.").fill("5.6.7.8.").part("a.b.c.d.").breakFill("w.x.y.z.");
+    CHECK( play(beat, "S.F.N.B.|........")
+                   == "1.2.3.4.|A.B.C.D." );
+}
+
+TEST_CASE("[Ignored] A fill or a break that the beat does not have changes nothing")
+{
+    CHECK( play(Beat().part("A.B.C.D."), "S.F...B.|........")
+                                      == "A.B.C.D.|A.B.C.D." );
+    CHECK( statusDuring(Beat().part("A.B.C.D."), "S.F...B.|........")
+                                              == "PPPPPPPP|PPPPPPPP" );
+}
+
+TEST_CASE("[Invariant] The drummer never misses, doubles or moves a beat")
+{
+    // Every sequence has one hit on each beat of its bars. Whatever two buttons
+    // are pressed, and whenever, so must be what is heard until the end.
+    const bool explicitLengths = GENERATE(false, true);
+    CAPTURE( explicitLengths );
+    const auto pattern = [&](const char* drawing) {
+        return explicitLengths ? wholeBars(drawing) : Pattern(drawing);
+    };
+    const auto beat = Beat()
+        .part(pattern("A.B.C.D.|E.F.G.H.")).fill(pattern("1.2.3.4.")).transition(pattern("I.J.K.L.|M.N.O.P."))
+        .part(pattern("a.b.c.d.")).fill(pattern("i.j.k.l."))
+        .breakFill(pattern("5.6.7.8.")).ending(pattern("w.x.y.z."));
+
+    // The hits allowed on each beat of the bar
+    const std::string allowed[] { "AE15IMaiw", "BF26JNbjx", "CG37KOcky", "DH48LPdlz" };
+    const Settings bigBlocks { 1 << 20 };
+    const std::string timeline { "S.......|........|........|........|........|........" };
+
+    for (size_t first = 1; first < 17; ++first) {
+        for (size_t second = first + 1; second < 26; ++second) {
+            for (char firstButton : { 'F', 'N', 'B', 'E' }) {
+                for (char secondButton : { 'F', 'N', 'B', 'E' }) {
+                    auto buttons = timeline;
+                    if (buttons[first] == '|' || buttons[second] == '|')
+                        continue;
+
+                    buttons[first] = firstButton;
+                    buttons[second] = secondButton;
+                    const auto heard = playOnce(beat, buttons, bigBlocks);
+                    const bool ends = firstButton == 'E' || secondButton == 'E';
+
+                    bool isRight { heard.size() == buttons.size() }; // No simultaneous hits
+                    bool hasEnded { false };
+                    for (size_t i = 0; isRight && i < heard.size(); ++i) {
+                        const size_t column = i % 9;
+                        if (column == 8)
+                            continue;
+
+                        const bool isBeat = column % 2 == 0;
+                        if (isBeat && heard[i] == '.')
+                            hasEnded = true;
+                        else if (isBeat)
+                            isRight = !hasEnded && allowed[column / 2].find(heard[i]) != std::string::npos;
+                        else
+                            isRight = heard[i] == '.';
+                    }
+
+                    if (!isRight || hasEnded != ends)
+                        FAIL("Pressed " << buttons << "\nHeard   " << heard);
+                }
+            }
+        }
+    }
+}

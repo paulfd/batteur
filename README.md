@@ -241,6 +241,16 @@ cmake --build build
 (cd build && ./tests/batteur_tests)
 ```
 
+`tests/BehaviorT.cpp` describes how a beat is played depending on what is pressed and
+when, and `tests/EdgeCasesT.cpp` the finer points. Both go through the C API, and draw
+the buttons and the hits as text (see `tests/Timeline.h`):
+
+```cpp
+const auto beat = Beat().part("A.B.C.D.").fill("1.2.3.4.");
+CHECK( play(beat, "S.F.....|........")   // Start, then ask for a fill
+               == "A.B.3.4.|A.B.C.D." );
+```
+
 ## Development UI
 
 With `BATTEUR_UI=ON` (needs CMake 3.23+; on Linux also the X11/OpenGL development
