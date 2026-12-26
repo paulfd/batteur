@@ -110,9 +110,9 @@ private:
     // lets the current one go on until then, up to a margin before that hit
     static constexpr double lateStartThreshold { 0.25 };
     static constexpr double lateStartMargin { 0.05 };
-    static constexpr double barLineTolerance { 1e-6 };
-    // Small enough not to slow the player down over time
-    static constexpr double roundingTolerance { 1e-9 };
+    // For rounding errors only: a larger one would treat a note as still to come
+    // when it was played at the very end of the last block
+    static constexpr double barLineTolerance { 1e-9 };
 };
 
 }

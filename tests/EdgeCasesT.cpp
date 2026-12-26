@@ -12,15 +12,18 @@ using Times = std::vector<double>;
 namespace {
 
 /// Asks for something at a precise time, and plays `quarters` quarters in all
-Session pressAt(const Beat& beat, double time, char button, double quarters)
+Session pressAt(const Beat& beat, double time, char button, double quarters, Settings settings = {})
 {
-    Session session { beat };
+    Session session { beat, settings };
     session.press('S');
     session.playUntil(time);
     session.press(button);
     session.playUntil(quarters);
     return session;
 }
+
+/// Quarters are not a whole number of samples: a time can fall between two of them
+const Settings unevenSamples { 256, 44100.0, 97.3 };
 
 std::vector<float> velocitiesOf(const Session& session, char note)
 {
@@ -49,13 +52,14 @@ TEST_CASE("[When] A press is late in the last 0.7 quarter of the bar")
 {
     // The fill has a hit after the limit, to tell both cases apart
     const auto fill = GENERATE(Pattern("1.2.3.45"), wholeBars("1.2.3.45"));
+    const auto settings = GENERATE(Settings {}, unevenSamples);
     const auto beat = Beat().part("A.B.C.D.").fill(fill);
 
-    const auto early = pressAt(beat, 3.29, 'F', 7.75);
+    const auto early = pressAt(beat, 3.29, 'F', 7.75, settings);
     CHECK( early.timesOf('5') == Times { 3.5 } );
     CHECK( early.timesOf('1').empty() );
 
-    const auto late = pressAt(beat, 3.31, 'F', 7.75);
+    const auto late = pressAt(beat, 3.31, 'F', 7.75, settings);
     CHECK( late.timesOf('1') == Times { 4.0 } );
     CHECK( late.timesOf('5') == Times { 7.5 } );
 }
@@ -96,6 +100,46 @@ TEST_CASE("[When] Buttons pressed along with start are taken in order")
     // Asked for right on a bar line, the next part starts at once
     CHECK( session.timesOf('A').empty() );
     CHECK( session.timesOf('a') == Times { 0.0, 4.0 } );
+}
+
+TEST_CASE("[When] Right after a bar line, even by less than a sample, a press belongs to the new bar")
+{
+    // The bar line is 0.02 samples before the end of a block: its hit has been played
+    const auto beat = Beat().part("A.B.C.D.|E.F.G.H.").part("a.b.c.d.");
+    const auto next = pressAt(beat, 4.0, 'N', 8.5, unevenSamples);
+    CHECK( next.timesOf('H') == Times { 7.0 } );
+    CHECK( next.timesOf('a') == Times { 8.0 } );
+
+    const auto stop = pressAt(beat, 4.0, 'E', 12.0, unevenSamples);
+    CHECK( stop.timesOf('H') == Times { 7.0 } );
+    CHECK( stop.timesOf('A') == Times { 0.0 } );
+
+    const auto ending = pressAt(Beat(beat).ending(wholeBars("1.2.3.4.")), 4.0, 'E', 12.0, unevenSamples);
+    CHECK( ending.timesOf('E') == Times { 4.0 } );
+    CHECK( ending.timesOf('1') == Times { 8.0 } );
+}
+
+TEST_CASE("[When] Nothing changes until the next block")
+{
+    Session session { Beat().part("A.B.C.D.") };
+    session.press('S');
+    CHECK( batteur_get_status(session.player()) == BATTEUR_STOPPED );
+    session.playUntil(0.1);
+    CHECK( batteur_get_status(session.player()) == BATTEUR_PLAYING );
+}
+
+TEST_CASE("[When] The transition replaces a fill waiting for the next bar")
+{
+    Session session { Beat().part("A.B.C.D.").fill("1.2.3.4.").transition("5.6.7.8.").part("a.b.c.d.") };
+    session.press('S');
+    session.playUntil(3.6);
+    session.press('F');
+    session.playUntil(3.8);
+    session.press('N');
+    session.playUntil(8.5);
+    CHECK( session.timesOf('1').empty() );
+    CHECK( session.timesOf('5') == Times { 4.0 } );
+    CHECK( session.timesOf('a') == Times { 8.0 } );
 }
 
 TEST_CASE("[When] The next part starts at once when asked for right on a bar line")
@@ -163,6 +207,52 @@ TEST_CASE("[Fill] A fill that is only a pickup waits for the next bar if just mi
                                                  == "AaBbCcDd|AaBbCcD1" );
 }
 
+TEST_CASE("[Fill] Asked for in the middle of a pickup, the rest of it is played at once")
+{
+    const auto beat = Beat().part("A.B.C.D.").fill({ { 3.5, '1' }, { 3.75, '2' } });
+    const auto session = pressAt(beat, 3.55, 'F', 8.5);
+    CHECK( session.timesOf('1').empty() );
+    CHECK( session.timesOf('2') == Times { 3.75 } );
+}
+
+TEST_CASE("[Fill] A first hit slightly after the bar line is played there, whatever the sequence")
+{
+    const char button = GENERATE('F', 'N', 'B', 'E');
+    CAPTURE( button );
+    const auto beatWith = [](const Pattern& pattern) {
+        return Beat().part("A.B.C.D.").fill(pattern).transition(pattern).breakFill(pattern).ending(pattern);
+    };
+    Pattern late { { 0.01, '1' }, { 1.0, '2' } };
+    // The main loop goes on up to there, so its own first beat is heard as well
+    const auto session = pressAt(beatWith(late), 3.5, button, 7.5);
+    CHECK( session.timesOf('A') == Times { 0.0, 4.0 } );
+    CHECK( session.timesOf('1') == Times { 4.01 } );
+    CHECK( session.timesOf('B') == Times { 1.0 } );
+
+    // With an explicit length, it is replaced
+    late.bars = 1;
+    const auto explicitLength = pressAt(beatWith(late), 3.5, button, 7.5);
+    CHECK( explicitLength.timesOf('A') == Times { 0.0 } );
+    CHECK( explicitLength.timesOf('1') == Times { 4.01 } );
+}
+
+TEST_CASE("[Fill] With an explicit length, a fill starts on the bar line or right before its first hit")
+{
+    // A first hit in the first quarter of a beat does not count as a late start
+    const auto beatWith = [](double firstHit) {
+        Pattern fill { { firstHit, '1' } };
+        fill.bars = 1;
+        return Beat().part({ { 0.0, 'A' }, { 0.2, 'a' }, { 0.4, 'B' }, { 0.47, 'b' } }).fill(fill);
+    };
+    CHECK( pressAt(beatWith(0.24), 3.5, 'F', 7.5).timesOf('A') == Times { 0.0 } );
+
+    // The main loop stops 0.05 quarter before the hit
+    const auto session = pressAt(beatWith(0.5), 3.5, 'F', 7.5);
+    CHECK( session.timesOf('B') == Times { 0.4, 4.4 } );
+    CHECK( session.timesOf('b') == Times { 0.47 } );
+    CHECK( session.timesOf('1') == Times { 4.5 } );
+}
+
 TEST_CASE("[Fill] A silent bar at the start of a fill is left out")
 {
     const auto fill = GENERATE(Pattern("........|1.2.3.4."), wholeBars("........|1.2.3.4."));
@@ -207,8 +297,18 @@ TEST_CASE("[Fill] A last hit further into the next bar makes the fill last until
                                                                 == "A.B.C.D.|1.2.3.4.|.5......|A.B.C.D." );
 }
 
+TEST_CASE("[Ending] Up to an ending that starts late, an intro or a fill starts again")
+{
+    // The main loop is not brought back in between
+    const auto beat = Beat().intro("1.2.3.4.").part("A.B.C.D.").ending("....y.z.");
+    CHECK( play(beat, "S......E|........|........")
+                   == "1.2.3.4.|1.2.y.z.|........" );
+}
+
 TEST_CASE("[Merge] The same hit in two sequences following each other is played once")
 {
+    // How close hits must be depends on the tempo
+    const auto settings = GENERATE(Settings {}, Settings { 256, 48000.0, 30.0 });
     SECTION("Right at the same time")
     {
         CHECK( play(Beat().part("A.B.C.D.").fill("1.2.3.4.|A......."), "S.F.....|........")
@@ -217,7 +317,7 @@ TEST_CASE("[Merge] The same hit in two sequences following each other is played 
 
     SECTION("Slightly apart, when a loop starts again")
     {
-        Session session { Beat().part({ { 0.0, 'A' }, { 2.0, 'A' }, { 3.97, 'A' } }) };
+        Session session { Beat().part({ { 0.0, 'A' }, { 2.0, 'A' }, { 3.97, 'A' } }), settings };
         session.press('S');
         session.playUntil(5.0);
         CHECK( session.timesOf('A') == Times { 0.0, 2.0, 3.97 } );
@@ -226,7 +326,9 @@ TEST_CASE("[Merge] The same hit in two sequences following each other is played 
 
 TEST_CASE("[Merge] A clearly louder hit is an accent, and always played")
 {
-    Session session { Beat().part({ { 0.0, 'A', 1.0f, 0.1 }, { 3.97, 'A', 0.3f, 0.02 } }) };
+    // How close hits must be depends on the tempo
+    const auto settings = GENERATE(Settings {}, Settings { 256, 48000.0, 30.0 });
+    Session session { Beat().part({ { 0.0, 'A', 1.0f, 0.1 }, { 3.97, 'A', 0.3f, 0.02 } }), settings };
     session.press('S');
     session.playUntil(5.0);
     CHECK( session.timesOf('A') == Times { 0.0, 3.97, 4.0 } );
@@ -234,9 +336,11 @@ TEST_CASE("[Merge] A clearly louder hit is an accent, and always played")
 
 TEST_CASE("[Merge] Within a sequence, only hits that sound as one are merged")
 {
+    // How close hits must be depends on the tempo
+    const auto settings = GENERATE(Settings {}, Settings { 256, 48000.0, 30.0 });
     SECTION("A hundredth of a quarter apart")
     {
-        Session session { Beat().part({ { 0.0, 'A' }, { 0.01, 'A' }, { 2.0, 'A' } }) };
+        Session session { Beat().part({ { 0.0, 'A' }, { 0.01, 'A' }, { 2.0, 'A' } }), settings };
         session.press('S');
         session.playUntil(3.0);
         CHECK( session.timesOf('A') == Times { 0.0, 2.0 } );
@@ -244,7 +348,7 @@ TEST_CASE("[Merge] Within a sequence, only hits that sound as one are merged")
 
     SECTION("Hits as close as the ones of a flam are both played")
     {
-        Session session { Beat().part({ { 0.97, 'A', 0.8f, 0.02 }, { 1.0, 'A', 0.8f, 0.5 } }) };
+        Session session { Beat().part({ { 0.97, 'A', 0.8f, 0.02 }, { 1.0, 'A', 0.8f, 0.5 } }), settings };
         session.press('S');
         session.playUntil(3.0);
         CHECK( session.timesOf('A') == Times { 0.97, 1.0 } );
@@ -252,7 +356,7 @@ TEST_CASE("[Merge] Within a sequence, only hits that sound as one are merged")
 
     SECTION("A flam is played, and the grace note released before the main hit")
     {
-        Session session { Beat().part({ { 0.97, 'A', 0.3f, 0.03 }, { 1.0, 'A', 1.0f, 0.5 } }) };
+        Session session { Beat().part({ { 0.97, 'A', 0.3f, 0.03 }, { 1.0, 'A', 1.0f, 0.5 } }), settings };
         session.press('S');
         session.playUntil(3.0);
         CHECK( session.timesOf('A') == Times { 0.97, 1.0 } );
@@ -290,27 +394,73 @@ TEST_CASE("[Tempo] The tempo can change while playing")
     session.playUntil(1.5);
     batteur_set_tempo(session.player(), 60.0); // Half of the initial one
     session.playUntil(6.0);
+    // Times are still in quarters of the initial tempo, half as long as the new ones
     CHECK( session.timesOf('B') == Times { 1.0 } );
     CHECK( session.timesOf('C') == Times { 2.5 } );
     CHECK( session.timesOf('D') == Times { 4.5 } );
 }
 
-TEST_CASE("[Tempo] Loading a beat stops the player, and sets the tempo of the beat")
+TEST_CASE("[Reset] Loading a beat starts afresh, with its tempo")
 {
-    Session session { Beat().part("A.B.C.D.") };
+    Session session { Beat().part("A.B.C.D.").part({ { 0.0, 'E', 0.8f, 3.0 } }).fill("1.2.3.4.").fill("5.6.7.8.") };
     Session other { Beat().tempo(90.0).part("a.b.c.d.") };
     session.press('S');
-    session.playUntil(1.5);
+    session.press('N');
+    session.playUntil(0.25);
+    session.press('F');
+    session.playUntil(0.5);
+    REQUIRE( batteur_get_part_index(session.player()) == 1 );
+    REQUIRE( batteur_get_fill_index(session.player()) == 1 );
 
     REQUIRE( batteur_load(session.player(), other.beat()) );
     CHECK( batteur_get_tempo(session.player()) == 90.0 );
     CHECK( batteur_get_status(session.player()) == BATTEUR_STOPPED );
-    session.playUntil(4.0);
-    CHECK( session.timesOf('C').empty() );
+    CHECK( batteur_get_part_index(session.player()) == 0 );
+    CHECK( batteur_get_fill_index(session.player()) == 0 );
 
+    session.playUntil(4.0);
     session.press('S');
     session.playUntil(5.0);
     CHECK( session.timesOf('a') == Times { 4.0 } );
+    // The hit being held is forgotten
+    CHECK( velocitiesOf(session, 'E') == std::vector<float> { 0.8f } );
+}
+
+TEST_CASE("[Reset] All off goes back to the first part and the first fill")
+{
+    const auto beat = Beat()
+        .part("A.B.C.D.").fill("1.2.3.4.").fill("5.6.7.8.")
+        .part("a.b.c.d.").fill("i.j.k.l.").fill("m.n.o.p.");
+    CHECK( play(beat, "S.N.....|F...X...|S.F.....")
+                   == "A.B.C.D.|a.j.k...|A.B.3.4." );
+
+    Session session { beat };
+    playOnce(session, "S.N.....|F...X...");
+    CHECK( !batteur_playing(session.player()) );
+    CHECK( batteur_get_part_index(session.player()) == 0 );
+    CHECK( batteur_get_fill_index(session.player()) == 0 );
+    CHECK( batteur_get_bar_position(session.player()) == 0.0 );
+}
+
+TEST_CASE("[Reset] The player is playing from start to the end of the ending")
+{
+    Session session { Beat().intro("1.......").part("A.......").fill("2.......").transition("3.......")
+        .ending(wholeBars("4.......")) };
+    const auto playing = [&] { return batteur_playing(session.player()); };
+    CHECK( !playing() );
+    session.press('S');
+    for (double time = 0.5; time < 16.0; time += 0.5) {
+        session.playUntil(time);
+        CHECK( playing() );
+        if (time == 4.5)
+            session.press('F');
+        else if (time == 8.5)
+            session.press('N');
+        else if (time == 11.5)
+            session.press('E');
+    }
+    session.playUntil(16.5);
+    CHECK( !playing() );
 }
 
 TEST_CASE("[Position] The position in the bar is counted in beats")
@@ -335,7 +485,7 @@ TEST_CASE("[Position] The beats are the ones of the time signature")
 
 TEST_CASE("[Position] The part and fill numbers are the ones to be played next")
 {
-    Session session { Beat().part("A.B.C.D.").fill("1.2.3.4.").fill("5.6.7.8.").part("a.b.c.d.") };
+    Session session { Beat().part("A.B.C.D.").fill("1.2.3.4.").fill("5.6.7.8.").part("a.b.c.d.").breakFill("w.x.y.z.") };
     const auto part = [&] { return batteur_get_part_index(session.player()); };
     const auto fill = [&] { return batteur_get_fill_index(session.player()); };
     session.press('S');
@@ -348,8 +498,23 @@ TEST_CASE("[Position] The part and fill numbers are the ones to be played next")
     CHECK( fill() == 1 );
 
     session.playUntil(4.5);
-    session.press('N');
+    session.press('B'); // Leaves the fills alone
     session.playUntil(4.6);
+    CHECK( fill() == 1 );
+
+    session.playUntil(8.5);
+    session.press('F'); // Back to the first one
+    session.playUntil(8.6);
+    CHECK( fill() == 0 );
+
+    session.playUntil(12.5);
+    session.press('F');
+    session.playUntil(12.6);
+    CHECK( fill() == 1 );
+
+    session.playUntil(16.5);
+    session.press('N');
+    session.playUntil(16.6);
     CHECK( part() == 1 ); // Before it is heard
     CHECK( fill() == 0 );
 }

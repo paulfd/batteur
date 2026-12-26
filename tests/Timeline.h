@@ -56,6 +56,7 @@ struct Pattern {
 
     std::vector<Hit> hits;
     unsigned bars { 0 };
+    std::string drawing; // Empty if given as hits
 };
 
 /// A pattern with an explicit length ("bars" in the beat files). Without it, a
@@ -99,7 +100,9 @@ struct Settings {
 };
 
 /// A player with a loaded beat, recording what it plays. To use directly when a
-/// drawing is not precise enough.
+/// drawing is not precise enough. What any host relies on is always checked: events
+/// come in order and within their block, with a velocity between 0 and 1, and a
+/// drum is released before it is hit again at the same time.
 class Session {
 public:
     explicit Session(const Beat& beat, Settings settings = {});
@@ -112,6 +115,7 @@ public:
         double time; // in quarters
         char note;
         float velocity; // 0 for the end of a note
+        long long sample;
     };
     const std::vector<Event>& events() const { return recorded; }
     /// Events without the note ends
@@ -121,9 +125,11 @@ public:
 
     batteur_player_t* player() const { return playerHandle.get(); }
     batteur_beat_t* beat() const { return beatHandle.get(); }
+    double quartersPerBar() const { return barLength; }
 
 private:
     static void onNote(int delay, uint8_t number, float velocity, void* data);
+    std::string checkEvent(int delay, const Event& event) const;
 
     struct Free {
         void operator()(batteur_beat_t* beat) const { batteur_free_beat(beat); }
@@ -136,15 +142,17 @@ private:
     double samplesPerQuarter;
     long long samplesPlayed { 0 };
     int currentBlock { 0 };
-    std::string misplacedEvent; // Empty if there is none
+    double barLength;
+    std::string firstError; // Empty if there is none
 };
 
 /// Press the drawn buttons, and draw what is heard. This is checked to be the
 /// same whatever the audio block size, the sample rate and the tempo.
 std::string play(const Beat& beat, const std::string& buttons);
 
-/// Same as play() with a single block size, to go through many cases
-std::string playOnce(const Beat& beat, const std::string& buttons, Settings settings = {});
+/// Same as play() in an existing session, to go through many cases or look at the
+/// player afterwards. If it has stopped, everything must have been released.
+std::string playOnce(Session& session, const std::string& buttons);
 
 /// Press the drawn buttons, and draw the status at the end of each column:
 ///     -  stopped    I  intro    P  playing    F  fill or break

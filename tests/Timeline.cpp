@@ -22,17 +22,31 @@ std::string withoutBarLines(std::string drawing)
     return drawing;
 }
 
-/// Bar lines are only there to be read, so make sure that they are not misleading
+/// Make sure that the bar lines of a drawing are not misleading
 void checkBarLines(const std::string& drawing, double quartersPerBar)
 {
-    const auto columnsPerBar = static_cast<size_t>(std::lround(quartersPerBar / quartersPerColumn));
+    const double columnsPerBar = quartersPerBar / quartersPerColumn;
     INFO("Bar lines of " << drawing);
-    for (size_t i = 0; i < drawing.size(); ++i)
-        REQUIRE( (drawing[i] == '|') == (i % (columnsPerBar + 1) == columnsPerBar) );
+    REQUIRE( columnsPerBar == std::floor(columnsPerBar) );
+
+    std::istringstream lines { drawing };
+    std::string line;
+    bool isRight { true };
+    while (std::getline(lines, line)) {
+        // The last bar can be cut short
+        for (size_t i = 0; i < line.size(); ++i) {
+            const bool isBarEnd = i % static_cast<size_t>(columnsPerBar + 1) == static_cast<size_t>(columnsPerBar);
+            isRight = isRight && (line[i] == '|') == isBarEnd;
+        }
+    }
+    REQUIRE( isRight );
 }
 
-nlohmann::json toJson(const Pattern& pattern)
+nlohmann::json toJson(const Pattern& pattern, double quartersPerBar)
 {
+    if (!pattern.drawing.empty())
+        checkBarLines(pattern.drawing, quartersPerBar);
+
     nlohmann::json json;
     for (const Hit& hit : pattern.hits)
         json["notes"].push_back({ hit.time, hit.duration, static_cast<int>(hit.note), hit.velocity });
@@ -57,24 +71,24 @@ char statusLetter(batteur_status_t status)
     return '?';
 }
 
-/// Goes through the columns, calling `atColumnEnd` right before the next one
-template <class F>
-void pressButtons(Session& session, const std::string& buttons, F&& atColumnEnd)
+/// Presses the buttons at their time. Blocks are only cut there, so that a large one
+/// can hold several hits, bar lines and sequences.
+void pressButtons(Session& session, const std::string& buttons)
 {
     double columnStart { 0.0 };
     for (char button : withoutBarLines(buttons)) {
-        session.playUntil(columnStart);
-        if (button == 'S')
+        if (button != '.') {
+            session.playUntil(button == 'S' ? columnStart : columnStart + quartersPerColumn / 2);
             session.press(button);
-
-        session.playUntil(columnStart + quartersPerColumn / 2);
-        if (button != 'S' && button != '.')
-            session.press(button);
-
-        session.playUntil(columnStart + quartersPerColumn * 3 / 4);
-        atColumnEnd();
+        }
         columnStart += quartersPerColumn;
     }
+}
+
+/// Close to the end of the last column, without playing the hit of the next one
+double endOf(const std::string& buttons)
+{
+    return (withoutBarLines(buttons).size() - 0.25) * quartersPerColumn;
 }
 
 /// Draws what is played in each column, as a hit or a hit and its `~`. The bar
@@ -150,6 +164,7 @@ Pattern::Pattern(const char* drawing)
 }
 
 Pattern::Pattern(const std::string& drawing)
+    : drawing(drawing)
 {
     std::istringstream lines { withoutBarLines(drawing) };
     std::string line, lineAbove;
@@ -238,22 +253,22 @@ std::string Beat::json() const
     json["bpm"] = bpm;
     json["signature"] = { numerator, denominator };
     if (!introPattern.empty())
-        json["intro"] = toJson(introPattern.front());
+        json["intro"] = toJson(introPattern.front(), quartersPerBar());
 
     if (!endingPattern.empty())
-        json["ending"] = toJson(endingPattern.front());
+        json["ending"] = toJson(endingPattern.front(), quartersPerBar());
 
     if (!breakPattern.empty())
-        json["break"] = toJson(breakPattern.front());
+        json["break"] = toJson(breakPattern.front(), quartersPerBar());
 
     for (const Part& part : parts) {
         nlohmann::json partJson;
-        partJson["sequence"] = toJson(part.loop);
+        partJson["sequence"] = toJson(part.loop, quartersPerBar());
         for (const Pattern& fill : part.fills)
-            partJson["fills"].push_back(toJson(fill));
+            partJson["fills"].push_back(toJson(fill, quartersPerBar()));
 
         if (!part.transition.empty())
-            partJson["transition"] = toJson(part.transition.front());
+            partJson["transition"] = toJson(part.transition.front(), quartersPerBar());
 
         json["parts"].push_back(partJson);
     }
@@ -264,6 +279,7 @@ Session::Session(const Beat& beat, Settings settings)
     : beatHandle(batteur_load_beat_from_string("test.json", beat.json().c_str()))
     , playerHandle(batteur_new())
     , settings(settings)
+    , barLength(beat.quartersPerBar())
 {
     REQUIRE( beatHandle );
     batteur_note_cb(player(), &onNote, this);
@@ -296,23 +312,43 @@ void Session::playUntil(double quarters)
         batteur_tick(player(), currentBlock);
         samplesPlayed += currentBlock;
         // Not checked in the callback, which must not throw through the C API
-        INFO(misplacedEvent);
-        REQUIRE( misplacedEvent.empty() );
+        INFO(firstError);
+        REQUIRE( firstError.empty() );
     }
 }
 
 void Session::onNote(int delay, uint8_t number, float velocity, void* data)
 {
     auto& self = *static_cast<Session*>(data);
-    // Hosts rely on getting the events of a block in order, and within it
-    const bool isWithinBlock = delay >= 0 && delay < self.currentBlock;
-    const double time = static_cast<double>(self.samplesPlayed + delay) / self.samplesPerQuarter;
-    const bool isInOrder = self.recorded.empty() || time >= self.recorded.back().time;
-    if (!isWithinBlock || !isInOrder)
-        self.misplacedEvent = std::string("Misplaced event for ") + static_cast<char>(number) + ", "
-            + std::to_string(delay) + " samples into a block of " + std::to_string(self.currentBlock);
+    const long long sample = self.samplesPlayed + delay;
+    const Event event { sample / self.samplesPerQuarter, static_cast<char>(number), velocity, sample };
+    if (self.firstError.empty())
+        self.firstError = self.checkEvent(delay, event);
 
-    self.recorded.push_back({ time, static_cast<char>(number), velocity });
+    self.recorded.push_back(event);
+}
+
+std::string Session::checkEvent(int delay, const Event& event) const
+{
+    const auto describe = [&](const char* error) {
+        return std::string(error) + ": " + event.note + " at " + std::to_string(event.time) + " quarters, "
+            + std::to_string(delay) + " samples into a block of " + std::to_string(currentBlock)
+            + ", with velocity " + std::to_string(event.velocity);
+    };
+    if (delay < 0 || delay >= currentBlock)
+        return describe("Event out of its block");
+
+    if (!(event.velocity >= 0.0f && event.velocity <= 1.0f))
+        return describe("Wrong velocity");
+
+    if (!recorded.empty() && event.sample < recorded.back().sample)
+        return describe("Event out of order");
+
+    const bool cutsHit = event.velocity == 0.0f
+        && std::any_of(recorded.rbegin(), recorded.rend(), [&](const Event& other) {
+               return other.sample == event.sample && other.note == event.note && other.velocity > 0.0f;
+           });
+    return cutsHit ? describe("Hit released as it starts") : std::string();
 }
 
 std::vector<Session::Event> Session::hits() const
@@ -333,17 +369,35 @@ std::vector<double> Session::timesOf(char note) const
     return times;
 }
 
-std::string playOnce(const Beat& beat, const std::string& buttons, Settings settings)
+std::string playOnce(Session& session, const std::string& buttons)
 {
-    checkBarLines(buttons, beat.quartersPerBar());
-    Session session { beat, settings };
-    pressButtons(session, buttons, [] {});
-    return draw(session.hits(), buttons);
+    checkBarLines(buttons, session.quartersPerBar());
+    pressButtons(session, buttons);
+    session.playUntil(endOf(buttons));
+    const auto hits = session.hits();
+
+    // All off leaves it to the host to release what is held
+    const bool hasStopped = batteur_get_status(session.player()) == BATTEUR_STOPPED;
+    if (hasStopped && buttons.find('X') == std::string::npos) {
+        session.playUntil(endOf(buttons) + 1.0);
+        std::string held;
+        for (const auto& event : session.events()) {
+            if (event.velocity > 0.0f)
+                held += event.note;
+            else if (held.find(event.note) != std::string::npos)
+                held.erase(held.find(event.note), 1);
+        }
+        INFO("Pressed " << buttons << ", never released " << held);
+        REQUIRE( held.empty() );
+        REQUIRE( session.hits().size() == hits.size() );
+    }
+    return draw(hits, buttons);
 }
 
 std::string play(const Beat& beat, const std::string& buttons)
 {
-    const auto heard = playOnce(beat, buttons);
+    Session session { beat };
+    const auto heard = playOnce(session, buttons);
     const Settings others[] {
         { 64 },
         { 1000 },
@@ -353,21 +407,29 @@ std::string play(const Beat& beat, const std::string& buttons)
     };
     for (const Settings& settings : others) {
         INFO("Blocks of " << settings.blockSize << " at " << settings.sampleRate << " Hz, " << settings.bpm << " bpm");
-        REQUIRE( playOnce(beat, buttons, settings) == heard );
+        Session other { beat, settings };
+        REQUIRE( playOnce(other, buttons) == heard );
     }
     return heard;
 }
 
 std::string statusDuring(const Beat& beat, const std::string& buttons)
 {
+    // Look at the status at the end of each column by stopping the drawing there
     checkBarLines(buttons, beat.quartersPerBar());
-    Session session { beat };
     std::string statuses;
-    pressButtons(session, buttons, [&] { statuses += statusLetter(batteur_get_status(session.player())); });
-    for (size_t i = 0; i < buttons.size(); ++i)
-        if (buttons[i] == '|')
-            statuses.insert(i, 1, '|');
+    for (size_t i = 0; i < buttons.size(); ++i) {
+        if (buttons[i] == '|') {
+            statuses += '|';
+            continue;
+        }
 
+        const auto buttonsSoFar = buttons.substr(0, i + 1);
+        Session session { beat };
+        pressButtons(session, buttonsSoFar);
+        session.playUntil(endOf(buttonsSoFar));
+        statuses += statusLetter(batteur_get_status(session.player()));
+    }
     return statuses;
 }
 

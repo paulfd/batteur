@@ -82,6 +82,26 @@ TEST_CASE("[Intro] The intro is played once, before the main loop")
                            == "IIIIIIII|PPPPPPPP|PPPPPPPP" );
 }
 
+TEST_CASE("[Intro] The last hit of an intro can fall on the first beat of the main loop")
+{
+    CHECK( play(Beat().intro("1.2.3.4.|5.......").part("A.B.C.D."), "S.......|........|........")
+        == together(                                                "1.2.3.4.|A.B.C.D.|A.B.C.D.",
+                                                                    "........|5.......|........") );
+}
+
+TEST_CASE("[Bars] With an explicit length, silent bars at the end are played in full")
+{
+    const auto silentEnd = wholeBars("1.2.3.4.|........");
+    CHECK( play(Beat().intro(silentEnd).part("A.B.C.D."), "S.......|........|........")
+                                                       == "1.2.3.4.|........|A.B.C.D." );
+    CHECK( play(Beat().part("A.B.C.D.").fill(silentEnd), "S.F.....|........|........")
+                                                      == "A.B.3.4.|........|A.B.C.D." );
+    CHECK( play(Beat().part("A.B.C.D.").transition(silentEnd).part("a.b.c.d."), "S.N.....|........|........")
+                                                                             == "A.B.3.4.|........|a.b.c.d." );
+    CHECK( statusDuring(Beat().part("A.B.C.D.").ending(silentEnd), "S.E.....|........|........|........")
+                                                                == "PPEEEEEE|EEEEEEEE|EEEEEEEE|--------" );
+}
+
 TEST_CASE("[Fill] Asked for early, a fill joins in at the current place in the bar")
 {
     // With or without an explicit length
@@ -151,13 +171,23 @@ TEST_CASE("[Fill] Drums hit at once all switch together, and flams go through")
                       "k...k...|k.......|k...k...") );
 }
 
-TEST_CASE("[Fill] A flam can open a fill, or close it on the first beat of the main loop")
+TEST_CASE("[Fill] A flam can open a fill")
+{
+    const auto drawing = together("....3.4.",
+                                  "....~...");
+    const auto fill = GENERATE_COPY(Pattern(drawing), wholeBars(drawing));
+    CHECK( play(Beat().part("A.B.C.D.").fill(fill), "S......F|........|........")
+        == together(                                "A.B.C.D.|A.B.3.4.|A.B.C.D.",
+                                                    "........|....~...|........") );
+}
+
+TEST_CASE("[Fill] A flam can close a fill on the first beat of the main loop")
 {
     const auto beat = Beat().part("A.B.C.D.").fill(together("....3.4.|5.......",
-                                                            "....~...|~......."));
+                                                            "........|~......."));
     CHECK( play(beat, "S.F.....|........")
         == together(  "A.B.3.4.|A.B.C.D.",
-                      "....~...|5.......",
+                      "........|5.......",
                       "........|~.......") );
     // The groove already has the drum that closes the fill
     CHECK( play(Beat().part("A.B.C.D.").fill(together("..2.3.4.|A.......",
@@ -231,6 +261,13 @@ TEST_CASE("[Next] The transition of the part leads to the next part")
                            == "PPPPPPPN|NNNNNNNN|PPPPPPPP" );
 }
 
+TEST_CASE("[Next] The last hit of a transition can fall on the first beat of the next part")
+{
+    CHECK( play(Beat().part("A.B.C.D.").transition("1.2.3.4.|5.......").part("a.b.c.d."), "S.N.....|........")
+        == together(                                                                      "A.B.3.4.|a.b.c.d.",
+                                                                                          "........|5.......") );
+}
+
 TEST_CASE("[Next] The main loop goes on up to the first hit of the transition")
 {
     const auto transition = GENERATE(Pattern("....3.4."), wholeBars("....3.4."));
@@ -294,21 +331,16 @@ TEST_CASE("[Next] Asking for a fill or for another part while changing parts doe
 
 TEST_CASE("[Next] The transition replaces a fill that has not started yet")
 {
-    const auto beat = Beat().part("A.B.C.D.").fill("1.2.3.4.").transition("5.6.7.8.").part("a.b.c.d.");
-    CHECK( play(beat, "S......F|........|........")
-                   == "A.B.C.D.|1.2.3.4.|A.B.C.D." );
-    // Pressed right after it, and before the bar line
-    Session session { beat };
-    session.press('S');
-    session.playUntil(3.6);
-    session.press('F');
-    session.playUntil(3.8);
-    session.press('N');
-    session.playUntil(9.5);
-    CHECK( session.timesOf('1').empty() );
-    CHECK( session.timesOf('5') == std::vector<double> { 4.0 } );
-    CHECK( session.timesOf('8') == std::vector<double> { 7.0 } );
-    CHECK( session.timesOf('a') == std::vector<double> { 8.0 } );
+    const auto beat = Beat().part("A.B.C.D.").fill("....3.4.").transition("....7.8.").part("a.b.c.d.");
+    CHECK( play(beat, "SFN.....|........")
+                   == "A.B.7.8.|a.b.c.d." );
+}
+
+TEST_CASE("[Next] A break leads to the next part too")
+{
+    const auto beat = Beat().part("A.B.C.D.").breakFill("w.x.y.z.").part("a.b.c.d.");
+    CHECK( play(beat, "SB.N....|........")
+                   == "A.x.y.z.|a.b.c.d." );
 }
 
 TEST_CASE("[Next] A fill that is already playing leads to the next part itself")
@@ -324,7 +356,7 @@ TEST_CASE("[Next] Without a transition, a waiting fill leads to the next part")
                                                                         == "A.B.3.4.|a.b.c.d." );
 }
 
-TEST_CASE("[Ending] An ending with an explicit length starts on the next bar line")
+TEST_CASE("[Ending] An ending with an explicit length is always heard from its first hit")
 {
     const auto beat = Beat().part("A.B.C.D.").ending(wholeBars("1.2.3.4."));
     CHECK( play(beat, "SE......|........|........")
@@ -333,6 +365,23 @@ TEST_CASE("[Ending] An ending with an explicit length starts on the next bar lin
                    == "A.B.C.D.|1.2.3.4.|........" );
     CHECK( statusDuring(beat, "S.E.....|........|........")
                            == "PPEEEEEE|EEEEEEEE|--------" );
+}
+
+TEST_CASE("[Ending] The main loop goes on up to the first hit of the ending")
+{
+    const auto ending = GENERATE(Pattern("....3.4."), wholeBars("....3.4."));
+    CHECK( play(Beat().part("A.B.C.D.").ending(ending), "S.E.....|........")
+                                                     == "A.B.3.4.|........" );
+}
+
+TEST_CASE("[Ending] The ending replaces a fill or a transition that has not started yet")
+{
+    const auto beat = Beat().part("A.B.C.D.").fill("....3.4.").transition("....7.8.")
+        .part("a.b.c.d.").ending(wholeBars("w.x.y.z."));
+    CHECK( play(beat, "SFE.....|........|........")
+                   == "A.B.C.D.|w.x.y.z.|........" );
+    CHECK( play(beat, "SNE.....|........|........")
+                   == "A.B.C.D.|w.x.y.z.|........" );
 }
 
 TEST_CASE("[Ending] An ending without an explicit length joins in like a fill")
@@ -445,23 +494,32 @@ TEST_CASE("[Ignored] A fill or a break that the beat does not have changes nothi
 
 TEST_CASE("[Invariant] The drummer never misses, doubles or moves a beat")
 {
-    // Every sequence has one hit on each beat of its bars. Whatever two buttons
-    // are pressed, and whenever, so must be what is heard until the end.
+    // Every beat of a bar has its own hits, and a sequence has one of them on each
+    // beat. Some leave their first beats to the main loop. Whatever two buttons are
+    // pressed, and whenever, there must be one hit per beat until the end.
+    const std::string allowed[] { "AE15IMaiwe", "BF26JNbjxf", "CG37KOckyg", "DH48LPdlzh" };
     const bool explicitLengths = GENERATE(false, true);
-    CAPTURE( explicitLengths );
-    const auto pattern = [&](const char* drawing) {
+    const bool lateStarts = GENERATE(false, true);
+    const bool hasEnding = GENERATE(false, true);
+    CAPTURE( explicitLengths, lateStarts, hasEnding );
+    const auto pattern = [&](std::string drawing, const char* lateDrawing = nullptr) {
+        if (lateStarts && lateDrawing)
+            drawing = lateDrawing;
+
         return explicitLengths ? wholeBars(drawing) : Pattern(drawing);
     };
-    const auto beat = Beat()
-        .part(pattern("A.B.C.D.|E.F.G.H.")).fill(pattern("1.2.3.4.")).transition(pattern("I.J.K.L.|M.N.O.P."))
-        .part(pattern("a.b.c.d.")).fill(pattern("i.j.k.l."))
-        .breakFill(pattern("5.6.7.8.")).ending(pattern("w.x.y.z."));
+    auto beat = Beat()
+        .part(pattern("A.B.C.D.|E.F.G.H.")).fill(pattern("1.2.3.4.", "....3.4."))
+        .transition(pattern("I.J.K.L.|M.N.O.P.", "..J.K.L.|M.N.O.P."))
+        .part(pattern("a.b.c.d.")).fill(pattern("i.j.k.l.", "......l."))
+        .breakFill(pattern("5.6.7.8.", "..6.7.8."));
+    if (lateStarts)
+        beat.intro(pattern("e.f.g.h."));
 
-    // The hits allowed on each beat of the bar
-    const std::string allowed[] { "AE15IMaiw", "BF26JNbjx", "CG37KOcky", "DH48LPdlz" };
-    const Settings bigBlocks { 1 << 20 };
+    if (hasEnding)
+        beat.ending(pattern("w.x.y.z."));
+
     const std::string timeline { "S.......|........|........|........|........|........" };
-
     for (size_t first = 1; first < 17; ++first) {
         for (size_t second = first + 1; second < 26; ++second) {
             for (char firstButton : { 'F', 'N', 'B', 'E' }) {
@@ -472,8 +530,8 @@ TEST_CASE("[Invariant] The drummer never misses, doubles or moves a beat")
 
                     buttons[first] = firstButton;
                     buttons[second] = secondButton;
-                    const auto heard = playOnce(beat, buttons, bigBlocks);
-                    const bool ends = firstButton == 'E' || secondButton == 'E';
+                    Session session { beat, { 1 << 20 } };
+                    const auto heard = playOnce(session, buttons);
 
                     bool isRight { heard.size() == buttons.size() }; // No simultaneous hits
                     bool hasEnded { false };
@@ -491,8 +549,11 @@ TEST_CASE("[Invariant] The drummer never misses, doubles or moves a beat")
                             isRight = heard[i] == '.';
                     }
 
-                    if (!isRight || hasEnded != ends)
-                        FAIL("Pressed " << buttons << "\nHeard   " << heard);
+                    // The player never gets stuck in a fill or an ending
+                    const bool ends = firstButton == 'E' || secondButton == 'E';
+                    const auto status = batteur_get_status(session.player());
+                    if (!isRight || hasEnded != ends || status != (ends ? BATTEUR_STOPPED : BATTEUR_PLAYING))
+                        FAIL("Pressed " << buttons << "\nHeard   " << heard << "\nEnding with status " << status);
                 }
             }
         }
@@ -504,6 +565,9 @@ TEST_CASE("[Invariant] No beat is missed or doubled when pressing between the ei
     // Same with a single button, every 20th of a quarter over two bars. This goes
     // through the bar lines, the beats, and the last 0.7 quarter of the bars.
     const bool explicitLengths = GENERATE(false, true);
+    const bool hasEnding = GENERATE(false, true);
+    // In the second one, presses on a beat fall slightly before or after it
+    const auto settings = GENERATE(Settings { 1000 }, Settings { 256, 44100.0, 97.3 });
     const auto pattern = [&](const char* drawing) {
         // The hi-hat is on every beat of every sequence
         auto hiHat = std::string(drawing);
@@ -511,16 +575,18 @@ TEST_CASE("[Invariant] No beat is missed or doubled when pressing between the ei
         const auto both = together(drawing, hiHat);
         return explicitLengths ? wholeBars(both) : Pattern(both);
     };
-    const auto beat = Beat()
+    auto beat = Beat()
         .part(pattern("A.B.C.D.|E.F.G.H.")).fill(pattern("1.2.3.4.")).transition(pattern("I.J.K.L."))
         .part(pattern("a.b.c.d.")) // Without a transition
         .breakFill(pattern("5.6.7.8."));
+    if (hasEnding)
+        beat.ending(pattern("w.x.y.z."));
 
-    for (char button : { 'F', 'N', 'B' }) {
+    for (char button : { 'F', 'N', 'B', 'E' }) {
         for (int bar : { 0, 4 }) { // While the first part plays, then the second
             for (int step = 1; step <= 160; ++step) {
                 const double time = bar * 4.0 + step / 20.0;
-                Session session { beat, { 1000 } };
+                Session session { beat, settings };
                 session.press('S');
                 if (bar > 0) {
                     session.playUntil(5.0);
@@ -528,14 +594,24 @@ TEST_CASE("[Invariant] No beat is missed or doubled when pressing between the ei
                 }
                 session.playUntil(time);
                 session.press(button);
-                session.playUntil(bar * 4.0 + 15.75);
+                session.playUntil(bar * 4.0 + 19.75);
 
                 const auto hits = session.hits();
-                CAPTURE( explicitLengths, button, time );
-                REQUIRE( hits.size() == static_cast<size_t>(2 * (bar * 4 + 16)) );
+                CAPTURE( explicitLengths, hasEnding, settings.bpm, button, time );
                 REQUIRE( session.timesOf('h').size() == hits.size() / 2 );
+                bool onTheBeat { true };
                 for (size_t i = 0; i < hits.size(); ++i)
-                    REQUIRE( std::abs(hits[i].time - static_cast<double>(i / 2)) < 1e-3 );
+                    onTheBeat = onTheBeat && std::abs(hits[i].time - static_cast<double>(i / 2)) < 1e-3;
+
+                REQUIRE( onTheBeat );
+
+                if (button == 'E') {
+                    REQUIRE( hits.size() % 8 == 0 ); // Whole bars
+                    REQUIRE( batteur_get_status(session.player()) == BATTEUR_STOPPED );
+                } else {
+                    REQUIRE( hits.size() == static_cast<size_t>(2 * (bar * 4 + 20)) );
+                    REQUIRE( batteur_get_status(session.player()) == BATTEUR_PLAYING );
+                }
             }
         }
     }

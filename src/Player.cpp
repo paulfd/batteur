@@ -225,8 +225,7 @@ void Player::tick(int sampleCount)
         };
 
         while (state != State::Stopped) {
-            const bool leavingMainLoop = leavingMainLoopState();
-            const bool enteringNext = enteringFillInState() || enteringEndingState() || leavingMainLoop;
+            const bool enteringNext = enteringFillInState() || enteringEndingState();
             const auto entry = enteringNext ? nextSequenceEntry() : SequenceEntry {};
 
             noteIt = std::find_if(
@@ -240,15 +239,23 @@ void Player::tick(int sampleCount)
             const auto sequenceDuration =
                 std::max(barCount(*current, currentQPB), 1.0) * currentQPB;
 
-            if (stoppingWithoutEnding()) {
-                const double stopTime = upcomingBarLine();
-                if (noteIt == current->end() || noteIt->timestamp >= stopTime - barLineTolerance) {
-                    if (blockEnd < stopTime)
+            // With nothing to play in between, stop or go to the next part on the bar line
+            if (stoppingWithoutEnding() || leavingMainLoopState()) {
+                const double barLine = upcomingBarLine();
+                if (noteIt == current->end() || noteIt->timestamp >= barLine - barLineTolerance) {
+                    if (blockEnd < barLine) {
                         position = blockEnd;
-                    else
-                        reset(false);
+                        break;
+                    }
 
-                    break;
+                    if (stoppingWithoutEnding()) {
+                        reset(false);
+                        break;
+                    }
+
+                    startNextSequenceAt(barLine);
+                    state = State::Playing;
+                    continue;
                 }
             }
 
@@ -265,37 +272,18 @@ void Player::tick(int sampleCount)
                 }
 
                 startNextSequenceAt(entry.switchTime, entry.startTime);
-                if (leavingMainLoop)
-                    state = State::Playing;
-
                 continue;
             }
 
             if (noteIt == current->end()) {
                 const bool leavingSequence = queuedSequences.size() == 2 && state != State::Ending;
-                if (leavingSequence) {
-                    // An intro, fill or transition with an explicit length is
-                    // played in full, the next sequence starting on the
-                    // following bar.
-                    if (current->bars > 0) {
-                        const auto sequenceEnd = barCount(*current, currentQPB) * currentQPB;
-                        if (blockEnd < sequenceEnd) {
-                            position = blockEnd;
-                            break;
-                        }
-
-                        startNextSequenceAt(sequenceEnd);
-                        state = State::Playing;
-                        continue;
-                    }
-
-                    if (endsWithClosingHit(*current, currentQPB)) {
-                        // DBG("Exiting fill-in state: removing the top sequence");
-                        const auto barStart = barStartedAt(position);
-                        startNextSequenceAt(position, position - barStart);
-                        state = State::Playing;
-                        continue;
-                    }
+                // With an explicit length, a sequence is played in full instead
+                if (leavingSequence && current->bars == 0 && endsWithClosingHit(*current, currentQPB)) {
+                    // DBG("Exiting fill-in state: removing the top sequence");
+                    const auto barStart = barStartedAt(position);
+                    startNextSequenceAt(position, position - barStart);
+                    state = State::Playing;
+                    continue;
                 }
 
                 if (blockEnd < sequenceDuration) {
@@ -331,7 +319,7 @@ void Player::tick(int sampleCount)
             // A note right at the end of the block belongs to the next one, where a
             // button pressed at that very time can still replace it. The end is
             // subject to rounding, and must not go past the note.
-            if (noteIt->timestamp >= blockEnd - roundingTolerance) {
+            if (noteIt->timestamp >= blockEnd - barLineTolerance) {
                 position = std::min(blockEnd, noteIt->timestamp);
                 break;
             }
@@ -427,10 +415,6 @@ Player::SequenceEntry Player::nextSequenceEntry() const
     const double lateThreshold = quartersPerBar - lateFillThreshold;
     const bool isLate = relPosition > lateThreshold;
 
-    // The next part starts from its beginning on the bar line
-    if (leavingMainLoopState())
-        return { upcomingBarLine(), 0.0 };
-
     // Silent bars at the start are left out
     const double firstTimestamp = next.empty() ? 0.0 : next.front().timestamp;
     const double silentBars = std::floor((firstTimestamp + barLineTolerance) / quartersPerBar) * quartersPerBar;
@@ -455,7 +439,7 @@ Player::SequenceEntry Player::nextSequenceEntry() const
     }
 
     // Without one, the current sequence goes on up to the first hit of the next
-    const double lastHit = next.back().timestamp - silentBars;
+    const double lastHit = next.empty() ? 0.0 : next.back().timestamp - silentBars;
     const bool hasPickup = firstHit > lateThreshold;
     const bool hasPassed = firstHit < relPosition - barLineTolerance;
     const bool isOver = lastHit < relPosition - barLineTolerance;
