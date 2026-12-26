@@ -15,7 +15,8 @@ let browser;
 
 before(async () => {
   server = await serve(site);
-  browser = await chromium.launch();
+  // As strict as the browsers of the visitors about the audio before a click
+  browser = await chromium.launch({ args: ['--autoplay-policy=document-user-activation-required'] });
 });
 
 after(async () => {
@@ -25,6 +26,7 @@ after(async () => {
 
 // Stands for the MIDI devices, and for the speakers
 function fakeDevices() {
+  Object.defineProperty(navigator, 'audioSession', { value: { type: 'auto' } });
   const input = Object.assign(new EventTarget(), { id: 'pedal', name: 'Test pedal', state: 'connected' });
   const access = Object.assign(new EventTarget(), { inputs: new Map([['pedal', input]]) });
   navigator.requestMIDIAccess = async () => access;
@@ -45,8 +47,8 @@ function fakeDevices() {
   };
 }
 
-async function open(run) {
-  const context = await browser.newContext();
+async function open(run, options) {
+  const context = await browser.newContext(options);
   const page = await context.newPage();
   const problems = [];
   page.setDefaultTimeout(15000);
@@ -98,6 +100,21 @@ test('plays with the computer keys', () => open(async (page) => {
   await page.keyboard.press('Space');
   await status(page, 'Intro');
 }));
+
+test('plays with a touch, even on a silent iPhone', () => open(async (page) => {
+  await page.locator('#main').tap();
+  await status(page, 'Playing');
+  assert.ok(await page.evaluate(() => window.peak()) > 0.01);
+  assert.equal(await page.evaluate(() => navigator.audioSession.type), 'playback');
+}, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
+
+test('resumes the audio at the next touch when the system stopped it', () => open(async (page) => {
+  await page.locator('#main').tap();
+  await status(page, 'Playing');
+  await page.evaluate(() => window.analyser.context.suspend());
+  await page.locator('#beat-name').tap();
+  await page.waitForFunction(() => window.analyser.context.state === 'running');
+}, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
 
 test('starts once when pressed several times before the audio is ready', () => open(async (page) => {
   await page.evaluate(() => {

@@ -206,6 +206,15 @@ for (const control of Object.keys(CONTROLS)) {
   button.addEventListener('contextmenu', (event) => event.preventDefault());
 }
 
+// A touch only lets the audio start when it ends, and iOS suspends the audio after a
+// call or in the background
+for (const type of ['touchend', 'click']) {
+  addEventListener(type, () => {
+    if (starting)
+      engine.start();
+  }, { capture: true, passive: true });
+}
+
 // The keys act on the switches from anywhere, but keep working in the controls
 function controlOfKey({ code, key, target, ctrlKey, metaKey, altKey }) {
   if (ctrlKey || metaKey || altKey)
