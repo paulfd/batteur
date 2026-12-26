@@ -4,6 +4,7 @@
 #include "Timeline.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators_all.hpp>
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -43,6 +44,17 @@ TEST_CASE("[Loop] Bars follow the time signature")
                                                 == "ABCDEF|ABCDEF|ABCDEF" );
     CHECK( play(Beat().meter(7, 8).part("A.B.C.D"), "S......|.......|.......")
                                                  == "A.B.C.D|A.B.C.D|A.B.C.D" );
+}
+
+TEST_CASE("[Loop] Several drums can be hit at once, and played as flams")
+{
+    const auto groove = together("A.B.C.D.",
+                                 "h.hhh.hh",
+                                 "..~...~.");
+    CHECK( play(Beat().part(groove), "S.......|........")
+        == together(                 "A.B.C.D.|A.B.C.D.",
+                                     "h.hhh.hh|h.hhh.hh",
+                                     "..~...~.|..~...~.") );
 }
 
 TEST_CASE("[Loop] Every hit is released after its duration")
@@ -116,6 +128,44 @@ TEST_CASE("[Fill] After a fill, the main loop starts again from its first bar")
                    == "A.B.C.D.|E.F.G.H.|1.2.3.4.|A.B.C.D." );
 }
 
+TEST_CASE("[Fill] Drums hit at once all switch together, and flams go through")
+{
+    // The bass drum k and the hi-hat h are in both the main loop and the fill
+    const auto drawing = together("..2.3.4.",
+                                  "....~...",
+                                  "h.h.h.h.",
+                                  "k.......");
+    const auto fill = GENERATE_COPY(Pattern(drawing), wholeBars(drawing));
+    const auto beat = Beat().part(together("A.B.C.D.",
+                                           "h.h.h.h.",
+                                           "k...k...")).fill(fill);
+    CHECK( play(beat, "S.F.....|........")
+        == together(  "A.B.3.4.|A.B.C.D.",
+                      "....~...|........",
+                      "h.h.h.h.|h.h.h.h.",
+                      "k.......|k...k...") );
+    CHECK( play(beat, "S......F|........|........")
+        == together(  "A.B.C.D.|..2.3.4.|A.B.C.D.",
+                      "........|....~...|........",
+                      "h.h.h.h.|h.h.h.h.|h.h.h.h.",
+                      "k...k...|k.......|k...k...") );
+}
+
+TEST_CASE("[Fill] A flam can open a fill, or close it on the first beat of the main loop")
+{
+    const auto beat = Beat().part("A.B.C.D.").fill(together("....3.4.|5.......",
+                                                            "....~...|~......."));
+    CHECK( play(beat, "S.F.....|........")
+        == together(  "A.B.3.4.|A.B.C.D.",
+                      "....~...|5.......",
+                      "........|~.......") );
+    // The groove already has the drum that closes the fill
+    CHECK( play(Beat().part("A.B.C.D.").fill(together("..2.3.4.|A.......",
+                                                      "........|~.......")), "S.F.....|........|........")
+        == together(                                                        "A.B.3.4.|A.B.C.D.|A.B.C.D.",
+                                                                            "........|~.......|........") );
+}
+
 TEST_CASE("[Fill] A fill can last several bars")
 {
     const auto beat = Beat().part("A.B.C.D.").fill("1.2.3.4.|5.6.7.8.");
@@ -187,6 +237,23 @@ TEST_CASE("[Next] The main loop goes on up to the first hit of the transition")
     CHECK( play(Beat().part("A.B.C.D.").transition(transition).part("a.b.c.d."),
                        "S......N|........|........")
                     == "A.B.C.D.|A.B.3.4.|a.b.c.d." );
+}
+
+TEST_CASE("[Next] Flams and drums hit at once go through transitions and endings")
+{
+    const auto drawing = together("1.2.3.4.",
+                                  "h.h.h.h.",
+                                  "..~...~.");
+    const auto sequence = GENERATE_COPY(Pattern(drawing), wholeBars(drawing));
+    const auto beat = Beat().part("A.B.C.D.").transition(sequence).part("a.b.c.d.").ending(sequence);
+    CHECK( play(beat, "S......N|........|........")
+        == together(  "A.B.C.D.|1.2.3.4.|a.b.c.d.",
+                      "........|h.h.h.h.|........",
+                      "........|..~...~.|........") );
+    CHECK( play(beat, "S......E|........|........")
+        == together(  "A.B.C.D.|1.2.3.4.|........",
+                      "........|h.h.h.h.|........",
+                      "........|..~...~.|........") );
 }
 
 TEST_CASE("[Next] Without a transition, the next part starts on the next bar")
@@ -422,7 +489,11 @@ TEST_CASE("[Invariant] No beat is missed or doubled when pressing between the ei
     // through the bar lines, the beats, and the last 0.7 quarter of the bars.
     const bool explicitLengths = GENERATE(false, true);
     const auto pattern = [&](const char* drawing) {
-        return explicitLengths ? wholeBars(drawing) : Pattern(drawing);
+        // The hi-hat is on every beat of every sequence
+        auto hiHat = std::string(drawing);
+        std::replace_if(hiHat.begin(), hiHat.end(), [](char c) { return c != '.' && c != '|'; }, 'h');
+        const auto both = together(drawing, hiHat);
+        return explicitLengths ? wholeBars(both) : Pattern(both);
     };
     const auto beat = Beat()
         .part(pattern("A.B.C.D.|E.F.G.H.")).fill(pattern("1.2.3.4.")).transition(pattern("I.J.K.L."))
@@ -445,9 +516,10 @@ TEST_CASE("[Invariant] No beat is missed or doubled when pressing between the ei
 
                 const auto hits = session.hits();
                 CAPTURE( explicitLengths, button, time );
-                REQUIRE( hits.size() == static_cast<size_t>(bar * 4 + 16) );
+                REQUIRE( hits.size() == static_cast<size_t>(2 * (bar * 4 + 16)) );
+                REQUIRE( session.timesOf('h').size() == hits.size() / 2 );
                 for (size_t i = 0; i < hits.size(); ++i)
-                    REQUIRE( std::abs(hits[i].time - static_cast<double>(i)) < 1e-3 );
+                    REQUIRE( std::abs(hits[i].time - static_cast<double>(i / 2)) < 1e-3 );
             }
         }
     }

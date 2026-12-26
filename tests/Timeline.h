@@ -19,6 +19,15 @@
  * Here the fill is asked for right after the second beat of the first bar: its hits
  * 3 and 4 replace C and D, then the main loop is back.
  *
+ * Hits played together are drawn on several lines, and `~` below a hit makes it a
+ * flam, with a quiet grace note of the same drum right before it:
+ *
+ *     Beat().part(together("A.B.C.D.",
+ *                          "h.h.h.h.",
+ *                          "....~...")) // Both C and h on the third beat: h is a flam
+ *
+ * Which line a hit is on does not matter, except that `~` goes right below its hit.
+ *
  * The buttons are:
  *     S  batteur_start      F  batteur_fill_in    N  batteur_next
  *     E  batteur_stop, which plays the ending     B  batteur_break
@@ -41,6 +50,7 @@ struct Hit {
 /// The content of an intro, main loop, fill, transition, break or ending
 struct Pattern {
     Pattern(const char* drawing);
+    Pattern(const std::string& drawing);
     /// For the hits that do not fall on an eighth note
     Pattern(std::initializer_list<Hit> hits);
 
@@ -50,7 +60,7 @@ struct Pattern {
 
 /// A pattern with an explicit length ("bars" in the beat files). Without it, a
 /// pattern is only known to last until the end of the bar of its last hit.
-Pattern wholeBars(const char* drawing);
+Pattern wholeBars(const std::string& drawing);
 
 /// Describes a beat, in 4/4 and at 120 bpm unless told otherwise. Fills and
 /// transitions are the ones of the last part added.
@@ -130,8 +140,7 @@ private:
 };
 
 /// Press the drawn buttons, and draw what is heard. This is checked to be the
-/// same whatever the audio block size, the sample rate and the tempo. Hits heard
-/// at the same time are drawn on several lines, see together().
+/// same whatever the audio block size, the sample rate and the tempo.
 std::string play(const Beat& beat, const std::string& buttons);
 
 /// Same as play() with a single block size, to go through many cases
@@ -142,7 +151,14 @@ std::string playOnce(const Beat& beat, const std::string& buttons, Settings sett
 ///     N  moving to the next part              E  ending
 std::string statusDuring(const Beat& beat, const std::string& buttons);
 
-/// Drawing of hits heard at the same time: the letters come first, then the digits
-std::string together(const std::string& first, const std::string& second);
+/// Drawing of hits played at the same time, one line below the other. The hits of a
+/// column are put in a fixed order, so that drawings of the same hits are equal.
+std::string together(const std::vector<std::string>& lines);
+
+template <class... Lines>
+std::string together(const char* first, const Lines&... others)
+{
+    return together(std::vector<std::string> { first, others... });
+}
 
 }

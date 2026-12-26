@@ -5,12 +5,16 @@
 #include <cctype>
 #include <cmath>
 #include <iterator>
+#include <sstream>
 
 namespace batteur_test {
 
 namespace {
 
 constexpr double quartersPerColumn { 0.5 };
+constexpr double timeTolerance { 2e-4 }; // The player rounds times down to a sample
+constexpr double flamSpacing { 0.03 };
+constexpr float graceVelocity { 0.3f };
 
 std::string withoutBarLines(std::string drawing)
 {
@@ -73,27 +77,20 @@ void pressButtons(Session& session, const std::string& buttons, F&& atColumnEnd)
     }
 }
 
-/// Draws hits below the given buttons, with the same bar lines
-std::string draw(const std::vector<Session::Event>& hits, const std::string& buttons)
+/// Draws what is played in each column, as a hit or a hit and its `~`. The bar
+/// lines are those of `model`.
+std::string drawColumns(std::vector<std::vector<std::string>> columns, const std::string& model)
 {
-    std::vector<std::string> columns(withoutBarLines(buttons).size());
-    for (const auto& hit : hits) {
-        const auto column = std::lround(hit.time / quartersPerColumn);
-        INFO("Hit " << hit.note << " at " << hit.time << " quarters");
-        // The player rounds times down to a sample
-        REQUIRE( std::abs(hit.time - column * quartersPerColumn) < 2e-4 );
-        REQUIRE( column < static_cast<long>(columns.size()) );
-        columns[column].push_back(hit.note);
-    }
-
+    std::vector<std::string> stacks;
     size_t numLines { 1 };
     for (auto& column : columns) {
-        std::sort(column.begin(), column.end(), [](char lhs, char rhs) {
-            const bool isDigit = std::isdigit(lhs) != 0;
-            const bool isOtherDigit = std::isdigit(rhs) != 0;
-            return isDigit != isOtherDigit ? isOtherDigit : lhs < rhs;
-        });
-        numLines = std::max(numLines, column.size());
+        std::sort(column.begin(), column.end());
+        std::string stack;
+        for (const auto& hit : column)
+            stack += hit;
+
+        numLines = std::max(numLines, stack.size());
+        stacks.push_back(stack);
     }
 
     std::string drawing;
@@ -102,29 +99,73 @@ std::string draw(const std::vector<Session::Event>& hits, const std::string& but
             drawing += '\n';
 
         size_t column { 0 };
-        for (char button : buttons) {
-            if (button == '|') {
+        for (char c : model) {
+            if (c == '|') {
                 drawing += '|';
                 continue;
             }
 
-            drawing += line < columns[column].size() ? columns[column][line] : '.';
+            drawing += line < stacks[column].size() ? stacks[column][line] : '.';
             ++column;
         }
     }
     return drawing;
 }
 
+/// Draws hits below the given buttons, with the same bar lines
+std::string draw(const std::vector<Session::Event>& hits, const std::string& buttons)
+{
+    std::vector<std::vector<std::string>> columns(withoutBarLines(buttons).size());
+    auto graceNotes = columns;
+    for (const auto& hit : hits) {
+        const auto column = std::lround(hit.time / quartersPerColumn);
+        const double offset = hit.time - column * quartersPerColumn;
+        INFO("Hit " << hit.note << " at " << hit.time << " quarters");
+        REQUIRE( column < static_cast<long>(columns.size()) );
+        if (std::abs(offset + flamSpacing) < timeTolerance) {
+            REQUIRE( hit.velocity == graceVelocity );
+            graceNotes[column].push_back({ hit.note });
+        } else {
+            REQUIRE( std::abs(offset) < timeTolerance );
+            columns[column].push_back({ hit.note });
+        }
+    }
+
+    for (size_t i = 0; i < columns.size(); ++i) {
+        for (const auto& graceNote : graceNotes[i]) {
+            INFO("Grace note of " << graceNote << " without its main hit");
+            const auto mainHit = std::find(columns[i].begin(), columns[i].end(), graceNote);
+            REQUIRE( mainHit != columns[i].end() );
+            *mainHit += '~';
+        }
+    }
+    return drawColumns(columns, buttons);
+}
+
 }
 
 Pattern::Pattern(const char* drawing)
+    : Pattern(std::string(drawing))
 {
-    double time { 0.0 };
-    for (char note : withoutBarLines(drawing)) {
-        if (note != '.')
-            hits.push_back({ time, note });
+}
 
-        time += quartersPerColumn;
+Pattern::Pattern(const std::string& drawing)
+{
+    std::istringstream lines { withoutBarLines(drawing) };
+    std::string line, lineAbove;
+    while (std::getline(lines, line)) {
+        for (size_t column = 0; column < line.size(); ++column) {
+            const double time = column * quartersPerColumn;
+            if (line[column] == '~') {
+                // There is no room for a grace note before the first column
+                REQUIRE( column > 0 );
+                REQUIRE( column < lineAbove.size() );
+                hits.push_back({ time - flamSpacing, lineAbove[column], graceVelocity, flamSpacing });
+            } else if (line[column] != '.') {
+                hits.push_back({ time, line[column] });
+            }
+        }
+        lineAbove = line;
     }
 }
 
@@ -133,11 +174,11 @@ Pattern::Pattern(std::initializer_list<Hit> hits)
 {
 }
 
-Pattern wholeBars(const char* drawing)
+Pattern wholeBars(const std::string& drawing)
 {
     Pattern pattern { drawing };
-    const std::string text { drawing };
-    pattern.bars = static_cast<unsigned>(1 + std::count(text.begin(), text.end(), '|'));
+    const auto firstLine = drawing.substr(0, drawing.find('\n'));
+    pattern.bars = static_cast<unsigned>(1 + std::count(firstLine.begin(), firstLine.end(), '|'));
     return pattern;
 }
 
@@ -330,9 +371,23 @@ std::string statusDuring(const Beat& beat, const std::string& buttons)
     return statuses;
 }
 
-std::string together(const std::string& first, const std::string& second)
+std::string together(const std::vector<std::string>& lines)
 {
-    return first + '\n' + second;
+    std::vector<std::vector<std::string>> columns(withoutBarLines(lines.front()).size());
+    for (const std::string& line : lines) {
+        const auto hits = withoutBarLines(line);
+        INFO("Line " << line);
+        REQUIRE( hits.size() == columns.size() );
+        for (size_t i = 0; i < hits.size(); ++i) {
+            if (hits[i] == '~') {
+                REQUIRE( !columns[i].empty() );
+                columns[i].back() += '~';
+            } else if (hits[i] != '.') {
+                columns[i].push_back({ hits[i] });
+            }
+        }
+    }
+    return drawColumns(columns, lines.front());
 }
 
 }
