@@ -15,6 +15,7 @@ const RINGS = [
   { name: 'snare', radius: 0.47, notes: [37, 38, 39, 40] },
   { name: 'kick', radius: 0.365, notes: [35, 36] },
 ];
+const NAMES_LEFT = 0.06; // Where the names of the drums start, just after the first beat
 const ringOfNote = new Map(RINGS.flatMap((ring) => ring.notes.map((note) => [note, ring])));
 
 export class Dial {
@@ -64,25 +65,7 @@ export class Dial {
     this.beats = beats;
     this.divisions = Math.max(1, 16 / unit); // Up to the sixteenths
     this.preview = hits;
-    this.placeNames();
     this.redraw();
-  }
-
-  // The name of each drum goes in the first gap of its ring that is long enough
-  placeNames() {
-    for (const ring of RINGS) {
-      const angles = this.preview
-        .filter(({ note }) => ringOfNote.get(note) === ring)
-        .map(({ position }) => position / this.beats * TURN)
-        .sort((a, b) => a - b);
-      const starts = [0, ...angles];
-      const gaps = starts.map((start, index) => ({ start, size: (starts[index + 1] ?? TURN) - start }));
-      const needed = (0.036 * ring.name.length + 0.14) / ring.radius;
-      const widest = gaps.reduce((best, gap) => (gap.size > best.size ? gap : best));
-      const { start, size } = gaps.find((gap) => gap.size >= needed) ?? widest;
-      // Not in the middle of a wide gap, so that the names stay close to the top
-      ring.nameAngle = start + Math.min(size, Math.max(needed, TURN / 16)) / 2;
-    }
   }
 
   setBarDuration(seconds) {
@@ -130,7 +113,7 @@ export class Dial {
     const change = Math.min(0.1, now - this.lastDraw) / 0.4;
     this.lastDraw = now;
     this.namesOpacity = this.playing ? Math.max(0, this.namesOpacity - change) : Math.min(1, this.namesOpacity + change);
-    this.drawNames();
+    this.measureNames();
 
     const position = this.position + (now - this.time) / this.barDuration * this.beats;
     const angle = position / this.beats * TURN;
@@ -150,6 +133,8 @@ export class Dial {
       for (const hit of this.preview)
         this.drawHit(hit, 0.6, 0);
     }
+
+    this.drawNames();
 
     if (this.playing) {
       context.save();
@@ -188,30 +173,40 @@ export class Dial {
     }
   }
 
+  // The names start on a vertical line, and follow their rings from there
+  measureNames() {
+    const { context } = this;
+    // At least 10 pixels, as long as it fits in the ring
+    const size = Math.min(0.075, Math.max(0.055, 20 / this.canvas.clientWidth));
+    this.namesFont = `600 ${size}px ${this.font}`;
+    context.font = this.namesFont;
+    this.names = new Map(RINGS.map((ring) => {
+      const letters = [...ring.name[0].toUpperCase() + ring.name.slice(1)]
+        .map((letter) => ({ letter, angle: context.measureText(letter).width / ring.radius }));
+      const start = Math.asin(NAMES_LEFT / ring.radius);
+      return [ring, { letters, start, end: letters.reduce((sum, { angle }) => sum + angle, start) }];
+    }));
+  }
+
   drawNames() {
     const { context, colors } = this;
     if (this.namesOpacity === 0)
       return;
 
-    // At least 10 pixels, as long as it fits in the ring
-    const size = Math.min(0.075, Math.max(0.055, 20 / this.canvas.clientWidth));
-    context.font = `600 ${size}px ${this.font}`;
+    context.font = this.namesFont;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.globalAlpha = this.namesOpacity;
-    for (const { name, radius, nameAngle } of RINGS) {
-      const letters = [...name[0].toUpperCase() + name.slice(1)];
-      const widths = letters.map((letter) => context.measureText(letter).width);
-      let angle = nameAngle - widths.reduce((sum, width) => sum + width, 0) / radius / 2;
+    for (const [{ name, radius }, { letters, start }] of this.names) {
+      let position = start;
       context.fillStyle = colors[name];
-      letters.forEach((letter, index) => {
-        angle += widths[index] / radius / 2;
+      for (const { letter, angle } of letters) {
         context.save();
-        context.rotate(angle);
+        context.rotate(position + angle / 2);
         context.fillText(letter, 0, -radius);
         context.restore();
-        angle += widths[index] / radius / 2;
-      });
+        position += angle;
+      }
     }
     context.globalAlpha = 1;
   }
@@ -240,12 +235,17 @@ export class Dial {
       return;
 
     const { context } = this;
-    const angle = position / this.beats * TURN - TURN / 4;
-    context.globalAlpha = opacity;
+    const place = position / this.beats * TURN;
+    const angle = place - TURN / 4;
+    const size = 0.012 + 0.024 * velocity + 0.02 * flash;
+    // Very faint behind a name
+    const { start, end } = this.names.get(ring);
+    const margin = size / ring.radius;
+    const covered = place > start - margin && place < end + margin;
+    context.globalAlpha = covered ? opacity * (1 - 0.8 * this.namesOpacity) : opacity;
     context.fillStyle = this.colors[ring.name];
     context.beginPath();
-    context.arc(ring.radius * Math.cos(angle), ring.radius * Math.sin(angle),
-      0.012 + 0.024 * velocity + 0.02 * flash, 0, TURN);
+    context.arc(ring.radius * Math.cos(angle), ring.radius * Math.sin(angle), size, 0, TURN);
     context.fill();
     context.globalAlpha = 1;
   }

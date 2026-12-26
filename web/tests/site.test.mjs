@@ -335,6 +335,18 @@ test('remembers the choices, and opens the beat of the address', () => open(asyn
   assert.match(await current.textContent(), /^Bossa Nova/);
 }));
 
+test('stays at a sensible size on a large screen', () => open(async (page) => {
+  const { x, y, width, height } = await page.locator('body').boundingBox();
+  assert.ok(width <= 1200 && height <= 800, `${width} x ${height}`);
+  assert.ok(Math.abs(x - (2560 - width) / 2) <= 1 && Math.abs(y - (1300 - height) / 2) <= 1);
+  await page.locator('#tempo').fill('288');
+  assert.ok(await page.locator('#bpm').evaluate((input) => {
+    const context = new OffscreenCanvas(1, 1).getContext('2d');
+    context.font = getComputedStyle(input).font;
+    return context.measureText('288').width + 4 < input.clientWidth;
+  }));
+}, { viewport: { width: 2560, height: 1300 } }));
+
 test('sets the tempo with the buttons and the keyboard', () => open(async (page) => {
   const bpm = page.locator('#bpm');
   await page.getByRole('button', { name: 'Faster' }).click();
