@@ -63,7 +63,7 @@ let beatText; // Its content
 let status = STOPPED;
 let part = 0;
 let heldEnough = false; // Releasing the main switch moves to the next part
-let chosenTempo = null; // By the visitor, for all the beats
+let chosenTempo = null; // By the visitor, until another beat is chosen while stopped
 let kitReady = false;
 
 function showError(error) {
@@ -246,6 +246,12 @@ function choose(entry) {
       engine.send('cancelBeat');
 
     return;
+  }
+
+  // The tempo only carries over from a beat that plays
+  if (status === STOPPED) {
+    chosenTempo = null;
+    taps = [];
   }
 
   selection = selectBeat(entry);
