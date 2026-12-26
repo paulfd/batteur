@@ -7,6 +7,7 @@ const STORAGE_KEY = 'batteur.midi';
 const DEFAULT_MAPPINGS = {
   main: { type: 'cc', number: 64, channel: null }, // The usual sustain pedal
   accent: null,
+  tap: null,
 };
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 
@@ -32,7 +33,7 @@ export function describe(mapping) {
 export class MidiInput {
   /**
    * @param {object} callbacks
-   * @param {(control: string, pressed: boolean) => void} callbacks.onswitch
+   * @param {(control: string, pressed: boolean, time: number) => void} callbacks.onswitch
    * @param {(names: { id, name }[]) => void} callbacks.ondevices
    * @param {() => void} callbacks.onmappings the mappings or the learning changed
    * @param {(text: string) => void} callbacks.onmessage a message came in
@@ -62,7 +63,7 @@ export class MidiInput {
     this.ondevices(inputs.map(({ id, name }) => ({ id, name })));
   }
 
-  receive({ data, target }) {
+  receive({ data, target, timeStamp }) {
     if (this.device && target?.id !== this.device)
       return;
 
@@ -92,7 +93,7 @@ export class MidiInput {
     for (const [control, mapping] of Object.entries(this.mappings)) {
       if (mapping?.type === type && mapping.number === number
         && (mapping.channel === null || mapping.channel === channel))
-        this.onswitch(control, pressed);
+        this.onswitch(control, pressed, timeStamp);
     }
   }
 

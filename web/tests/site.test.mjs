@@ -30,6 +30,7 @@ function fakeDevices() {
   const input = Object.assign(new EventTarget(), { id: 'pedal', name: 'Test pedal', state: 'connected' });
   const access = Object.assign(new EventTarget(), { inputs: new Map([['pedal', input]]) });
   navigator.requestMIDIAccess = async () => access;
+  window.midiInput = input;
   window.sendMidi = (...data) => input.dispatchEvent(Object.assign(new Event('midimessage'), { data }));
 
   const { connect } = AudioNode.prototype;
@@ -108,6 +109,27 @@ test('plays with a touch, even on a silent iPhone', () => open(async (page) => {
   assert.equal(await page.evaluate(() => navigator.audioSession.type), 'playback');
 }, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
 
+test('fits on a phone, with the beats and the sound in panels', () => open(async (page) => {
+  const fits = () => page.evaluate(() => {
+    const { scrollWidth, scrollHeight, clientWidth, clientHeight } = document.documentElement;
+    return scrollWidth <= clientWidth && scrollHeight <= clientHeight;
+  });
+  for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    assert.ok(await fits(), JSON.stringify(viewport));
+    assert.ok((await page.locator('#dial').boundingBox()).width > 150);
+  }
+  await page.getByRole('button', { name: 'Beats' }).tap();
+  await page.getByRole('button', { name: 'Bossa Nova' }).tap();
+  await page.locator('#beat-name', { hasText: 'Bossa Nova' }).waitFor();
+  await page.locator('#beats-panel').waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Sound' }).tap();
+  await page.locator('#kit').selectOption('Black_Pearl_5pc');
+  await page.locator('#sound-panel').getByRole('button', { name: 'Close' }).tap();
+  await page.locator('#main').tap();
+  await status(page, 'Playing');
+}, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
+
 test('resumes the audio at the next touch when the system stopped it', () => open(async (page) => {
   await page.locator('#main').tap();
   await status(page, 'Playing');
@@ -128,6 +150,30 @@ test('starts once when pressed several times before the audio is ready', () => o
   await status(page, 'Intro');
   await faster(page);
   await status(page, 'Playing');
+}));
+
+test('taps the tempo, with a key and with MIDI', () => open(async (page) => {
+  // The times are given, since the test itself is not that regular
+  const bpm = (times, send) => page.evaluate(([all, code]) => {
+    for (const time of all) {
+      for (const [type, data] of [['down', [0x90, 60, 100]], ['up', [0x80, 60, 0]]]) {
+        const event = code ? new KeyboardEvent(`key${type}`, { code, bubbles: true }) : new Event('midimessage');
+        Object.defineProperties(event, { timeStamp: { value: time }, data: { value: data } });
+        code ? document.body.dispatchEvent(event) : window.midiInput.dispatchEvent(event);
+      }
+    }
+    return document.getElementById('bpm').textContent;
+  }, [times, send]);
+  assert.equal(await bpm([1000], 'KeyT'), '120');
+  assert.equal(await bpm([1600, 2210, 2800], 'KeyT'), '100');
+  assert.equal(await bpm([9000], 'KeyT'), '100'); // Too late, so it starts again
+  assert.equal(await bpm([9400], 'KeyT'), '150');
+  assert.equal(await bpm([9410], 'KeyT'), '240');
+
+  await page.getByRole('button', { name: 'Connect MIDI' }).click();
+  await page.getByRole('button', { name: 'Learn: Tap tempo' }).click();
+  await bpm([20000]);
+  assert.equal(await bpm([30000, 30750, 31500]), '80');
 }));
 
 test('goes on with another beat', () => open(async (page) => {
@@ -165,6 +211,7 @@ test('learns the MIDI messages, and remembers them', () => open(async (page) => 
   await send(0x99, 36, 100);
   await send(0x89, 36, 0);
   await page.locator('#mappings', { hasText: 'Note C2, channel 10' }).waitFor();
+  await page.locator('#midi').getByRole('button', { name: 'Close' }).click();
   await faster(page);
   await status(page, 'Playing');
   await send(0xb0, 64, 127);
@@ -178,12 +225,13 @@ test('learns the MIDI messages, and remembers them', () => open(async (page) => 
   await status(page, 'Fill');
 
   // The same message moves to the other switch
+  await page.getByRole('button', { name: 'Connect MIDI' }).click();
   await page.getByRole('button', { name: 'Learn: Accent switch' }).click();
   await send(0x99, 36, 100);
   assert.match(await page.locator('#mappings tr').first().textContent(), /Not set/);
 
   await page.reload();
-  assert.match(await page.locator('#mappings tr').last().textContent(), /Note C2, channel 10/);
+  assert.match(await page.locator('#mappings tr').nth(1).textContent(), /Note C2, channel 10/);
 }));
 
 test('plays all the kits', () => open(async (page) => {

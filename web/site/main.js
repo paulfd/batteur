@@ -1,6 +1,6 @@
-// The page: ties the pedal, the beats and the MIDI input to the engine.
+// The page: ties the switches, the beats and the MIDI input to the engine.
 
-import { Drumhead } from './drumhead.js';
+import { Dial } from './dial.js';
 import { Engine } from './engine.js';
 import { MidiInput, describe } from './midi.js';
 
@@ -16,11 +16,13 @@ const KITS = {
 };
 const STATUS = ['Ready', 'Intro', 'Playing', 'Fill', 'Moving on', 'Ending'];
 const STOPPED = 0;
-const CONTROLS = { main: 'Main switch', accent: 'Accent switch' };
-const KEYS = { Space: 'main', KeyA: 'accent' };
+const CONTROLS = { main: 'Main switch', accent: 'Accent switch', tap: 'Tap tempo' };
+const KEYS = { Space: 'main', KeyA: 'accent', KeyT: 'tap' };
+const LONGEST_TAP = 2000; // Between two taps, in milliseconds
+const TAPS = 5; // The tempo is the average between the last ones
 
 const $ = (id) => document.getElementById(id);
-const drumhead = new Drumhead($('drumhead'));
+const dial = new Dial($('dial'));
 
 let beat; // The entry of the current beat in the index
 let beatText; // Its content
@@ -35,7 +37,7 @@ function showError(error) {
 
 const engine = new Engine({
   onstate(state) {
-    drumhead.setState({ ...state, playing: state.status !== STOPPED });
+    dial.setState({ ...state, playing: state.status !== STOPPED });
     showState(state);
   },
   onfail: showError,
@@ -69,14 +71,16 @@ $('kit').addEventListener('change', chooseKit);
 $('room').addEventListener('change', chooseKit);
 chooseKit();
 
-// The pedal
+// The display
 
 function showState({ status: newStatus, part, fill }) {
   status = newStatus;
   const playing = status !== STOPPED;
-  $('lamp').classList.toggle('on', playing);
   $('main').classList.toggle('playing', playing);
-  $('press-action').textContent = playing ? 'Fill' : 'Start';
+  $('main-label').textContent = playing ? 'Fill' : 'Start';
+  if (kitReady)
+    $('main-hint').textContent = playing ? 'Hold for the next part, press twice to end' : 'Press to play the intro';
+
   if (kitReady)
     $('status').textContent = STATUS[status];
 
@@ -94,7 +98,7 @@ function setTempo(bpm) {
   $('bpm').textContent = bpm;
   // The tempo is in quarters
   const [beats, unit] = beat.signature;
-  drumhead.setBarDuration(beats * (4 / unit) * 60 / bpm);
+  dial.setBarDuration(beats * (4 / unit) * 60 / bpm);
 }
 
 // The first bar of the first part
@@ -120,7 +124,7 @@ async function selectBeat(entry) {
   beat = entry;
   beatText = text;
   $('beat-name').textContent = beat.name;
-  drumhead.setBeat(beat.signature[0], previewOf(JSON.parse(text)));
+  dial.setBeat(beat.signature, previewOf(JSON.parse(text)));
   setTempo(Math.round(beat.bpm));
   showState({ status, part: 0, fill: 0 });
 }
@@ -158,12 +162,19 @@ const pressed = new Set();
 const early = new Set(); // Pressed before the audio was ready, and not released yet
 const waiting = new Set(); // To play when the audio is ready
 
-function onSwitch(control, down) {
+function onSwitch(control, down, time) {
   if (pressed.has(control) === down)
     return;
 
   down ? pressed.add(control) : pressed.delete(control);
   $(control).classList.toggle('pressed', down);
+  if (control === 'tap') {
+    if (down)
+      tapTempo(time);
+
+    return;
+  }
+
   const ready = start();
   if (loadedKit && !early.has(control)) {
     press(control, down);
@@ -199,7 +210,7 @@ for (const control of Object.keys(CONTROLS)) {
       return;
 
     button.setPointerCapture(event.pointerId);
-    onSwitch(control, true);
+    onSwitch(control, true, event.timeStamp);
   });
   button.addEventListener('pointerup', () => onSwitch(control, false));
   button.addEventListener('lostpointercapture', () => onSwitch(control, false));
@@ -220,11 +231,11 @@ function controlOfKey({ code, key, target, ctrlKey, metaKey, altKey }) {
   if (ctrlKey || metaKey || altKey)
     return undefined;
 
-  const button = target.closest?.('.switch button');
+  const button = target.closest?.('.switches button, #tap');
   if (button && (code === 'Space' || key === 'Enter'))
     return button.id;
 
-  if (target.closest?.('select') || (code === 'Space' && target.closest?.('button, a')))
+  if (target.closest?.('select, dialog') || (code === 'Space' && target.closest?.('button, a')))
     return undefined;
 
   return KEYS[code];
@@ -241,7 +252,7 @@ addEventListener('keydown', (event) => {
     return;
 
   heldKeys.set(event.code, control);
-  onSwitch(control, true);
+  onSwitch(control, true, event.timeStamp);
 });
 addEventListener('keyup', (event) => {
   const control = heldKeys.get(event.code);
@@ -259,13 +270,65 @@ addEventListener('blur', () => {
   heldKeys.clear();
 });
 
-$('tempo').addEventListener('input', () => {
-  const bpm = Number($('tempo').value);
+function changeTempo(bpm) {
   setTempo(bpm);
   if (loadedKit)
     engine.send('setTempo', bpm);
-});
+}
+
+let taps = [];
+function tapTempo(time) {
+  if (time - taps.at(-1) > LONGEST_TAP)
+    taps = [];
+
+  taps = [...taps, time].slice(-TAPS);
+  if (taps.length < 2)
+    return;
+
+  const { min, max } = $('tempo');
+  const bpm = Math.round(60000 * (taps.length - 1) / (time - taps[0]));
+  changeTempo(Math.min(Math.max(bpm, Number(min)), Number(max)));
+}
+
+$('tempo').addEventListener('input', () => changeTempo(Number($('tempo').value)));
 $('volume').addEventListener('input', () => engine.setVolume(Number($('volume').value)));
+
+// The panels of the small screens
+
+const others = document.querySelectorAll('header, main > :not(.panel)');
+function openPanel(button) {
+  $(button.getAttribute('aria-controls')).classList.add('open');
+  button.setAttribute('aria-expanded', 'true');
+  for (const element of others)
+    element.inert = true;
+
+  document.querySelector('.panel.open .closes-panel').focus();
+  document.querySelector('.panel.open [aria-pressed="true"]')?.scrollIntoView({ block: 'center' });
+}
+
+function closePanel() {
+  const button = document.querySelector('.opens-panel[aria-expanded="true"]');
+  if (!button)
+    return;
+
+  document.querySelector('.panel.open').classList.remove('open');
+  button.setAttribute('aria-expanded', 'false');
+  for (const element of others)
+    element.inert = false;
+
+  button.focus();
+}
+
+for (const button of document.querySelectorAll('.opens-panel'))
+  button.addEventListener('click', () => openPanel(button));
+
+for (const button of document.querySelectorAll('.closes-panel'))
+  button.addEventListener('click', closePanel);
+
+addEventListener('keydown', ({ key }) => key === 'Escape' && closePanel());
+// The panels are in the page itself on a larger screen
+matchMedia('(min-width: 62.01rem)').addEventListener('change', closePanel);
+$('about-open').addEventListener('click', () => $('about').showModal());
 
 // The beats
 
@@ -285,7 +348,10 @@ function showBeats(beats) {
       button.dataset.file = entry.file;
       details.textContent = `${signature === '4/4' ? '' : `${signature} at `}${Math.round(entry.bpm)}`;
       button.append(entry.name, details);
-      button.addEventListener('click', () => choose(entry));
+      button.addEventListener('click', () => {
+        choose(entry);
+        closePanel();
+      });
       return button;
     }));
     return section;
@@ -325,7 +391,7 @@ function showMappings() {
     const learning = midi.learning === control;
     value.textContent = learning ? 'Press your pedal or a key…' : describe(midi.mappings[control]);
     const addAction = (text, action) => {
-      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
+      const button = Object.assign(document.createElement('button'), { type: 'button', className: 'outline', textContent: text });
       button.setAttribute('aria-label', `${text}: ${label}`);
       button.addEventListener('click', action);
       actions.append(button);
@@ -341,19 +407,23 @@ function showMappings() {
 
 $('device').addEventListener('change', () => { midi.device = $('device').value; });
 $('connect').addEventListener('click', async () => {
+  $('midi').showModal();
+  if (!MidiInput.supported || midi.access)
+    return;
+
   start(); // The messages cannot start the audio, but this click can
   try {
     await midi.connect();
-    $('midi-connect').hidden = true;
+    $('midi-hint').hidden = true;
     $('midi-panel').hidden = false;
   } catch {
     $('midi-hint').textContent = 'The browser did not give access to MIDI. Allow it in the settings of this site, then try again.';
   }
 });
-if (!MidiInput.supported) {
-  $('connect').disabled = true;
-  $('midi-hint').textContent = 'This browser cannot use MIDI devices. Chrome, Edge and Firefox can.';
-}
+$('midi').addEventListener('close', () => midi.learn(null));
+if (!MidiInput.supported)
+  $('midi-hint').textContent = 'This browser cannot use MIDI devices. Chrome, Edge and Firefox can, on a computer or on Android.';
+
 showMappings();
 
 try {
@@ -364,6 +434,9 @@ try {
   const beats = await response.json();
   showBeats(beats);
   choose(beats.find(({ file }) => file === FIRST_BEAT) ?? beats[0]);
+  // Not with scrollIntoView(), which can scroll the page too
+  const current = document.querySelector('.beats [aria-pressed="true"]');
+  $('beats-panel').scrollTop = current.offsetTop - $('beats-panel').offsetTop - $('beats-panel').clientHeight / 2;
 } catch (error) {
   showError(error);
 }
