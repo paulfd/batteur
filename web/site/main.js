@@ -509,7 +509,8 @@ addEventListener('keydown', ({ key }) => {
 });
 // The panels are in the page itself on a larger screen
 matchMedia('(min-width: 62.01rem)').addEventListener('change', closePanel);
-$('about-open').addEventListener('click', () => $('about').showModal());
+for (const button of document.querySelectorAll('.opens-about'))
+  button.addEventListener('click', () => $('about').showModal());
 
 // The beats
 

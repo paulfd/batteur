@@ -91,7 +91,12 @@ test('follows the gestures on the main switch', () => open(async (page) => {
 
   await page.waitForTimeout(800); // Not to press twice
   await main.hover();
+  const held = () => main.evaluate((button) => parseFloat(getComputedStyle(button).getPropertyValue('--held')));
   await page.mouse.down();
+  await page.waitForTimeout(100);
+  assert.equal(await held(), 0); // It could still be a short press
+  await page.waitForTimeout(400);
+  assert.ok(await held() > 0);
   await page.locator('#parts .coming', { hasText: 'Ride 2' }).waitFor();
   await page.locator('#main-label', { hasText: 'Release for Ride 2' }).waitFor();
   await page.mouse.up();
@@ -116,7 +121,7 @@ test('stops the sound at once, with the button and with Escape', () => open(asyn
     await status(page, 'Intro');
     await page.waitForFunction(() => window.peak() > 0.01);
     // Escape closes the dialog first
-    await page.locator('#about-open').click();
+    await page.getByRole('button', { name: 'About and credits' }).click();
     await page.keyboard.press('Escape');
     await page.locator('#about').waitFor({ state: 'hidden' });
     await page.waitForTimeout(100);
@@ -230,7 +235,7 @@ test('keeps the space bar for the main switch after a click elsewhere', () => op
 
   // With the keyboard alone, the space bar still acts on the focused control
   await page.keyboard.press('Shift');
-  await page.locator('#about-open').focus();
+  await page.getByRole('button', { name: 'About and credits' }).focus();
   await page.keyboard.press('Space');
   await page.locator('#about').waitFor();
 }));
@@ -334,13 +339,26 @@ test('stays at a sensible size on a large screen', () => open(async (page) => {
   const { x, y, width, height } = await page.locator('body').boundingBox();
   assert.ok(width <= 1200 && height <= 800, `${width} x ${height}`);
   assert.ok(Math.abs(x - (2560 - width) / 2) <= 1 && Math.abs(y - (1300 - height) / 2) <= 1);
-  await page.locator('#tempo').fill('288');
-  assert.ok(await page.locator('#bpm').evaluate((input) => {
-    const context = new OffscreenCanvas(1, 1).getContext('2d');
-    context.font = getComputedStyle(input).font;
-    return context.measureText('288').width + 4 < input.clientWidth;
-  }));
 }, { viewport: { width: 2560, height: 1300 } }));
+
+test('has room for all the tempos', () => open(async (page) => {
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const room = await page.locator('#bpm').evaluate((input) => {
+      const { fontFamily, fontSize, fontWeight, fontVariantNumeric } = getComputedStyle(input);
+      const text = document.createElement('span');
+      Object.assign(text.style, { position: 'absolute', fontFamily, fontSize, fontWeight, fontVariantNumeric });
+      document.body.append(text);
+      const widths = Array.from({ length: 281 }, (_, index) => {
+        text.textContent = 20 + index;
+        return text.getBoundingClientRect().width;
+      });
+      text.remove();
+      return input.clientWidth - Math.max(...widths);
+    });
+    assert.ok(room >= 8, `${room} pixels left at ${width}`);
+  }
+}));
 
 test('sets the tempo with the buttons and the keyboard', () => open(async (page) => {
   const bpm = page.locator('#bpm');
