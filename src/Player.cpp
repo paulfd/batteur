@@ -537,7 +537,7 @@ double Player::getBarPosition() const noexcept
     if (!currentBeat)
         return {};   
 
-    return std::fmod(this->position * 4.0 / currentBeat->signature.denom, 
+    return std::fmod(this->position * currentBeat->signature.denom / 4.0, 
         static_cast<double>(currentBeat->signature.num));
 }
 

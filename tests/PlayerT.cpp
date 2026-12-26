@@ -1116,6 +1116,21 @@ TEST_CASE("[Player] The sequence position tracks the bar")
     }
 }
 
+TEST_CASE("[Player] The bar position counts the beats of the time signature")
+{
+    auto beat = makeBeat();
+    beat.quartersPerBar = 3.0;
+    beat.signature = { 6, 8 };
+    Fixture fixture { beat };
+    fixture.startAndSettle();
+
+    fixture.recorder.run(fixture.player, samplesPerQuarter * 2);
+    const auto position = fixture.player.getSequencePosition();
+    REQUIRE( position > 1.5 );
+    REQUIRE( position < 2.5 );
+    REQUIRE( fixture.player.getBarPosition() == Approx(2.0 * position).margin(1e-9) );
+}
+
 TEST_CASE("[Player] Suspending the callback freezes the transport")
 {
     auto beat = makeBeat();

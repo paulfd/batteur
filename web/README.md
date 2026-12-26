@@ -1,0 +1,47 @@
+# batteur on the web
+
+A page to play with batteur in a browser: <https://paulfd.github.io/batteur/>.
+batteur and [sfizz](https://github.com/sfztools/sfizz) are compiled together to WebAssembly and run on
+the audio thread, so that the notes fall at the right sample. The page plays the
+[bundled beats](../beats) on the [AVL Drumkits Balanced](site/kits/README.md).
+
+The main switch follows the same gestures as the one of the LV2 plug-in, and the accent switch plays the
+accent of the part. A MIDI pedal or keyboard can press them, in the browsers with
+[Web MIDI](https://caniuse.com/midi). "Learn" maps the next note or controller to a switch.
+
+## Build
+
+Install the [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html), version 7.0.5, and
+activate it. Then, with CMake 3.23+ and Node.js:
+
+```sh
+cd web
+emcmake cmake -S . -B build -G Ninja
+cmake --build build
+npm start
+```
+
+The site is in `web/build/site`, and `npm start` serves it on <http://localhost:8000>. It is a set of static
+files, so any host works.
+
+To run the tests, which play the site in a browser:
+
+```sh
+npm install
+npx playwright install chromium
+npm test
+```
+
+| File | Role |
+| :--- | :--- |
+| `src/engine.cpp` | The functions around batteur and sfizz that the audio thread calls |
+| `site/processor.js` | Runs them on the audio thread, and reads the gestures on the switches |
+| `site/engine.js` | Downloads the kits, and talks to the audio thread |
+| `site/main.js`, `site/drumhead.js`, `site/midi.js` | The page, the drawing of the bar, and the MIDI input |
+| `list-beats.mjs` | Copies the beats to the site, with their index |
+
+## Publication
+
+The [web workflow](../.github/workflows/web.yml) publishes `master` to GitHub Pages through the `gh-pages`
+branch, and each pull request from this repository to a folder of it. A pull request from a fork is only
+built and tested. The Pages settings of the repository have to deploy from the root of the `gh-pages` branch.
