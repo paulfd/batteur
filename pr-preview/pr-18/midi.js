@@ -4,6 +4,7 @@
 // or null for any.
 
 const STORAGE_KEY = 'batteur.midi';
+const DEVICE_KEY = 'batteur.midi.device'; // Exists once the visitor has connected
 const DEFAULT_MAPPINGS = {
   main: { type: 'cc', number: 64, channel: null }, // The usual sustain pedal
   accent: null,
@@ -16,6 +17,22 @@ function restore() {
     return { ...DEFAULT_MAPPINGS, ...JSON.parse(localStorage.getItem(STORAGE_KEY)) };
   } catch {
     return { ...DEFAULT_MAPPINGS };
+  }
+}
+
+function save(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // It lasts as long as the page then
+  }
+}
+
+function restoreDevice() {
+  try {
+    return localStorage.getItem(DEVICE_KEY);
+  } catch {
+    return null;
   }
 }
 
@@ -36,20 +53,48 @@ export class MidiInput {
    * @param {(control: string, pressed: boolean, time: number) => void} callbacks.onswitch
    * @param {(names: { id, name }[]) => void} callbacks.ondevices
    * @param {() => void} callbacks.onmappings the mappings or the learning changed
+   * @param {() => void} callbacks.onactivity a message that could act on a switch came in
    * @param {(text: string) => void} callbacks.onmessage a message came in
    */
   constructor(callbacks) {
     Object.assign(this, callbacks);
     this.mappings = restore();
-    this.device = ''; // All of them
+    this.device = restoreDevice() ?? ''; // All of them when empty
     this.learning = null; // The switch that waits for a message
     this.receive = this.receive.bind(this);
   }
 
   static get supported() { return 'requestMIDIAccess' in navigator; }
 
+  /**
+   * Connect again without a question, if the visitor did in an earlier visit.
+   *
+   * @returns {Promise<boolean>} whether it could
+   */
+  async reconnect() {
+    if (!MidiInput.supported || restoreDevice() === null)
+      return false;
+
+    try {
+      const { state } = await navigator.permissions.query({ name: 'midi' });
+      if (state !== 'granted')
+        return false;
+
+      await this.connect();
+      return true;
+    } catch {
+      return false; // Not all the browsers know this permission
+    }
+  }
+
+  choose(device) {
+    this.device = device;
+    save(DEVICE_KEY, device);
+  }
+
   async connect() {
     this.access = await navigator.requestMIDIAccess();
+    save(DEVICE_KEY, this.device);
     this.access.addEventListener('statechange', () => this.update());
     this.update();
   }
@@ -64,7 +109,7 @@ export class MidiInput {
   }
 
   receive({ data, target, timeStamp }) {
-    if (this.device && target?.id !== this.device)
+    if (this.device && this.access.inputs.has(this.device) && target?.id !== this.device)
       return;
 
     const kind = data[0] & 0xf0;
@@ -82,6 +127,7 @@ export class MidiInput {
       return;
     }
 
+    this.onactivity();
     if (pressed) {
       this.onmessage(describe({ type, number, channel }));
       if (this.learning) {
@@ -111,11 +157,7 @@ export class MidiInput {
     }
     this.mappings[control] = mapping;
     this.learning = null;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.mappings));
-    } catch {
-      // The mappings last as long as the page then
-    }
+    save(STORAGE_KEY, JSON.stringify(this.mappings));
     this.onmappings();
   }
 }
