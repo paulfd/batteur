@@ -4,7 +4,9 @@
 #include <batteur.h>
 #include <sfizz.h>
 #include <emscripten/emscripten.h>
+#include <algorithm>
 #include <array>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -15,17 +17,37 @@ constexpr uint8_t defaultAccentNote { 49 };
 constexpr float defaultAccentVelocity { 0.787f };
 
 struct Engine {
-    sfizz_synth_t* synth { nullptr };
+    float sampleRate { 48000.0f };
+    sfizz_synth_t* synth { nullptr }; // Plays the notes
+    sfizz_synth_t* next { nullptr }; // Loads a kit, while the other one plays
+    sfizz_synth_t* previous { nullptr }; // Ends the notes of the previous kit
     sfizz_file_source_t* files { nullptr };
     batteur_player_t* player { nullptr };
     batteur_beat_t* beat { nullptr };
     int accentNote { -1 };
     std::array<std::array<float, blockSize>, 2> output {};
+    std::array<std::array<float, blockSize>, 2> tail {};
     std::array<float, 128> hits {}; // The velocities of the notes since the last read
     std::string text; // Backs the strings given to JavaScript
 };
 
 Engine engine;
+
+sfizz_synth_t* createSynth()
+{
+    sfizz_synth_t* synth = sfizz_create_synth();
+    sfizz_set_sample_rate(synth, engine.sampleRate);
+    sfizz_set_samples_per_block(synth, blockSize);
+    return synth;
+}
+
+void freeSynth(sfizz_synth_t*& synth)
+{
+    if (synth)
+        sfizz_free(synth);
+
+    synth = nullptr;
+}
 
 void playNote(int delay, uint8_t number, float value, void*)
 {
@@ -44,10 +66,9 @@ extern "C" {
 
 EMSCRIPTEN_KEEPALIVE void engine_create(float sampleRate)
 {
-    engine.synth = sfizz_create_synth();
+    engine.sampleRate = sampleRate;
+    engine.synth = createSynth();
     engine.files = sfizz_create_memory_file_source();
-    sfizz_set_sample_rate(engine.synth, sampleRate);
-    sfizz_set_samples_per_block(engine.synth, blockSize);
 
     engine.player = batteur_new();
     batteur_set_sample_rate(engine.player, sampleRate);
@@ -66,13 +87,30 @@ EMSCRIPTEN_KEEPALIVE void engine_remove_file(const char* path)
     sfizz_remove_memory_file(engine.files, path);
 }
 
+EMSCRIPTEN_KEEPALIVE void engine_prepare_kit()
+{
+    freeSynth(engine.next);
+    engine.next = createSynth();
+}
+
 /**
- * Load an SFZ file that was added. Unless it returns false, engine_missing_files()
- * tells the samples to add before loading it again.
+ * Load an SFZ file that was added, with the samples that were added. Loading it again
+ * with more samples only reads the new ones, so that a kit can load in short steps.
  */
 EMSCRIPTEN_KEEPALIVE bool engine_load_kit(const char* path)
 {
-    return sfizz_load_file_from_source(engine.synth, path, engine.files);
+    return sfizz_load_file_from_source(engine.next, path, engine.files);
+}
+
+/**
+ * Play the next notes with the kit that was loaded.
+ */
+EMSCRIPTEN_KEEPALIVE void engine_use_kit()
+{
+    freeSynth(engine.previous);
+    engine.previous = engine.synth;
+    engine.synth = engine.next;
+    engine.next = nullptr;
 }
 
 /**
@@ -81,9 +119,9 @@ EMSCRIPTEN_KEEPALIVE bool engine_load_kit(const char* path)
 EMSCRIPTEN_KEEPALIVE const char* engine_missing_files()
 {
     engine.text.clear();
-    const int count = static_cast<int>(sfizz_get_num_missing_files(engine.synth));
+    const int count = static_cast<int>(sfizz_get_num_missing_files(engine.next));
     for (int i = 0; i < count; ++i) {
-        engine.text += sfizz_get_missing_file(engine.synth, i);
+        engine.text += sfizz_get_missing_file(engine.next, i);
         engine.text += '\n';
     }
 
@@ -146,6 +184,16 @@ EMSCRIPTEN_KEEPALIVE void engine_render()
     batteur_tick(engine.player, blockSize);
     float* channels[] { engine.output[0].data(), engine.output[1].data() };
     sfizz_render_block(engine.synth, channels, 2, blockSize);
+    if (!engine.previous)
+        return;
+
+    float* tails[] { engine.tail[0].data(), engine.tail[1].data() };
+    sfizz_render_block(engine.previous, tails, 2, blockSize);
+    for (size_t c = 0; c < engine.output.size(); ++c)
+        std::transform(engine.output[c].begin(), engine.output[c].end(), engine.tail[c].begin(), engine.output[c].begin(), std::plus<float>());
+
+    if (sfizz_get_num_active_voices(engine.previous) == 0)
+        freeSynth(engine.previous);
 }
 
 }

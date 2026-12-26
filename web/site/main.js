@@ -27,6 +27,7 @@ const dial = new Dial($('dial'));
 let beat; // The entry of the current beat in the index
 let beatText; // Its content
 let status = STOPPED;
+let chosenTempo = null; // By the visitor, for all the beats
 let kitReady = false;
 
 function showError(error) {
@@ -99,6 +100,9 @@ function setTempo(bpm) {
   // The tempo is in quarters
   const [beats, unit] = beat.signature;
   dial.setBarDuration(beats * (4 / unit) * 60 / bpm);
+  const own = Math.round(beat.bpm);
+  $('reset-tempo').classList.toggle('unused', chosenTempo === null);
+  $('reset-tempo').title = `Back to the tempo of the beat, ${own}`;
 }
 
 // The first bar of the first part
@@ -118,14 +122,15 @@ async function selectBeat(entry) {
   if (entry !== selected)
     return; // Another one was chosen since
 
+  const bpm = chosenTempo ?? Math.round(entry.bpm);
   if (loadedKit)
-    await engine.request('loadBeat', [entry.file, text]);
+    await engine.request('loadBeat', [entry.file, text, bpm]);
 
   beat = entry;
   beatText = text;
   $('beat-name').textContent = beat.name;
   dial.setBeat(beat.signature, previewOf(JSON.parse(text)));
-  setTempo(Math.round(beat.bpm));
+  setTempo(chosenTempo ?? Math.round(beat.bpm));
   showState({ status, part: 0, fill: 0 });
 }
 
@@ -151,8 +156,7 @@ function start() {
     await started;
     await selection;
     loadedKit = true;
-    await engine.request('loadBeat', [beat.file, beatText]);
-    engine.send('setTempo', Number($('tempo').value));
+    await engine.request('loadBeat', [beat.file, beatText, Number($('tempo').value)]);
   })();
   starting.catch(showError);
   return starting;
@@ -226,6 +230,18 @@ for (const type of ['touchend', 'click']) {
   }, { capture: true, passive: true });
 }
 
+// A control that was clicked would keep the focus, and take the space bar from the
+// main switch. The focus only matters to those who move it with the keyboard.
+let withPointer = false;
+addEventListener('pointerdown', () => { withPointer = true; }, true);
+addEventListener('keydown', () => { withPointer = false; }, true);
+function releaseFocus({ target }) {
+  if (withPointer && !target.closest('dialog, .panel.open'))
+    document.activeElement?.blur();
+}
+addEventListener('click', (event) => event.target.closest('select') || releaseFocus(event));
+addEventListener('change', releaseFocus);
+
 // The keys act on the switches from anywhere, but keep working in the controls
 function controlOfKey({ code, key, target, ctrlKey, metaKey, altKey }) {
   if (ctrlKey || metaKey || altKey)
@@ -235,7 +251,7 @@ function controlOfKey({ code, key, target, ctrlKey, metaKey, altKey }) {
   if (button && (code === 'Space' || key === 'Enter'))
     return button.id;
 
-  if (target.closest?.('select, dialog') || (code === 'Space' && target.closest?.('button, a')))
+  if (target.closest?.('select, dialog') || (code === 'Space' && target.closest?.('button, a, [type="checkbox"]')))
     return undefined;
 
   return KEYS[code];
@@ -271,6 +287,11 @@ addEventListener('blur', () => {
 });
 
 function changeTempo(bpm) {
+  chosenTempo = bpm;
+  applyTempo(bpm);
+}
+
+function applyTempo(bpm) {
   setTempo(bpm);
   if (loadedKit)
     engine.send('setTempo', bpm);
@@ -290,6 +311,11 @@ function tapTempo(time) {
   changeTempo(Math.min(Math.max(bpm, Number(min)), Number(max)));
 }
 
+$('reset-tempo').addEventListener('click', () => {
+  chosenTempo = null;
+  taps = [];
+  applyTempo(Math.round(beat.bpm));
+});
 $('tempo').addEventListener('input', () => changeTempo(Number($('tempo').value)));
 $('volume').addEventListener('input', () => engine.setVolume(Number($('volume').value)));
 

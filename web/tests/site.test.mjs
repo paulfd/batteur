@@ -138,6 +138,47 @@ test('resumes the audio at the next touch when the system stopped it', () => ope
   await page.waitForFunction(() => window.analyser.context.state === 'running');
 }, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
 
+test('keeps the space bar for the main switch after a click elsewhere', () => open(async (page) => {
+  await page.locator('#main').click();
+  await status(page, 'Intro');
+  await page.getByRole('button', { name: 'Rock Half-Time' }).click();
+  await page.locator('#beat-name', { hasText: 'Rock Half-Time' }).waitFor();
+  await faster(page);
+  await status(page, 'Playing');
+  const clicks = [
+    async () => {
+      await page.getByRole('button', { name: 'Rock Half-Time' }).click();
+      await status(page, 'Intro');
+      await faster(page);
+    },
+    () => page.locator('#tap').click(),
+    () => page.locator('#accent').click(),
+    () => page.locator('#room').click(),
+    async () => {
+      // The list opens outside of the page, so only the last click tells that it's the mouse
+      await page.locator('#volume').click();
+      await page.locator('#kit').focus();
+      await page.locator('#kit').selectOption('Black_Pearl_5pc');
+    },
+  ];
+  for (const click of clicks) {
+    await click();
+    await status(page, 'Playing');
+    await page.waitForTimeout(800); // Not to press twice
+    await page.keyboard.press('Space');
+    await status(page, 'Fill');
+    await faster(page);
+    await status(page, 'Playing');
+  }
+  assert.ok(await page.locator('#room').isChecked());
+
+  // With the keyboard alone, the space bar still acts on the focused control
+  await page.keyboard.press('Shift');
+  await page.locator('#room').focus();
+  await page.keyboard.press('Space');
+  assert.ok(!await page.locator('#room').isChecked());
+}));
+
 test('starts once when pressed several times before the audio is ready', () => open(async (page) => {
   await page.evaluate(() => {
     const main = document.getElementById('main');
@@ -184,6 +225,26 @@ test('goes on with another beat', () => open(async (page) => {
   assert.equal(await page.locator('#bpm').textContent(), '120');
   await faster(page);
   await status(page, 'Playing');
+}));
+
+test('keeps the tempo of the visitor for the other beats, until the reset', () => open(async (page) => {
+  const bpm = () => page.locator('#bpm').textContent();
+  const choose = async (name) => {
+    await page.getByRole('button', { name }).click();
+    await page.locator('#beat-name', { hasText: name }).waitFor();
+  };
+  const reset = page.locator('#reset-tempo');
+  await choose('Bossa Nova');
+  assert.equal(await bpm(), '127');
+  await reset.waitFor({ state: 'hidden' });
+  await page.locator('#tempo').fill('200');
+  await choose('Reggae');
+  assert.equal(await bpm(), '200');
+  await reset.click();
+  assert.equal(await bpm(), '78');
+  await reset.waitFor({ state: 'hidden' });
+  await choose('Samba');
+  assert.equal(await bpm(), '116');
 }));
 
 test('loads all the beats', () => open(async (page) => {
