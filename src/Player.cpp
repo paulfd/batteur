@@ -112,6 +112,7 @@ void Player::_fillIn()
     queuedSequences.push_back(&currentBeat->parts[partIndex].fills[fillIndex]);
     queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
     state = State::Fill;
+    playedFill = fillIndex;
     fillIndex = (fillIndex + 1) % currentBeat->parts[partIndex].fills.size();
 }
 
@@ -121,6 +122,7 @@ void Player::_playBreak()
         return;
 
     queuedSequences.push_back(&*currentBeat->breakFill);
+    playedFill = -1;
     queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
     state = State::Fill;
 }
@@ -548,7 +550,7 @@ int Player::getPartIndex() const noexcept
 
 int Player::getFillIndex() const noexcept
 {
-    return fillIndex;
+    return state == State::Fill && playedFill >= 0 ? playedFill : fillIndex;
 }
 
 void Player::suspendCallback() noexcept

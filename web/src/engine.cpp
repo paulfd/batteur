@@ -24,6 +24,10 @@ struct Engine {
     sfizz_file_source_t* files { nullptr };
     batteur_player_t* player { nullptr };
     batteur_beat_t* beat { nullptr };
+    batteur_beat_t* nextBeat { nullptr }; // Replaces the other one on the next bar line
+    double nextTempo { 120.0 };
+    int delay { 0 }; // Where batteur is in the block
+    bool silencing { false };
     int accentNote { -1 };
     std::array<std::array<float, blockSize>, 2> output {};
     std::array<std::array<float, blockSize>, 2> tail {};
@@ -51,6 +55,7 @@ void freeSynth(sfizz_synth_t*& synth)
 
 void playNote(int delay, uint8_t number, float value, void*)
 {
+    delay += engine.delay;
     if (value > 0.0f) {
         sfizz_send_hd_note_on(engine.synth, delay, number, value);
         if (number < engine.hits.size())
@@ -58,6 +63,71 @@ void playNote(int delay, uint8_t number, float value, void*)
     } else {
         sfizz_send_hd_note_off(engine.synth, delay, number, 0.0f);
     }
+}
+
+void loadNextBeat()
+{
+    batteur_load(engine.player, engine.nextBeat);
+    batteur_set_tempo(engine.player, engine.nextTempo);
+    batteur_free_beat(engine.beat);
+    engine.beat = engine.nextBeat;
+    engine.nextBeat = nullptr;
+}
+
+int samplesToBarLine()
+{
+    const double beats = batteur_get_time_numerator(engine.beat) - batteur_get_bar_position(engine.player);
+    const double quarters = beats * 4.0 / batteur_get_time_denominator(engine.beat);
+    return static_cast<int>(quarters * 60.0 / batteur_get_tempo(engine.player) * engine.sampleRate);
+}
+
+void tick()
+{
+    const auto status = batteur_get_status(engine.player);
+    if (engine.nextBeat && status == BATTEUR_STOPPED)
+        loadNextBeat();
+
+    // An ending goes on up to its last note
+    const bool changesBeat = engine.nextBeat && status != BATTEUR_ENDING;
+    const int barLine = changesBeat ? samplesToBarLine() : blockSize;
+    if (barLine >= blockSize) {
+        batteur_tick(engine.player, blockSize);
+        return;
+    }
+
+    if (barLine > 0)
+        batteur_tick(engine.player, barLine);
+
+    loadNextBeat();
+    batteur_start(engine.player);
+    engine.delay = barLine;
+    batteur_tick(engine.player, blockSize - barLine);
+    engine.delay = 0;
+}
+
+void addPrevious()
+{
+    float* tails[] { engine.tail[0].data(), engine.tail[1].data() };
+    sfizz_render_block(engine.previous, tails, 2, blockSize);
+    for (size_t c = 0; c < engine.output.size(); ++c)
+        std::transform(engine.output[c].begin(), engine.output[c].end(), engine.tail[c].begin(), engine.output[c].begin(), std::plus<float>());
+
+    if (sfizz_get_num_active_voices(engine.previous) == 0)
+        freeSynth(engine.previous);
+}
+
+void silence()
+{
+    // A short fade avoids a click
+    for (auto& channel : engine.output) {
+        for (int i = 0; i < blockSize; ++i)
+            channel[i] *= 1.0f - static_cast<float>(i + 1) / blockSize;
+    }
+
+    batteur_all_off(engine.player);
+    sfizz_all_sound_off(engine.synth);
+    freeSynth(engine.previous);
+    engine.silencing = false;
 }
 
 }
@@ -130,27 +200,47 @@ EMSCRIPTEN_KEEPALIVE const char* engine_missing_files()
 
 // The beat
 
-EMSCRIPTEN_KEEPALIVE bool engine_load_beat(const char* name, const char* json)
+EMSCRIPTEN_KEEPALIVE void engine_cancel_beat()
+{
+    if (engine.nextBeat)
+        batteur_free_beat(engine.nextBeat);
+
+    engine.nextBeat = nullptr;
+}
+
+/**
+ * Load a beat. If another one plays, the new one starts on the next bar line.
+ */
+EMSCRIPTEN_KEEPALIVE bool engine_load_beat(const char* name, const char* json, double bpm)
 {
     batteur_beat_t* beat = batteur_load_beat_from_string(name, json);
     if (!beat)
         return false;
 
-    if (!batteur_load(engine.player, beat)) {
+    if (batteur_get_total_parts(beat) == 0) {
         batteur_free_beat(beat);
         return false;
     }
 
-    batteur_free_beat(engine.beat);
-    engine.beat = beat;
+    engine_cancel_beat();
+    engine.nextBeat = beat;
+    engine.nextTempo = bpm;
     return true;
 }
+
+EMSCRIPTEN_KEEPALIVE bool engine_beat_waits() { return engine.nextBeat != nullptr; }
 
 EMSCRIPTEN_KEEPALIVE void engine_start() { batteur_start(engine.player); }
 EMSCRIPTEN_KEEPALIVE void engine_fill_in() { batteur_fill_in(engine.player); }
 EMSCRIPTEN_KEEPALIVE void engine_next() { batteur_next(engine.player); }
 EMSCRIPTEN_KEEPALIVE void engine_end() { batteur_stop(engine.player); }
-EMSCRIPTEN_KEEPALIVE void engine_set_tempo(double bpm) { batteur_set_tempo(engine.player, bpm); }
+EMSCRIPTEN_KEEPALIVE void engine_silence() { engine.silencing = true; }
+
+EMSCRIPTEN_KEEPALIVE void engine_set_tempo(double bpm, double nextBpm)
+{
+    batteur_set_tempo(engine.player, bpm);
+    engine.nextTempo = nextBpm;
+}
 
 EMSCRIPTEN_KEEPALIVE void engine_accent(bool pressed)
 {
@@ -170,6 +260,7 @@ EMSCRIPTEN_KEEPALIVE void engine_accent(bool pressed)
 }
 
 EMSCRIPTEN_KEEPALIVE int engine_status() { return batteur_get_status(engine.player); }
+EMSCRIPTEN_KEEPALIVE int engine_total_parts() { return batteur_get_total_parts(engine.beat); }
 EMSCRIPTEN_KEEPALIVE int engine_part() { return batteur_get_part_index(engine.player); }
 EMSCRIPTEN_KEEPALIVE int engine_fill() { return batteur_get_fill_index(engine.player); }
 EMSCRIPTEN_KEEPALIVE double engine_bar_position() { return batteur_get_bar_position(engine.player); }
@@ -181,19 +272,14 @@ EMSCRIPTEN_KEEPALIVE const float* engine_output(int channel) { return engine.out
 
 EMSCRIPTEN_KEEPALIVE void engine_render()
 {
-    batteur_tick(engine.player, blockSize);
+    tick();
     float* channels[] { engine.output[0].data(), engine.output[1].data() };
     sfizz_render_block(engine.synth, channels, 2, blockSize);
-    if (!engine.previous)
-        return;
+    if (engine.previous)
+        addPrevious();
 
-    float* tails[] { engine.tail[0].data(), engine.tail[1].data() };
-    sfizz_render_block(engine.previous, tails, 2, blockSize);
-    for (size_t c = 0; c < engine.output.size(); ++c)
-        std::transform(engine.output[c].begin(), engine.output[c].end(), engine.tail[c].begin(), engine.output[c].begin(), std::plus<float>());
-
-    if (sfizz_get_num_active_voices(engine.previous) == 0)
-        freeSynth(engine.previous);
+    if (engine.silencing)
+        silence();
 }
 
 }

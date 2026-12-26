@@ -326,7 +326,7 @@ TEST_CASE("[Wrapper] Running the transport through every state")
     batteur_fill_in(fixture.player);
     batteur_tick(fixture.player, 64);
     REQUIRE( batteur_get_status(fixture.player) == BATTEUR_FILL_IN );
-    REQUIRE( batteur_get_fill_index(fixture.player) == 1 );
+    REQUIRE( batteur_get_fill_index(fixture.player) == 0 );
     fixture.tick(2 * samplesPerBar);
     REQUIRE( batteur_get_status(fixture.player) == BATTEUR_PLAYING );
     REQUIRE( fixture.collector.heard(38) );

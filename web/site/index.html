@@ -13,42 +13,49 @@
 </head>
 <body>
   <header>
-    <h1>batteur</h1>
+    <div class="title">
+      <h1>batteur</h1>
+      <p>A drummer that follows your foot. <a href="https://github.com/paulfd/batteur">Get the LV2 plug-in</a></p>
+    </div>
     <!-- Small screens only show one of the panels at a time -->
     <button class="outline opens-panel" type="button" aria-controls="beats-panel" aria-expanded="false">Beats</button>
     <button class="outline opens-panel" type="button" aria-controls="sound-panel" aria-expanded="false">Sound</button>
-    <button id="connect" class="outline" type="button" aria-label="Connect MIDI"><span class="wide">Connect </span>MIDI</button>
+    <button id="connect" class="outline" type="button"><i id="midi-light" class="light" hidden></i><span id="connect-label"><span class="wide">Connect </span>MIDI</span></button>
   </header>
 
   <main>
     <section id="beats-panel" class="panel" aria-label="Beats">
-      <div class="closing"><button class="outline closes-panel" type="button">Close</button></div>
+      <div class="panel-title"><h2>Beats</h2><span class="unit">bpm</span><button class="outline closes-panel" type="button">Close</button></div>
       <div id="beats" class="beats"></div>
     </section>
 
     <div class="dial">
       <canvas id="dial" aria-hidden="true"></canvas>
       <p class="center"><strong id="status" role="status">Loading</strong><span id="count"></span></p>
+      <button id="stop" class="outline" type="button" hidden>Stop <kbd>Esc</kbd></button>
     </div>
 
     <section class="now" aria-label="Now">
-      <div class="beat"><small>Beat</small><h2 id="beat-name">&nbsp;</h2></div>
-      <div class="part"><small>Part</small><p id="beat-part">&nbsp;</p></div>
+      <div class="beat"><small>Beat</small><h2 id="beat-name">&nbsp;</h2><p id="beat-next" role="status"></p></div>
+      <div class="parts"><small>Parts</small><ol id="parts" aria-label="Parts"></ol></div>
       <div class="tempo">
         <label for="tempo">Tempo</label>
         <span class="value">
-          <output id="bpm" for="tempo">120</output>
+          <svg class="quarter" viewBox="0 0 12 24" role="img" aria-label="Quarter notes per minute"><ellipse cx="4.5" cy="19" rx="4" ry="3" transform="rotate(-20 4.5 19)"/><path d="M7.5 18V3"/></svg>
+          <button id="slower" class="step" type="button" aria-label="Slower">−</button>
+          <input id="bpm" type="number" inputmode="numeric" min="20" max="300" value="120" aria-label="Quarter notes per minute">
+          <button id="quicker" class="step" type="button" aria-label="Faster">+</button>
           <button id="reset-tempo" class="unused" type="button" aria-label="Back to the tempo of the beat">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v5h5M5.500 10a7.500 7.500 0 1 1-1 4"/></svg>
           </button>
         </span>
-        <button id="tap" class="outline" type="button">Tap <kbd>T</kbd></button>
-        <input id="tempo" type="range" min="40" max="240" step="1" value="120">
+        <button id="tap" class="outline" type="button" title="Tap once per number of the dial">Tap <kbd>T</kbd></button>
+        <input id="tempo" type="range" min="20" max="300" step="1" value="120">
       </div>
     </section>
 
     <section id="sound-panel" class="panel sound" aria-label="Sound">
-      <div class="closing"><button class="outline closes-panel" type="button">Close</button></div>
+      <div class="panel-title"><h2>Sound</h2><button class="outline closes-panel" type="button">Close</button></div>
       <div>
         <label for="volume">Volume</label>
         <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8">
@@ -59,16 +66,19 @@
         <label class="check"><input id="room" type="checkbox" autocomplete="off"> Room reverb</label>
         <output id="kit-progress" class="kit-progress" for="kit room"></output>
       </div>
-      <ul class="legend" aria-label="Colors of the drums">
-        <li class="cymbals">Cymbals</li><li class="hats">Hats</li><li class="toms">Toms</li><li class="snare">Snare</li><li class="kick">Kick</li>
-      </ul>
       <button id="about-open" class="link" type="button">About and credits</button>
     </section>
 
     <p id="error" class="error" role="alert" hidden></p>
 
     <div class="switches">
-      <button id="main" type="button" aria-describedby="main-hint"><span id="main-label">Start</span><small id="main-hint">Loading the drums</small><kbd>Space</kbd></button>
+      <button id="main" type="button" aria-describedby="main-hint"><span id="main-label">Start</span><small id="main-hint">Loading the drums</small><kbd>Space</kbd>
+        <span id="gestures" class="gestures" hidden>
+          <span id="press"><small>Press</small> Fill</span>
+          <span id="hold"><small>Hold</small> Next part</span>
+          <span id="twice"><small>Press twice</small> End</span>
+        </span>
+      </button>
       <button id="accent" type="button"><span>Accent</span><small>Play a crash on top</small><kbd>A</kbd></button>
     </div>
   </main>

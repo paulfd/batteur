@@ -30,6 +30,7 @@ function fakeDevices() {
   const input = Object.assign(new EventTarget(), { id: 'pedal', name: 'Test pedal', state: 'connected' });
   const access = Object.assign(new EventTarget(), { inputs: new Map([['pedal', input]]) });
   navigator.requestMIDIAccess = async () => access;
+  navigator.permissions.query = async () => ({ state: 'granted' });
   window.midiInput = input;
   window.sendMidi = (...data) => input.dispatchEvent(Object.assign(new Event('midimessage'), { data }));
 
@@ -69,7 +70,9 @@ async function open(run, options) {
 
 const status = (page, text) => page.locator('#status', { hasText: text }).waitFor();
 const count = (page, text) => page.locator('#count', { hasText: text }).waitFor();
+const partIs = (page, text) => page.locator('#parts [aria-current]').getByText(text, { exact: true }).waitFor();
 const faster = (page) => page.locator('#tempo').fill('240');
+const openMidi = (page) => page.locator('#connect').click();
 
 test('follows the gestures on the main switch', () => open(async (page) => {
   const main = page.locator('#main');
@@ -78,20 +81,80 @@ test('follows the gestures on the main switch', () => open(async (page) => {
   await faster(page);
   await status(page, 'Playing');
   assert.ok(await page.evaluate(() => window.peak()) > 0.01);
-  await count(page, 'Part 1 of 4');
+  await partIs(page, 'Ride');
 
   await main.click();
   await status(page, 'Fill');
+  await count(page, '1 of 6');
+  await page.locator('#press.recognized').waitFor();
   await status(page, 'Playing');
 
-  await main.click({ delay: 900 });
+  await page.waitForTimeout(800); // Not to press twice
+  await main.hover();
+  await page.mouse.down();
+  await page.locator('#parts .coming', { hasText: 'Ride 2' }).waitFor();
+  await page.locator('#main-label', { hasText: 'Release for Ride 2' }).waitFor();
+  await page.mouse.up();
   await status(page, 'Moving on');
-  await count(page, 'Part 2 of 4');
+  await page.locator('#hold.recognized').waitFor();
+  await partIs(page, 'Ride 2');
   await status(page, 'Playing');
 
   await main.dblclick();
   await status(page, 'Ending');
+  await page.locator('#twice.recognized').waitFor();
   await status(page, 'Ready');
+}));
+
+test('stops the sound at once, with the button and with Escape', () => open(async (page) => {
+  const stops = [
+    () => page.locator('#stop').click(),
+    () => page.keyboard.press('Escape'),
+  ];
+  await page.locator('#room').click(); // The reverb stops too
+  await page.locator('#kit-progress:empty').waitFor({ state: 'attached' });
+  for (const stop of stops) {
+    await page.locator('#main').click();
+    await status(page, 'Intro');
+    await page.waitForFunction(() => window.peak() > 0.01);
+    // Escape closes the dialog first
+    await page.locator('#about-open').click();
+    await page.keyboard.press('Escape');
+    await page.locator('#about').waitFor({ state: 'hidden' });
+    await page.waitForTimeout(100);
+    await status(page, 'Intro');
+    await stop();
+    await status(page, 'Ready');
+    await page.locator('#stop').waitFor({ state: 'hidden' });
+    await page.waitForTimeout(900); // The length of the analyser
+    assert.ok(await page.evaluate(() => window.peak()) < 0.0001);
+  }
+}));
+
+test('plays a fill when the beat has no other part', () => open(async (page) => {
+  await page.getByRole('button', { name: 'Rock Straight' }).click();
+  await page.locator('#main').click();
+  await faster(page);
+  await status(page, 'Playing');
+  await page.locator('#hold').waitFor({ state: 'hidden' });
+  await page.locator('#main').click({ delay: 900 });
+  await status(page, 'Fill');
+}));
+
+test('keeps the screen on while it plays', () => open(async (page) => {
+  await page.evaluate(() => {
+    window.locks = 0;
+    Object.defineProperty(navigator, 'wakeLock', { value: {
+      async request() {
+        window.locks++;
+        return Object.assign(new EventTarget(), { async release() { window.locks--; } });
+      },
+    } });
+  });
+  await page.locator('#main').click();
+  await page.waitForFunction(() => window.locks === 1);
+  await page.locator('#stop').click();
+  await page.waitForFunction(() => window.locks === 0);
 }));
 
 test('plays with the computer keys', () => open(async (page) => {
@@ -141,15 +204,12 @@ test('resumes the audio at the next touch when the system stopped it', () => ope
 test('keeps the space bar for the main switch after a click elsewhere', () => open(async (page) => {
   await page.locator('#main').click();
   await status(page, 'Intro');
-  await page.getByRole('button', { name: 'Rock Half-Time' }).click();
-  await page.locator('#beat-name', { hasText: 'Rock Half-Time' }).waitFor();
   await faster(page);
   await status(page, 'Playing');
   const clicks = [
     async () => {
       await page.getByRole('button', { name: 'Rock Half-Time' }).click();
-      await status(page, 'Intro');
-      await faster(page);
+      await page.locator('#beat-name', { hasText: 'Rock Half-Time' }).waitFor();
     },
     () => page.locator('#tap').click(),
     () => page.locator('#accent').click(),
@@ -203,32 +263,95 @@ test('taps the tempo, with a key and with MIDI', () => open(async (page) => {
         code ? document.body.dispatchEvent(event) : window.midiInput.dispatchEvent(event);
       }
     }
-    return document.getElementById('bpm').textContent;
+    return document.getElementById('bpm').value;
   }, [times, send]);
   assert.equal(await bpm([1000], 'KeyT'), '120');
   assert.equal(await bpm([1600, 2210, 2800], 'KeyT'), '100');
   assert.equal(await bpm([9000], 'KeyT'), '100'); // Too late, so it starts again
   assert.equal(await bpm([9400], 'KeyT'), '150');
-  assert.equal(await bpm([9410], 'KeyT'), '240');
+  assert.equal(await bpm([9410], 'KeyT'), '293');
 
-  await page.getByRole('button', { name: 'Connect MIDI' }).click();
+  await openMidi(page);
   await page.getByRole('button', { name: 'Learn: Tap tempo' }).click();
   await bpm([20000]);
   assert.equal(await bpm([30000, 30750, 31500]), '80');
+  await page.locator('#midi').getByRole('button', { name: 'Close' }).click();
+
+  // Along with the six numbers of the dial, which are eighths
+  await page.getByRole('button', { name: 'Rock 6/8' }).click();
+  await page.locator('#beat-name', { hasText: 'Rock 6/8' }).waitFor();
+  const eighth = 60000 / 70 / 2;
+  assert.equal(await bpm([0, 1, 2, 3, 4, 5].map((beat) => 50000 + beat * eighth), 'KeyT'), '70');
 }));
 
-test('goes on with another beat', () => open(async (page) => {
+test('changes the beat on the next bar line', () => open(async (page) => {
+  const name = page.locator('#beat-name');
+  const next = page.locator('#beat-next');
+  await page.locator('#tempo').fill('60'); // Bars of 4 seconds
   await page.locator('#main').click();
   await status(page, 'Intro');
+  await page.waitForTimeout(300);
+  await page.getByRole('button', { name: 'Punk' }).click();
+  await next.getByText('Next: Punk').waitFor();
+  await page.getByRole('button', { name: 'Jazz Waltz' }).click(); // Takes its place
+  await next.getByText('Next: Jazz Waltz').waitFor();
+  await page.locator('.beats .next', { hasText: 'Jazz Waltz' }).waitFor();
+  await page.getByRole('button', { name: 'Rock Driving' }).click(); // Stays with the current one
+  await page.locator('#beat-next:empty').waitFor({ state: 'attached' });
   await page.getByRole('button', { name: 'Jazz Waltz' }).click();
-  await page.locator('#beat-name', { hasText: 'Jazz Waltz' }).waitFor();
-  assert.equal(await page.locator('#bpm').textContent(), '120');
+  await next.getByText('Next: Jazz Waltz').waitFor();
+  assert.equal(await name.textContent(), 'Rock Driving');
+
+  await name.getByText('Jazz Waltz').waitFor();
+  assert.equal(await next.textContent(), '');
+  await status(page, 'Intro');
   await faster(page);
   await status(page, 'Playing');
+
+  // After a stop, it only gets ready
+  await page.locator('#tempo').fill('30');
+  await page.getByRole('button', { name: 'Punk' }).click();
+  await next.getByText('Next: Punk').waitFor();
+  await page.locator('#stop').click();
+  await name.getByText('Punk').waitFor();
+  await status(page, 'Ready');
+}));
+
+test('remembers the choices, and opens the beat of the address', () => open(async (page) => {
+  const current = page.locator('.beats [aria-pressed="true"]');
+  await page.getByRole('button', { name: 'Jazz Waltz' }).click();
+  await page.locator('#kit').selectOption('Red_Zeppelin_4pc');
+  await page.locator('#volume').fill('0.5');
+  assert.match(page.url(), /\?beat=Jazz\+Waltz$/);
+
+  await page.goto(server.url);
+  await status(page, 'Ready');
+  assert.match(await current.textContent(), /^Jazz Waltz/);
+  assert.equal(await page.locator('#kit').inputValue(), 'Red_Zeppelin_4pc');
+  assert.equal(await page.locator('#volume').inputValue(), '0.5');
+
+  await page.goto(`${server.url}/?beat=Bossa+Nova`);
+  await status(page, 'Ready');
+  assert.match(await current.textContent(), /^Bossa Nova/);
+}));
+
+test('sets the tempo with the buttons and the keyboard', () => open(async (page) => {
+  const bpm = page.locator('#bpm');
+  await page.getByRole('button', { name: 'Faster' }).click();
+  assert.equal(await bpm.inputValue(), '121');
+  await page.getByRole('button', { name: 'Slower' }).dblclick();
+  assert.equal(await bpm.inputValue(), '119');
+  await bpm.click();
+  await page.keyboard.type('97');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#tempo').inputValue(), '97');
+  await bpm.fill('1000');
+  await bpm.press('Enter');
+  assert.equal(await bpm.inputValue(), '300');
 }));
 
 test('keeps the tempo of the visitor for the other beats, until the reset', () => open(async (page) => {
-  const bpm = () => page.locator('#bpm').textContent();
+  const bpm = () => page.locator('#bpm').inputValue();
   const choose = async (name) => {
     await page.getByRole('button', { name }).click();
     await page.locator('#beat-name', { hasText: name }).waitFor();
@@ -254,14 +377,15 @@ test('loads all the beats', () => open(async (page) => {
   assert.equal(await buttons.count(), beats.length);
   for (const { file, name } of beats) {
     await page.locator(`.beats button[data-file="${file}"]`).click();
-    await page.locator('#beat-name').getByText(name, { exact: true }).waitFor();
+    await page.locator('#beat-name').getByText(name.replace(/(\d)-(\d)$/, '$1/$2'), { exact: true }).waitFor();
   }
 }));
 
 test('learns the MIDI messages, and remembers them', () => open(async (page) => {
   const send = (...data) => page.evaluate((bytes) => window.sendMidi(...bytes), data);
-  await page.getByRole('button', { name: 'Connect MIDI' }).click();
+  await openMidi(page);
   await page.locator('#device', { hasText: 'Test pedal' }).waitFor();
+  assert.equal(await page.locator('#connect').textContent(), 'MIDI: Test pedal');
 
   // The sustain pedal is the default
   await send(0xb0, 64, 127);
@@ -286,13 +410,15 @@ test('learns the MIDI messages, and remembers them', () => open(async (page) => 
   await status(page, 'Fill');
 
   // The same message moves to the other switch
-  await page.getByRole('button', { name: 'Connect MIDI' }).click();
+  await openMidi(page);
   await page.getByRole('button', { name: 'Learn: Accent switch' }).click();
   await send(0x99, 36, 100);
   assert.match(await page.locator('#mappings tr').first().textContent(), /Not set/);
 
   await page.reload();
   assert.match(await page.locator('#mappings tr').nth(1).textContent(), /Note C2, channel 10/);
+  // The permission is still there, so it connects by itself
+  await page.locator('#connect', { hasText: 'Test pedal' }).waitFor();
 }));
 
 test('plays all the kits', () => open(async (page) => {

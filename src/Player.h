@@ -33,6 +33,7 @@ public:
     double getBarPosition() const noexcept;
     double getSequencePosition() const noexcept;
     int getPartIndex() const noexcept;
+    /// The fill that plays, or the next one to play outside of a fill
     int getFillIndex() const noexcept;
     void suspendCallback() noexcept;
     void resumeCallback() noexcept;
@@ -82,7 +83,8 @@ private:
     NoteCallback noteCallback {};
     double secondsPerQuarter { 0.5 };
     double sampleRate { 48e3 };
-    int fillIndex { 0 };
+    int fillIndex { 0 }; // The next one to play
+    int playedFill { -1 }; // The last one asked for, or -1 for a break
     int partIndex { 0 };
     std::mutex callbackGuard;
 

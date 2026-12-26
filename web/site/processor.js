@@ -23,6 +23,7 @@ class BatteurProcessor extends AudioWorkletProcessor {
     this.hasKit = false;
     this.loading = null; // The kit that loads in steps
     this.lastStatus = STOPPED;
+    this.beatLoaded = null; // Answers when the next beat replaces the current one
     this.pressTime = -Infinity;
     this.releaseTime = -Infinity;
     this.ready = this.create(processorOptions.wasm);
@@ -118,16 +119,20 @@ class BatteurProcessor extends AudioWorkletProcessor {
     }
   }
 
-  // A beat that replaces another one while it plays starts right away
+  // A beat that replaces another one while it plays starts on the next bar line.
+  // The answer comes then, and it is false if yet another beat took its place.
   loadBeat(name, json, bpm) {
-    const wasPlaying = this.module._engine_status() !== STOPPED;
-    if (!this.module.ccall('engine_load_beat', 'boolean', ['string', 'string'], [name, json]))
+    this.cancelBeat();
+    if (!this.module.ccall('engine_load_beat', 'boolean', ['string', 'string', 'number'], [name, json, bpm]))
       throw new Error(`Could not load ${name}`);
 
-    this.module._engine_set_tempo(bpm);
-    this.releaseTime = -Infinity;
-    if (wasPlaying)
-      this.module._engine_start();
+    return new Promise((resolve) => { this.beatLoaded = resolve; });
+  }
+
+  cancelBeat() {
+    this.module._engine_cancel_beat();
+    this.beatLoaded?.(false);
+    this.beatLoaded = null;
   }
 
   // The same gestures as the main switch of the LV2 plug-in
@@ -141,7 +146,7 @@ class BatteurProcessor extends AudioWorkletProcessor {
       module._engine_start();
     else if (currentTime - this.releaseTime < SWITCH_DURATION)
       module._engine_end();
-    else if (currentTime - this.pressTime < SWITCH_DURATION)
+    else if (currentTime - this.pressTime < SWITCH_DURATION || module._engine_total_parts() === 1)
       module._engine_fill_in();
     else
       module._engine_next();
@@ -150,7 +155,8 @@ class BatteurProcessor extends AudioWorkletProcessor {
   }
 
   accent(pressed) { this.module._engine_accent(pressed); }
-  setTempo(bpm) { this.module._engine_set_tempo(bpm); }
+  silence() { this.module._engine_silence(); }
+  setTempo(bpm, nextBpm) { this.module._engine_set_tempo(bpm, nextBpm); }
 
   process(inputs, [output]) {
     if (!this.running)
@@ -158,6 +164,12 @@ class BatteurProcessor extends AudioWorkletProcessor {
 
     const { module } = this;
     module._engine_render();
+    if (this.beatLoaded && !module._engine_beat_waits()) {
+      this.releaseTime = -Infinity;
+      this.beatLoaded(true);
+      this.beatLoaded = null;
+    }
+
     const heap = module.HEAPF32; // It changes when the memory grows
     output.forEach((channel, index) => {
       const start = this.output[index];

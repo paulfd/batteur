@@ -15,18 +15,57 @@ const KITS = {
   AVL_Drumkits_Percussion: 'Percussion',
 };
 const STATUS = ['Ready', 'Intro', 'Playing', 'Fill', 'Moving on', 'Ending'];
-const STOPPED = 0;
+const [STOPPED, , PLAYING, FILL, NEXT, ENDING] = STATUS.keys();
+const HOLD = 750; // To move to the next part, in milliseconds, as in processor.js
 const CONTROLS = { main: 'Main switch', accent: 'Accent switch', tap: 'Tap tempo' };
 const KEYS = { Space: 'main', KeyA: 'accent', KeyT: 'tap' };
 const LONGEST_TAP = 2000; // Between two taps, in milliseconds
+const FAMILIES = {
+  'Afro-Cuban': 'Latin, Afro and reggae',
+  Afrobeat: 'Latin, Afro and reggae',
+  Ballad: 'Rock and punk',
+  Blues: 'Jazz and blues',
+  Dance: 'Pop and dance',
+  Funk: 'Funk and hip-hop',
+  Gospel: 'Soul and gospel',
+  'Hip-Hop': 'Funk and hip-hop',
+  Jazz: 'Jazz and blues',
+  Latin: 'Latin, Afro and reggae',
+  Pop: 'Pop and dance',
+  Punk: 'Rock and punk',
+  Reggae: 'Latin, Afro and reggae',
+  Rock: 'Rock and punk',
+  Soul: 'Soul and gospel',
+};
+const SETTINGS_KEY = 'batteur.settings';
 const TAPS = 5; // The tempo is the average between the last ones
 
 const $ = (id) => document.getElementById(id);
 const dial = new Dial($('dial'));
 
+function restoreSettings() {
+  try {
+    return JSON.parse(localStorage.getItem(SETTINGS_KEY)) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+const settings = restoreSettings();
+function remember(changes) {
+  Object.assign(settings, changes);
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // They last as long as the page then
+  }
+}
+
 let beat; // The entry of the current beat in the index
 let beatText; // Its content
 let status = STOPPED;
+let part = 0;
+let heldEnough = false; // Releasing the main switch moves to the next part
 let chosenTempo = null; // By the visitor, for all the beats
 let kitReady = false;
 
@@ -63,40 +102,91 @@ async function chooseKit() {
   $('kit-progress').textContent = '';
   if (!kitReady) {
     kitReady = true;
-    showState({ status, part: 0, fill: 0 });
+    showState({ status, part, fill: 0 });
   }
 }
 
 $('kit').append(...Object.entries(KITS).map(([value, name]) => new Option(name, value)));
-$('kit').addEventListener('change', chooseKit);
-$('room').addEventListener('change', chooseKit);
+if (settings.kit in KITS)
+  $('kit').value = settings.kit;
+
+$('room').checked = settings.room === true;
+$('volume').value = settings.volume ?? $('volume').value;
+for (const control of [$('kit'), $('room')]) {
+  control.addEventListener('change', () => {
+    remember({ kit: $('kit').value, room: $('room').checked });
+    chooseKit();
+  });
+}
 chooseKit();
 
 // The display
 
-function showState({ status: newStatus, part, fill }) {
+function showState({ status: newStatus, part: newPart, fill }) {
   status = newStatus;
+  part = newPart;
   const playing = status !== STOPPED;
   $('main').classList.toggle('playing', playing);
-  $('main-label').textContent = playing ? 'Fill' : 'Start';
-  if (kitReady)
-    $('main-hint').textContent = playing ? 'Hold for the next part, press twice to end' : 'Press to play the intro';
-
-  if (kitReady)
+  $('stop').hidden = !playing;
+  keepAwake(playing);
+  if (kitReady) {
+    $('main-hint').textContent = 'Press to play the intro';
     $('status').textContent = STATUS[status];
+    $('count').textContent = status === FILL ? `${fill + 1} of ${beat.parts[part].fills}` : '';
+  }
+  showGestures();
+}
 
+// What the main switch does, and which gesture it recognized
+function showGestures() {
   if (!beat)
     return;
 
-  const { name, fills } = beat.parts[part];
-  $('beat-part').textContent = name;
-  if (kitReady)
-    $('count').textContent = STATUS[status] === 'Fill' ? `${fill + 1} of ${fills}` : `Part ${part + 1} of ${beat.parts.length}`;
+  const playing = status !== STOPPED;
+  const nextPart = (part + 1) % beat.parts.length;
+  const canMove = beat.parts.length > 1 && [PLAYING, FILL].includes(status);
+  const moves = heldEnough && canMove;
+  $('main').classList.toggle('can-move', canMove);
+  $('main-label').textContent = moves ? `Release for ${beat.parts[nextPart].name}` : 'Start';
+  $('main-label').hidden = playing && !moves;
+  $('main-hint').hidden = playing;
+  $('gestures').hidden = !playing || moves;
+  $('hold').hidden = beat.parts.length === 1;
+  for (const [id, itsStatus] of [['press', FILL], ['hold', NEXT], ['twice', ENDING]])
+    $(id).classList.toggle('recognized', status === itsStatus);
+
+  for (const [index, item] of [...$('parts').children].entries()) {
+    index === part ? item.setAttribute('aria-current', 'true') : item.removeAttribute('aria-current');
+    item.classList.toggle('coming', pressed.has('main') && canMove && index === nextPart);
+  }
 }
+
+// The hands of the visitor are on an instrument, not on the screen
+let wakeLock = null;
+async function keepAwake(playing) {
+  if (!navigator.wakeLock || document.hidden || playing === (wakeLock !== null))
+    return;
+
+  if (!playing) {
+    const lock = wakeLock;
+    wakeLock = null;
+    (await lock)?.release();
+    return;
+  }
+
+  const request = navigator.wakeLock.request('screen').catch(() => null); // Refused on a low battery
+  wakeLock = request;
+  const lock = await request;
+  lock?.addEventListener('release', () => {
+    if (wakeLock === request)
+      wakeLock = null;
+  });
+}
+document.addEventListener('visibilitychange', () => keepAwake(status !== STOPPED));
 
 function setTempo(bpm) {
   $('tempo').value = bpm;
-  $('bpm').textContent = bpm;
+  $('bpm').value = bpm;
   // The tempo is in quarters
   const [beats, unit] = beat.signature;
   dial.setBarDuration(beats * (4 / unit) * 60 / bpm);
@@ -122,27 +212,61 @@ async function selectBeat(entry) {
   if (entry !== selected)
     return; // Another one was chosen since
 
-  const bpm = chosenTempo ?? Math.round(entry.bpm);
-  if (loadedKit)
-    await engine.request('loadBeat', [entry.file, text, bpm]);
+  const isCurrent = !loadedKit || await engine.request('loadBeat', [entry.file, text, tempoOf(entry)]);
+  if (!isCurrent)
+    return;
 
   beat = entry;
   beatText = text;
-  $('beat-name').textContent = beat.name;
+  $('beat-name').textContent = titleOf(beat);
+  $('parts').replaceChildren(...beat.parts.map(({ name }) => Object.assign(document.createElement('li'), { textContent: name })));
   dial.setBeat(beat.signature, previewOf(JSON.parse(text)));
-  setTempo(chosenTempo ?? Math.round(beat.bpm));
+  setTempo(tempoOf(beat));
   showState({ status, part: 0, fill: 0 });
+  showChoice();
+}
+
+function tempoOf(entry) {
+  return chosenTempo ?? Math.round(entry.bpm);
+}
+
+function titleOf({ name }) {
+  return name.replace(/(\d)-(\d)$/, '$1/$2'); // The time signatures
 }
 
 let selected;
 let selection; // Settles with the load of the selected beat
 function choose(entry) {
+  const returns = entry === beat;
+  if (returns && entry === selected)
+    return; // It plays already
+
   selected = entry;
-  for (const button of document.querySelectorAll('.beats button'))
-    button.setAttribute('aria-pressed', button.dataset.file === entry.file);
+  remember({ beat: entry.file });
+  const address = new URL(location);
+  address.searchParams.set('beat', entry.file.replace(/\.json$/, ''));
+  history.replaceState(null, '', address);
+  showChoice();
+  if (returns) {
+    if (loadedKit)
+      engine.send('cancelBeat');
+
+    return;
+  }
 
   selection = selectBeat(entry);
   selection.catch(showError);
+}
+
+// Another beat waits for the next bar line when one plays
+function showChoice() {
+  const waits = selected !== beat && status !== STOPPED;
+  for (const button of document.querySelectorAll('.beats button')) {
+    const { file } = button.dataset;
+    button.setAttribute('aria-pressed', file === (waits ? beat : selected).file);
+    button.classList.toggle('next', waits && file === selected.file);
+  }
+  $('beat-next').textContent = waits ? `Next: ${titleOf(selected)}` : '';
 }
 
 // The audio starts with the first click or key, and the beat follows
@@ -166,6 +290,7 @@ const pressed = new Set();
 const early = new Set(); // Pressed before the audio was ready, and not released yet
 const waiting = new Set(); // To play when the audio is ready
 
+let holdTimer;
 function onSwitch(control, down, time) {
   if (pressed.has(control) === down)
     return;
@@ -177,6 +302,18 @@ function onSwitch(control, down, time) {
       tapTempo(time);
 
     return;
+  }
+
+  if (control === 'main') {
+    clearTimeout(holdTimer);
+    heldEnough = false;
+    if (down) {
+      holdTimer = setTimeout(() => {
+        heldEnough = true;
+        showGestures();
+      }, HOLD);
+    }
+    showGestures();
   }
 
   const ready = start();
@@ -239,7 +376,7 @@ function releaseFocus({ target }) {
   if (withPointer && !target.closest('dialog, .panel.open'))
     document.activeElement?.blur();
 }
-addEventListener('click', (event) => event.target.closest('select') || releaseFocus(event));
+addEventListener('click', (event) => event.target.closest('select, #bpm') || releaseFocus(event));
 addEventListener('change', releaseFocus);
 
 // The keys act on the switches from anywhere, but keep working in the controls
@@ -251,7 +388,7 @@ function controlOfKey({ code, key, target, ctrlKey, metaKey, altKey }) {
   if (button && (code === 'Space' || key === 'Enter'))
     return button.id;
 
-  if (target.closest?.('select, dialog') || (code === 'Space' && target.closest?.('button, a, [type="checkbox"]')))
+  if (target.closest?.('select, dialog, #bpm') || (code === 'Space' && target.closest?.('button, a, [type="checkbox"]')))
     return undefined;
 
   return KEYS[code];
@@ -287,14 +424,15 @@ addEventListener('blur', () => {
 });
 
 function changeTempo(bpm) {
-  chosenTempo = bpm;
-  applyTempo(bpm);
+  const { min, max } = $('tempo');
+  chosenTempo = Math.min(Math.max(Math.round(bpm), Number(min)), Number(max));
+  applyTempo(chosenTempo);
 }
 
 function applyTempo(bpm) {
   setTempo(bpm);
   if (loadedKit)
-    engine.send('setTempo', bpm);
+    engine.send('setTempo', bpm, tempoOf(selected));
 }
 
 let taps = [];
@@ -306,9 +444,9 @@ function tapTempo(time) {
   if (taps.length < 2)
     return;
 
-  const { min, max } = $('tempo');
-  const bpm = Math.round(60000 * (taps.length - 1) / (time - taps[0]));
-  changeTempo(Math.min(Math.max(bpm, Number(min)), Number(max)));
+  // One tap per beat of the signature, which the dial numbers
+  const [, unit] = beat.signature;
+  changeTempo(60000 * (taps.length - 1) / (time - taps[0]) * 4 / unit);
 }
 
 $('reset-tempo').addEventListener('click', () => {
@@ -317,7 +455,16 @@ $('reset-tempo').addEventListener('click', () => {
   applyTempo(Math.round(beat.bpm));
 });
 $('tempo').addEventListener('input', () => changeTempo(Number($('tempo').value)));
+$('slower').addEventListener('click', () => changeTempo(Number($('tempo').value) - 1));
+$('quicker').addEventListener('click', () => changeTempo(Number($('tempo').value) + 1));
+$('bpm').addEventListener('change', () => {
+  const bpm = $('bpm').valueAsNumber;
+  bpm ? changeTempo(bpm) : setTempo(Number($('tempo').value));
+});
+$('bpm').addEventListener('focus', () => $('bpm').select());
+$('bpm').addEventListener('keydown', ({ key }) => key === 'Enter' && $('bpm').blur());
 $('volume').addEventListener('input', () => engine.setVolume(Number($('volume').value)));
+$('volume').addEventListener('change', () => remember({ volume: Number($('volume').value) }));
 
 // The panels of the small screens
 
@@ -351,7 +498,18 @@ for (const button of document.querySelectorAll('.opens-panel'))
 for (const button of document.querySelectorAll('.closes-panel'))
   button.addEventListener('click', closePanel);
 
-addEventListener('keydown', ({ key }) => key === 'Escape' && closePanel());
+function silence() {
+  if (loadedKit && status !== STOPPED)
+    engine.send('silence');
+}
+
+$('stop').addEventListener('click', silence);
+addEventListener('keydown', ({ key }) => {
+  if (key !== 'Escape' || document.querySelector('dialog[open]'))
+    return;
+
+  document.querySelector('.panel.open') ? closePanel() : silence();
+});
 // The panels are in the page itself on a larger screen
 matchMedia('(min-width: 62.01rem)').addEventListener('change', closePanel);
 $('about-open').addEventListener('click', () => $('about').showModal());
@@ -359,9 +517,10 @@ $('about-open').addEventListener('click', () => $('about').showModal());
 // The beats
 
 function showBeats(beats) {
+  const familyOf = ({ group }) => FAMILIES[group] ?? group;
   const groups = Map.groupBy
-    ? Map.groupBy(beats, ({ group }) => group)
-    : beats.reduce((map, entry) => map.set(entry.group, [...(map.get(entry.group) ?? []), entry]), new Map());
+    ? Map.groupBy(beats, familyOf)
+    : beats.reduce((map, entry) => map.set(familyOf(entry), [...(map.get(familyOf(entry)) ?? []), entry]), new Map());
   const sections = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([group, entries]) => {
     const section = document.createElement('section');
     const title = document.createElement('h3');
@@ -372,8 +531,8 @@ function showBeats(beats) {
       const details = document.createElement('span');
       button.type = 'button';
       button.dataset.file = entry.file;
-      details.textContent = `${signature === '4/4' ? '' : `${signature} at `}${Math.round(entry.bpm)}`;
-      button.append(entry.name, details);
+      details.textContent = `${signature === '4/4' || titleOf(entry).endsWith(signature) ? '' : `${signature} at `}${Math.round(entry.bpm)}`;
+      button.append(titleOf(entry), details);
       button.addEventListener('click', () => {
         choose(entry);
         closePanel();
@@ -398,13 +557,23 @@ function showBeats(beats) {
 // MIDI
 
 const midi = new MidiInput({
-  onswitch: onSwitch,
+  onswitch(control, down, time) {
+    onSwitch(control, down, time);
+    // A message cannot start the audio
+    if (navigator.userActivation?.hasBeenActive === false)
+      $('main-hint').textContent = 'Click the page once to allow the sound';
+  },
+  onactivity() {
+    $('midi-light').getAnimations().forEach((animation) => animation.cancel());
+    $('midi-light').animate({ backgroundColor: ['#ffffff', '#ffffff', getComputedStyle($('midi-light')).backgroundColor] }, 300);
+  },
   onmappings: showMappings,
   onmessage(text) { $('midi-message').textContent = `Last message: ${text}`; },
   ondevices(devices) {
     const all = new Option(devices.length > 0 ? 'All the inputs' : 'No input found, plug one in', '');
     $('device').replaceChildren(all, ...devices.map(({ id, name }) => new Option(name, id)));
     $('device').value = devices.some(({ id }) => id === midi.device) ? midi.device : '';
+    showConnection();
   },
 });
 
@@ -431,24 +600,37 @@ function showMappings() {
   }));
 }
 
-$('device').addEventListener('change', () => { midi.device = $('device').value; });
+function showConnection() {
+  const inputs = [...$('device').options].filter(({ value }) => value);
+  const chosen = inputs.length === 1 ? inputs[0] : inputs.find(({ value }) => value === $('device').value);
+  const name = chosen?.text ?? (inputs.length > 0 ? `${inputs.length} inputs` : 'no input');
+  const detail = Object.assign(document.createElement('span'), { className: 'wide', textContent: `: ${name}` });
+  $('connect-label').replaceChildren('MIDI', detail);
+  $('connect').title = `MIDI: ${name}`;
+  $('midi-light').hidden = inputs.length === 0;
+  $('midi-hint').hidden = true;
+  $('midi-panel').hidden = false;
+}
+
+$('device').addEventListener('change', () => {
+  midi.choose($('device').value);
+  showConnection();
+});
 $('connect').addEventListener('click', async () => {
   $('midi').showModal();
-  if (!MidiInput.supported || midi.access)
+  if (midi.access)
     return;
 
   start(); // The messages cannot start the audio, but this click can
   try {
     await midi.connect();
-    $('midi-hint').hidden = true;
-    $('midi-panel').hidden = false;
   } catch {
     $('midi-hint').textContent = 'The browser did not give access to MIDI. Allow it in the settings of this site, then try again.';
   }
 });
 $('midi').addEventListener('close', () => midi.learn(null));
-if (!MidiInput.supported)
-  $('midi-hint').textContent = 'This browser cannot use MIDI devices. Chrome, Edge and Firefox can, on a computer or on Android.';
+$('connect').hidden = !MidiInput.supported;
+midi.reconnect();
 
 showMappings();
 
@@ -459,7 +641,9 @@ try {
 
   const beats = await response.json();
   showBeats(beats);
-  choose(beats.find(({ file }) => file === FIRST_BEAT) ?? beats[0]);
+  const shared = `${new URLSearchParams(location.search).get('beat')}.json`;
+  const first = [shared, settings.beat, FIRST_BEAT].find((name) => beats.some(({ file }) => file === name));
+  choose(beats.find(({ file }) => file === first) ?? beats[0]);
   // Not with scrollIntoView(), which can scroll the page too
   const current = document.querySelector('.beats [aria-pressed="true"]');
   $('beats-panel').scrollTop = current.offsetTop - $('beats-panel').offsetTop - $('beats-panel').clientHeight / 2;

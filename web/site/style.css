@@ -27,7 +27,7 @@
 
 [hidden] { display: none !important; }
 
-h1, h2, h3, p, ul { margin: 0; padding: 0; font-size: inherit; }
+h1, h2, h3, p, ol { margin: 0; padding: 0; font-size: inherit; }
 
 body {
   display: flex;
@@ -49,7 +49,12 @@ small, label, output { font-size: 0.9375rem; }
 :focus-visible { outline: 3px solid var(--cymbals); outline-offset: 3px; }
 
 header { display: flex; align-items: center; gap: 0.5rem; }
-h1 { margin-right: auto; font-size: 1.125rem; font-weight: 600; }
+.title { margin-right: auto; }
+.title p { color: var(--soft); font-size: 0.9375rem; }
+.title a:hover { color: var(--text); }
+h1 { font-size: 1.125rem; font-weight: 600; }
+.light { display: inline-block; width: 0.625rem; height: 0.625rem; margin-right: 0.5rem; border-radius: 50%; background: var(--toms); }
+#connect-label .wide { display: inline-block; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; white-space: pre; }
 
 .outline {
   min-height: 2.5rem;
@@ -61,7 +66,7 @@ h1 { margin-right: auto; font-size: 1.125rem; font-weight: 600; }
 }
 
 .outline:hover { background: var(--raised); }
-.opens-panel, .closing { display: none; }
+.opens-panel, .closes-panel, #sound-panel .panel-title { display: none; }
 
 main {
   flex: 1;
@@ -76,6 +81,10 @@ main {
 
 .panel { min-height: 0; margin-bottom: 1.5rem; }
 #beats-panel { grid-area: beats; overflow-y: auto; scrollbar-color: var(--groove) transparent; }
+.panel-title { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; position: sticky; top: 0; background: var(--back); }
+#beats-panel .panel-title { padding: 0 0.625rem 0.5rem; }
+.panel-title h2 { font-size: 1.125rem; font-weight: 600; }
+.unit { color: var(--soft); font-size: 0.9375rem; }
 .beats section { margin-bottom: 1rem; }
 .beats h3 { padding: 0 0.625rem 0.25rem; color: var(--soft); font-size: 0.9375rem; font-weight: 600; }
 
@@ -96,6 +105,9 @@ main {
 .beats button:hover { background: var(--band); }
 .beats button[aria-pressed='true'] { background: var(--text); color: var(--back); font-weight: 600; }
 .beats button[aria-pressed='true'] span { color: inherit; }
+.beats button.next { box-shadow: inset 0 0 0 1px var(--cymbals); }
+.beats button.next span { font-size: 0; }
+.beats button.next span::after { content: 'Next'; color: var(--cymbals); font-size: 1rem; font-weight: 600; }
 
 /* The dial fills the smallest side of its place */
 
@@ -112,26 +124,38 @@ main {
 
 .dial > * { grid-area: 1 / 1; }
 .dial canvas { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); }
-.center { display: grid; text-align: center; line-height: 1.3; pointer-events: none; }
+.center { position: relative; display: grid; text-align: center; line-height: 1.3; pointer-events: none; }
 .center strong { font-size: clamp(1.0625rem, 5cqmin, 1.75rem); font-weight: 600; }
-.center span { color: var(--soft); font-size: clamp(0.875rem, 3.2cqmin, 1.0625rem); }
+#stop { position: relative; place-self: end; }
+.center span { position: absolute; top: 100%; left: 50%; translate: -50%; white-space: nowrap; color: var(--soft); font-size: clamp(0.875rem, 3.2cqmin, 1.0625rem); }
 
 /* The settings */
 
 .now { grid-area: now; display: grid; gap: 1.25rem; padding-top: 0.25rem; }
 .now small, label { display: block; color: var(--soft); }
-.now h2, .now p, .now output { display: block; font-size: 1.625rem; font-weight: 600; line-height: 1.25; }
-.now .tempo { display: grid; grid-template: 'label tap' auto 'bpm tap' auto 'slider slider' auto / 1fr auto; align-items: center; }
+.now h2, #bpm { font-size: 1.625rem; font-weight: 600; line-height: 1.25; }
+#beat-next { color: var(--cymbals); font-weight: 600; }
+#beat-next:empty { display: none; }
+#parts { display: flex; flex-wrap: wrap; gap: 0.25rem 0.375rem; margin: 0.125rem 0 0 -0.4375rem; color: var(--soft); list-style: none; }
+#parts li { padding: 0 0.4375rem; border-radius: 0.375rem; }
+#parts [aria-current] { color: var(--text); font-weight: 600; background: var(--raised); }
+#parts .coming { box-shadow: inset 0 0 0 1px var(--cymbals); color: var(--text); }
+.now .tempo { display: grid; grid-template: 'label tap' auto 'bpm bpm' auto 'slider slider' auto / 1fr auto; align-items: center; }
 .tempo label { grid-area: label; }
 .tempo .value { grid-area: bpm; display: flex; align-items: center; gap: 0.25rem; }
+.quarter { width: 0.625rem; height: 1.25rem; fill: var(--soft); stroke: var(--soft); stroke-width: 1.5; }
+.step { width: 1.75rem; height: 2rem; padding: 0; border: 0; border-radius: 0.375rem; background: none; color: var(--soft); font-size: 1.25rem; line-height: 1; }
+.step:hover { background: var(--raised); color: var(--text); }
+#bpm { width: 2.75rem; padding: 0; border: 0; border-radius: 0.25rem; background: none; color: inherit; font-family: inherit; text-align: center; font-variant-numeric: inherit; -moz-appearance: textfield; appearance: textfield; }
+#bpm::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 #reset-tempo { width: 2rem; height: 2rem; padding: 0.3125rem; border: 0; border-radius: 0.375rem; background: none; color: var(--soft); }
 #reset-tempo:hover { background: var(--raised); color: var(--text); }
 #reset-tempo svg { display: block; fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #reset-tempo.unused { visibility: hidden; }
-.tempo input { grid-area: slider; }
+.tempo input[type='range'] { grid-area: slider; }
 #tap { grid-area: tap; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #tap.pressed { background: var(--edge); }
-#tap kbd { margin-left: 0.25rem; }
+#tap kbd, #stop kbd { margin-left: 0.25rem; }
 .sound { grid-area: sound; display: grid; gap: 1.25rem; align-content: start; margin-bottom: 0; padding: 1.25rem 0 1rem; overflow-y: auto; }
 
 input[type='range'] {
@@ -179,24 +203,6 @@ select {
 .kit-progress:empty { display: none; }
 .kit-progress:not(:empty)::before { content: 'Downloading the kit: '; }
 
-.legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.9375rem; list-style: none; }
-
-.legend li::before {
-  content: '';
-  display: inline-block;
-  width: 0.625rem;
-  height: 0.625rem;
-  margin-right: 0.4375rem;
-  border-radius: 50%;
-  background: var(--color);
-}
-
-.legend .cymbals { --color: var(--cymbals); }
-.legend .hats { --color: var(--hats); }
-.legend .toms { --color: var(--toms); }
-.legend .snare { --color: var(--snare); }
-.legend .kick { --color: var(--kick); }
-
 .link { justify-self: start; padding: 0; border: 0; background: none; color: var(--soft); font-size: 0.9375rem; text-decoration: underline; text-underline-offset: 0.2em; }
 .link:hover { color: var(--text); }
 
@@ -222,8 +228,14 @@ select {
   -webkit-tap-highlight-color: transparent;
 }
 
-.switches span { font-size: 1.625rem; font-weight: 600; line-height: 1.2; }
-.switches small { grid-area: hint; font-size: 1rem; }
+#main-label, #accent span { font-size: 1.625rem; font-weight: 600; line-height: 1.2; }
+.switches small { font-size: 1rem; }
+.switches button > small { grid-area: hint; }
+
+.gestures { grid-area: label / label / hint / label; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0.5rem; margin: -0.375rem 0.75rem -0.375rem -0.625rem; }
+.gestures > span { display: flex; flex-direction: column; justify-content: center; padding: 0.375rem 0.625rem; border-radius: 0.5rem; font-size: 1.375rem; font-weight: 600; line-height: 1.25; }
+.gestures small { font-weight: 400; }
+.gestures .recognized { background: var(--back); color: var(--text); }
 
 kbd {
   align-self: start;
@@ -242,8 +254,8 @@ kbd {
 }
 
 #main { background: linear-gradient(90deg, var(--cymbals) var(--held), var(--text) 0); color: var(--back); }
-#main.pressed.playing { --held: 100%; transition: --held 0.75s linear; }
-#main.pressed:not(.playing) { background: #c9d6e2; }
+#main.pressed.can-move { --held: 100%; transition: --held 0.75s linear; }
+#main.pressed:not(.can-move) { background: #c9d6e2; }
 #accent.pressed { background: var(--edge); }
 
 /* The dialogs */
@@ -271,12 +283,15 @@ dialog td button + button { margin-left: 0.5rem; }
 
 @media (max-height: 50rem) {
   .now, .sound { gap: 0.875rem; }
-  .now h2, .now p, .now output { font-size: 1.375rem; }
+  .now h2, #bpm { font-size: 1.375rem; }
+  .gestures > span { font-size: 1.1875rem; }
+  .gestures small { font-size: 0.9375rem; }
   .switches button { min-height: 5.5rem; padding-block: 0.75rem; }
 }
 
 @media (hover: none) {
   kbd { display: none; }
+  .gestures { margin-right: -0.375rem; }
 }
 
 /* Phones and small tablets: the dial and the switches, with the panels on top */
@@ -288,24 +303,31 @@ dialog td button + button { margin-left: 0.5rem; }
     overscroll-behavior: none;
   }
 
-  .opens-panel { display: block; }
-  .wide { display: none; }
+  .opens-panel, .closes-panel { display: block; }
+  .title p { display: none; }
+  .wide, #connect-label .wide { display: none; }
 
   main {
     grid-template: 'now' auto 'dial' minmax(0, 1fr) 'error' auto 'switches' auto / minmax(0, 1fr);
     margin-top: 0.75rem;
   }
 
-  .now { grid-template: 'beat part' auto 'tempo tempo' auto / 1fr auto; gap: 0.25rem 1rem; padding: 0; }
+  .now { grid-template: 'beat' auto 'parts' auto 'tempo' auto / minmax(0, 1fr); gap: 0.25rem; padding: 0; }
   .now small { display: none; }
-  .now h2, .now p { font-size: 1.25rem; }
-  .now .part p { color: var(--soft); font-weight: 400; }
-  .now .tempo { grid-area: tempo; grid-template: 'label slider bpm tap' auto / auto 1fr auto auto; gap: 0.625rem; }
-  .now .tempo output { min-width: 2.25rem; font-size: 1.125rem; text-align: right; }
+  .now h2 { font-size: 1.25rem; }
+  .now .beat { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+  .now .parts { grid-area: parts; }
+  #parts { margin-top: 0; font-size: 0.9375rem; }
+  .now .tempo label { position: absolute; clip-path: inset(50%); }
+  .now .tempo { grid-area: tempo; grid-template: 'slider bpm tap' auto / minmax(0, 1fr) auto auto; gap: 0.625rem; }
+  #bpm { width: 2.25rem; font-size: 1.125rem; }
+  .step { width: 2.25rem; height: 2.5rem; }
   .dial { margin: 0.5rem 0 1rem; }
   .switches { gap: 0.75rem; }
   .switches button { min-height: 8rem; padding: 0.875rem 1rem; }
   .switches small { font-size: 0.9375rem; line-height: 1.3; }
+  .gestures { grid-template: none; gap: 0.125rem; }
+  .gestures > span { flex-direction: row; align-items: center; justify-content: space-between; gap: 0.5rem; padding-block: 0; font-size: 1rem; }
 
   main .panel { display: none; }
 
@@ -324,22 +346,23 @@ dialog td button + button { margin-left: 0.5rem; }
   .panel.open > * + * { margin-top: 1.5rem; }
   .panel.open > .beats { margin-top: 0.5rem; }
 
-  .panel.open .closing {
+  .panel.open .panel-title,
+  #sound-panel.open .panel-title {
     display: flex;
-    justify-content: end;
-    position: sticky;
-    top: 0;
     padding: max(0.75rem, env(safe-area-inset-top)) 0 0.5rem;
-    background: var(--back);
   }
+  .panel-title .unit { display: none; }
   .beats { columns: 2 17rem; column-gap: 2rem; }
   .beats section { break-inside: avoid; }
   .beats button { padding-block: 0.625rem; }
 }
 
 @media (max-width: 23rem) {
-  .now .tempo label { position: absolute; clip-path: inset(50%); }
-  .now .tempo { grid-template: 'slider bpm tap' auto / 1fr auto auto; }
+  .now .tempo { grid-template: 'bpm tap' auto / 1fr auto; }
+  .tempo input[type='range'] { display: none; }
+  .switches button { padding-inline: 0.75rem; }
+  .gestures > span { padding-inline: 0.375rem; font-size: 0.9375rem; white-space: nowrap; }
+  .gestures small { font-size: 0.875rem; }
   header { gap: 0.375rem; }
   header .outline { padding-inline: 0.5625rem; }
 }

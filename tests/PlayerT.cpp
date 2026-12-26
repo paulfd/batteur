@@ -849,16 +849,19 @@ TEST_CASE("[Player] Fills are cycled through in order")
 
     fixture.player.fillIn();
     fixture.recorder.tick(fixture.player, 64);
-    REQUIRE( fixture.player.getFillIndex() == 1 );
+    REQUIRE( fixture.player.getFillIndex() == 0 );
     fixture.recorder.run(fixture.player, 4 * samplesPerBar);
+    // Outside of a fill, this is the next one
+    REQUIRE( fixture.player.getFillIndex() == 1 );
     REQUIRE( fixture.recorder.heard(firstFillNote) );
     REQUIRE( !fixture.recorder.heard(secondFillNote) );
 
     fixture.player.fillIn();
     fixture.recorder.tick(fixture.player, 64);
+    REQUIRE( fixture.player.getFillIndex() == 1 );
+    fixture.recorder.run(fixture.player, 4 * samplesPerBar);
     // Wraps back around to the first fill
     REQUIRE( fixture.player.getFillIndex() == 0 );
-    fixture.recorder.run(fixture.player, 4 * samplesPerBar);
     REQUIRE( fixture.recorder.heard(secondFillNote) );
 }
 

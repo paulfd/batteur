@@ -6,8 +6,12 @@ the audio thread, so that the notes fall at the right sample. The page plays the
 [bundled beats](../beats) on the [AVL Drumkits Balanced](site/kits/README.md).
 
 The main switch follows the same gestures as the one of the LV2 plug-in, and the accent switch plays the
-accent of the part. The tempo follows the last taps on the tap button. A MIDI pedal or keyboard can press all of them, in the browsers with
-[Web MIDI](https://caniuse.com/midi). "Learn" maps the next note or controller to one of them.
+accent of the part. The tempo follows the last taps on the tap button, one per number of the dial. A MIDI pedal or keyboard can press
+all of them, in the browsers with [Web MIDI](https://caniuse.com/midi). "Learn" maps the next note or controller
+to one of them.
+
+A beat that is chosen while another one plays starts on the next bar line. "Stop" and Escape silence the page
+at once. The address holds the beat, such as `?beat=Jazz+Waltz`.
 
 ## Build
 

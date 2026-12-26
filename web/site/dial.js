@@ -31,6 +31,8 @@ export class Dial {
     this.time = 0;
     this.playing = false;
     this.frame = 0;
+    this.namesOpacity = 1;
+    this.lastDraw = 0;
     new ResizeObserver(() => this.resize()).observe(canvas);
   }
 
@@ -56,10 +58,31 @@ export class Dial {
    * @param {{ note, velocity, position }[]} hits
    */
   setBeat([beats, unit], hits) {
+    if (beats !== this.beats)
+      this.marks = []; // They would move
+
     this.beats = beats;
     this.divisions = Math.max(1, 16 / unit); // Up to the sixteenths
     this.preview = hits;
+    this.placeNames();
     this.redraw();
+  }
+
+  // The name of each drum goes in the first gap of its ring that is long enough
+  placeNames() {
+    for (const ring of RINGS) {
+      const angles = this.preview
+        .filter(({ note }) => ringOfNote.get(note) === ring)
+        .map(({ position }) => position / this.beats * TURN)
+        .sort((a, b) => a - b);
+      const starts = [0, ...angles];
+      const gaps = starts.map((start, index) => ({ start, size: (starts[index + 1] ?? TURN) - start }));
+      const needed = (0.036 * ring.name.length + 0.14) / ring.radius;
+      const widest = gaps.reduce((best, gap) => (gap.size > best.size ? gap : best));
+      const { start, size } = gaps.find((gap) => gap.size >= needed) ?? widest;
+      // Not in the middle of a wide gap, so that the names stay close to the top
+      ring.nameAngle = start + Math.min(size, Math.max(needed, TURN / 16)) / 2;
+    }
   }
 
   setBarDuration(seconds) {
@@ -103,6 +126,12 @@ export class Dial {
     }
     this.drawTicks();
 
+    // The names leave the place to the hits when it plays
+    const change = Math.min(0.1, now - this.lastDraw) / 0.4;
+    this.lastDraw = now;
+    this.namesOpacity = this.playing ? Math.max(0, this.namesOpacity - change) : Math.min(1, this.namesOpacity + change);
+    this.drawNames();
+
     const position = this.position + (now - this.time) / this.barDuration * this.beats;
     const angle = position / this.beats * TURN;
     if (this.playing)
@@ -130,7 +159,7 @@ export class Dial {
       context.restore();
     }
 
-    if (this.playing || this.marks.length > 0)
+    if (this.playing || this.marks.length > 0 || this.namesOpacity < 1)
       this.redraw();
   }
 
@@ -157,6 +186,34 @@ export class Dial {
       const angle = beat / this.beats * TURN;
       context.fillText(beat + 1, 0.96 * Math.sin(angle), -0.96 * Math.cos(angle));
     }
+  }
+
+  drawNames() {
+    const { context, colors } = this;
+    if (this.namesOpacity === 0)
+      return;
+
+    // At least 10 pixels, as long as it fits in the ring
+    const size = Math.min(0.075, Math.max(0.055, 20 / this.canvas.clientWidth));
+    context.font = `600 ${size}px ${this.font}`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.globalAlpha = this.namesOpacity;
+    for (const { name, radius, nameAngle } of RINGS) {
+      const letters = [...name[0].toUpperCase() + name.slice(1)];
+      const widths = letters.map((letter) => context.measureText(letter).width);
+      let angle = nameAngle - widths.reduce((sum, width) => sum + width, 0) / radius / 2;
+      context.fillStyle = colors[name];
+      letters.forEach((letter, index) => {
+        angle += widths[index] / radius / 2;
+        context.save();
+        context.rotate(angle);
+        context.fillText(letter, 0, -radius);
+        context.restore();
+        angle += widths[index] / radius / 2;
+      });
+    }
+    context.globalAlpha = 1;
   }
 
   drawTrail(angle) {
