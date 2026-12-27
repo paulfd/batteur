@@ -1,0 +1,241 @@
+#include "BundledBeats.h"
+#include "Core.h"
+#include "GmDrumNames.h"
+#include <catch2/catch_test_macros.hpp>
+#include <atomic>
+#include <thread>
+#include <vector>
+
+using namespace batteur::plugin;
+
+namespace {
+
+struct RecordedNote {
+    int delay;
+    uint8_t channel;
+    uint8_t note;
+    float velocity;
+};
+
+class MockHost final : public Host {
+public:
+    bool scheduleWork(const void* data, uint32_t size) override
+    {
+        if (autoWork && core && data && size > 0)
+            core->work(data, size);
+        else if (data && size > 0)
+            queued.emplace_back(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+
+        return true;
+    }
+
+    void log(LogLevel, const char* text) override
+    {
+        if (text)
+            logs.emplace_back(text);
+    }
+
+    void emitNote(int delay, uint8_t channel, uint8_t note, float velocity) override
+    {
+        notes.push_back({ delay, channel, note, velocity });
+    }
+
+    void runQueuedWork()
+    {
+        while (!queued.empty()) {
+            auto batch = std::move(queued);
+            queued.clear();
+            for (const auto& msg : batch)
+                core->work(msg.data(), static_cast<uint32_t>(msg.size()));
+        }
+    }
+
+    Core* core = nullptr;
+    bool autoWork = false;
+    std::vector<std::vector<uint8_t>> queued;
+    std::vector<std::string> logs;
+    std::vector<RecordedNote> notes;
+};
+
+} // namespace
+
+TEST_CASE("All bundled beats are embedded and parse cleanly", "[plugin][core]")
+{
+    const auto& beats = bundledBeats();
+    REQUIRE(beats.size() >= 40);
+
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+
+    for (const auto& beat : beats) {
+        CAPTURE(beat.id);
+        REQUIRE(beat.id != nullptr);
+        REQUIRE(beat.name != nullptr);
+        REQUIRE(std::string(beat.name).size() > 0);
+        REQUIRE(beat.group != nullptr);
+        REQUIRE(std::string(beat.group).size() > 0);
+        REQUIRE(beat.family != nullptr);
+        REQUIRE(std::string(beat.family).size() > 0);
+        REQUIRE(beat.json != nullptr);
+        REQUIRE(beat.jsonSize > 0);
+
+        REQUIRE(core.loadBundledSync(beat.id));
+        const auto info = core.beatInfo();
+        REQUIRE(info != nullptr);
+        REQUIRE(!info->parts.empty());
+        REQUIRE(info->timeNum > 0);
+        REQUIRE(info->timeDenom > 0);
+    }
+}
+
+TEST_CASE("Single-switch gestures drive start, fill, next part, and ending", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(core.loadBundledSync("Rock Driving.json"));
+    const auto info = core.beatInfo();
+    REQUIRE(info != nullptr);
+
+    // Press & release -> Start
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(2400);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(2400);
+    REQUIRE(core.playbackState().status != Status::Stopped);
+
+    // Advance well past hold threshold and intro so we are in Playing
+    for (int i = 0; i < 40; ++i)
+        core.process(4800);
+
+    REQUIRE(core.playbackState().status == Status::Playing);
+
+    // Short press & release -> Fill
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(4800);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Fill);
+
+    // Wait past hold threshold, then hold >= 0.75s -> Next Part
+    for (int i = 0; i < 40; ++i)
+        core.process(4800);
+
+    const int partBefore = core.playbackState().partIndex;
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(40000); // > 0.75s at 48 kHz
+    REQUIRE(core.playbackState().mainHeld);
+    REQUIRE(core.playbackState().mainHoldProgress >= 0.99f);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    if (info->parts.size() > 1)
+        REQUIRE((core.playbackState().status == Status::Next || core.playbackState().partIndex != partBefore));
+
+    // Double press within 0.75s -> Ending
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(1000);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(1000);
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(1000);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Ending);
+}
+
+TEST_CASE("Direct actions, accent fallback, and hit queue work", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(core.loadBundledSync(kDefaultBeatId));
+
+    core.triggerAction(Action::StartWithoutIntro);
+    core.process(24000);
+    REQUIRE(core.playbackState().status == Status::Playing);
+    REQUIRE(!host.notes.empty());
+
+    HitEvent hits[64];
+    const size_t hitCount = core.drainHits(hits, 64);
+    REQUIRE(hitCount > 0);
+
+    // Accent press and release emit paired note-on and note-off
+    const size_t before = host.notes.size();
+    core.setParam(ParamId::AccentNote, 57.0f);
+    core.setParam(ParamId::AccentSwitch, 1.0f);
+    core.setParam(ParamId::AccentSwitch, 0.0f);
+    REQUIRE(host.notes.size() == before + 2);
+    REQUIRE(host.notes[before].velocity > 0.0f);
+    REQUIRE(host.notes[before + 1].velocity == 0.0f);
+    REQUIRE(host.notes[before].note == host.notes[before + 1].note);
+
+    core.triggerAction(Action::AllOff);
+    core.process(256);
+    REQUIRE(core.playbackState().status == Status::Stopped);
+}
+
+TEST_CASE("Transport sync starts and stops playback and tracks tempo", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(core.loadBundledSync(kDefaultBeatId));
+
+    core.setParam(ParamId::TempoSync, 1.0f);
+    core.setParam(ParamId::TransportSync, 1.0f);
+    core.setTransport(true, 145.0, true);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Playing);
+    REQUIRE(core.playbackState().effectiveTempo == 145.0f);
+
+    core.setTransport(false, 145.0, true);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Stopped);
+}
+
+TEST_CASE("MIDI trigger notes are consumed and drum notes pass through", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(core.loadBundledSync(kDefaultBeatId));
+
+    REQUIRE(core.handleMidiNote(0, true, 0, kTriggerStartNoIntro, 1.0f));
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Playing);
+
+    REQUIRE(core.handleMidiNote(0, true, 0, kTriggerFill, 1.0f));
+    REQUIRE(!core.handleMidiNote(0, true, 0, 36, 0.8f));
+    REQUIRE(!core.handleMidiNote(0, true, 0, 51, 0.8f));
+
+    core.setParam(ParamId::MidiTriggers, 0.0f);
+    REQUIRE(!core.handleMidiNote(0, true, 0, kTriggerAllOff, 1.0f));
+    REQUIRE(gmDrumName(36) != nullptr);
+    REQUIRE(midiTriggerName(kTriggerMain) != nullptr);
+}
+
+TEST_CASE("Async beat loading coalesces rapid requests and retires old beats", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+
+    REQUIRE(core.requestLoadBundled("Rock.json"));
+    REQUIRE(core.requestLoadBundled("Jazz Ballad.json"));
+    REQUIRE(core.requestLoadBundled("Funk Fast.json"));
+
+    host.runQueuedWork();
+    core.process(512);
+    host.runQueuedWork();
+
+    REQUIRE(core.takeBeatChanged());
+    const auto info = core.beatInfo();
+    REQUIRE(info != nullptr);
+    REQUIRE(info->idOrPath == "Funk Fast.json");
+}

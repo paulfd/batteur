@@ -155,18 +155,43 @@ credit the dataset. Keeping their `"author"`, `"license"` and `"source"` does th
 
 ## LV2 plugin behavior
 
-Every beat of the `beats` directory is a preset of the plugin, named after its file.
+Every beat of the `beats` directory is a preset of the LV2 plugin (organized into
+banks by `"group"`) and is embedded inside the CLAP plugin via Preset Discovery.
 
-The LV2 plugin works as follows.
-A short press on the main switch triggers a fill, a longer press moves to the next part.
-The fill duration tries to be a bit smart: if you press at the end of the bar, it will do a longer fill over the next bar.
-It also tries to adapt to different fill durations, although this could be improved.
-After a fill, a transition or the intro, the part starts from its beginning on the next bar.
-Without a transition, the next part starts on the next bar too, even in the middle of a longer loop.
-Double pressing the main switch will trigger the ending, which acts as a fill. A beat without an ending stops on the next bar.
-If the ending starts late in the bar, the main loop plays up to it, also when asked for during the intro, a fill or a transition.
-The accent switch plays the accent of the current part, or the note set by the "Accent note" control if the part has none.
-The break switch plays the break of the beat, if it has one. As for a fill, the main loop comes back afterwards.
+Both plugins share the same engine (`plugins/core/`) and behavior:
+- A short press on the main switch triggers a fill; a longer press (0.75 s) moves to the next part.
+- Double pressing the main switch triggers the ending, which acts as a fill. A beat without an ending stops on the next bar.
+- If the ending starts late in the bar, the main loop plays up to it, also when asked for during the intro, a fill or a transition.
+- After a fill, a transition or the intro, the part starts from its beginning on the next bar. Without a transition, the next part starts on the next bar too.
+- The accent switch plays the accent of the current part, or the note set by the "Accent note" control if the part has none.
+- The break switch plays the break of the beat, if it has one. As for a fill, the main loop comes back afterwards.
+- **Transport sync** (`transportsync` / `Transport Sync`): optionally auto-starts without intro on host transport play and stops on host transport stop.
+- **MIDI trigger keyswitches** (`miditriggers` / `MIDI Triggers`, notes 12–20 = C0–G#0): control the main switch, start, start-without-intro, fill, break, next part, accent, ending, and immediate stop. Non-trigger notes pass through when MIDI passthrough (`midithru` / `MIDI Passthrough`) is enabled.
+
+### LV2 extensions
+
+The LV2 plugin (`plugins/lv2/`, bundle `batteur.lv2`) keeps ports 0–15 backward-compatible,
+adds optional ports 16–18 (`transportsync`, `miditriggers`, `midithru`), and supports:
+- `pset:Bank` / `pset:Preset` grouped by beat genre
+- `state:mapPath` / `state:freePath` / `state:threadSafeRestore` / `state:StateChanged`
+- `work:schedule` background beat loading with coalescing and off-thread retirement
+- `idisp:interface` / `idisp:queue_draw` Inline Display (Ardour, Mixbus, Carla)
+- `hmi:PluginNotification` / `hmi:WidgetControl` MOD HMI hardware LED, value, indicator, and error popup feedback
+- `midnam:interface` / `midnam:update` MIDI Naming XML with trigger keyswitches and beat drum notes
+- `modgui` pedalboard interface
+
+### CLAP plugin
+
+The native CLAP plugin (`plugins/clap/`, `batteur.clap`) is a note-generator / note-effect
+plugin supporting:
+- **Preset Discovery** (`CLAP_PRESET_DISCOVERY_FACTORY_ID`): factory soundpacks for all bundled beats plus an optional user beat directory (`~/.local/share/batteur/beats`, `~/Library/Application Support/batteur/beats`, `%APPDATA%/batteur/beats`) for `.json`, `.sty`, and `.prs` files
+- **Note Names** (`clap.note-name`) advertising trigger keyswitches and active beat drum names
+- **Remote Controls** (`clap.remote-controls`) with `Main` and `Settings` pages
+- **Parameters** including direct trigger actions (`Trigger Start`, `Fill`, `Next Part`, `Ending`, `Stop Now`), tempo/transport sync, MIDI triggers/passthrough, and output channel
+- **Versioned JSON state** (`clap.state`) and background worker thread
+
+An optional Visage plugin UI (`BATTEUR_PLUGIN_UI`) is planned as a follow-up; the
+`EditorHost` seam is prepared in [`plugins/ui/EditorHost.h`](plugins/ui/EditorHost.h).
 
 ## Compilation
 
@@ -174,25 +199,30 @@ You need to have `cmake` (3.19+) installed, as well as a C++17 compiler.
 The cmake options are as follows:
 
 ```
-BATTEUR_LV2     "Enable LV2 plug-in build [default: OFF]"
-BATTEUR_TESTS   "Enable tests build [default: OFF]"
-BATTEUR_TOOLS   "Enable tools build [default: OFF]"
-BATTEUR_UI      "Enable the ImGui development UI tool [default: OFF]"
-BATTEUR_RENDER  "Enable the batteur-render demo tool [default: OFF]"
-BATTEUR_SHARED  "Build the library as a shared library [default: ON]"
+BATTEUR_LV2           "Enable LV2 plug-in build [default: OFF]"
+BATTEUR_LV2_MOD       "Build the LV2 plug-in for MOD devices, without a native UI [default: OFF]"
+BATTEUR_CLAP          "Enable CLAP plug-in build [default: OFF]"
+BATTEUR_PLUGIN_UI     "Enable the optional Visage plugin UI (planned) [default: OFF]"
+BATTEUR_USE_SYSTEM_LV2 "Use LV2 headers preinstalled on system [default: OFF]"
+BATTEUR_LTO           "Enable Link Time Optimization for plugins in Release builds [default: ON]"
+BATTEUR_TESTS         "Enable tests build [default: OFF]"
+BATTEUR_TOOLS         "Enable tools build [default: OFF]"
+BATTEUR_UI            "Enable the ImGui development UI tool [default: OFF]"
+BATTEUR_RENDER        "Enable the batteur-render demo tool [default: OFF]"
+BATTEUR_SHARED        "Build the library as a shared library [default: ON]"
+```
 
 With `BATTEUR_SHARED=OFF` the library is built static instead.
 
 CMake presets (Ninja Multi-Config) are provided for the common configurations,
 see `CMakePresets.json`: `linux-ci`, `windows-x64-ci` and `macos-ci` build the
-library, tools and tests (plus the LV2 plug-in on Linux) and have matching
+library, LV2 and CLAP plug-ins, tools and tests and have matching
 build/test presets, e.g.:
 
 ```sh
 cmake --preset linux-ci
 cmake --build --preset linux-ci-release
 ctest --preset linux-ci-release
-```
 ```
 
 ## Dependencies
@@ -204,6 +234,8 @@ packaged dependencies are fetched at configure time with [CPM](https://github.co
 - [tl::expected v1.3.1](https://github.com/TartanLlama/expected/tree/v1.3.1) — `std::expected` is C++23, we build with C++17
 - [Catch2 v3.8.0](https://github.com/catchorg/Catch2/tree/v3.8.0) — tests only
 - [fmt v11.2.0](https://github.com/fmtlib/fmt/tree/11.2.0) — development tools only
+- [lv2 v1.18.10](https://github.com/lv2/lv2/tree/v1.18.10) — LV2 specification headers (`BATTEUR_LV2=ON`; set `BATTEUR_USE_SYSTEM_LV2=ON` for system headers)
+- [clap 1.2.10](https://github.com/free-audio/clap) & [clap-helpers](https://github.com/free-audio/clap-helpers) — CLAP plugin headers (`BATTEUR_CLAP=ON`)
 
 With `BATTEUR_UI=ON`, additional development-only dependencies are fetched the same way
 (they require CMake 3.23+, to fetch the sfizz git submodules). `BATTEUR_RENDER=ON` only
@@ -363,12 +395,14 @@ call `batteur_tick()` from your audio/MIDI thread.
 
 ## CI
 
-GitHub Actions builds the library, tools, and tests on Linux, Windows, and macOS
-(`cmake --preset linux-ci` / `windows-x64-ci` / `macos-ci` with matching
-build/test presets; the LV2 plug-in is built on Linux only). The Linux job runs
-on native x86-64 and ARM64 runners in Debian Bookworm containers; the ARM64 job
-targets the ARMv8-A baseline (Raspberry Pi 3/4/5 in 64-bit mode), with a Debian
-userspace similar to Raspberry Pi OS 64-bit. It does not test 32-bit Raspberry Pi OS.
+GitHub Actions builds the library, LV2 and CLAP plug-ins, tools, and tests on Linux,
+Windows, and macOS (`cmake --preset linux-ci` / `windows-x64-ci` / `macos-ci` with
+matching build/test presets). The Linux job runs on native x86-64 and ARM64 runners in
+Debian Bookworm containers; the ARM64 job targets the ARMv8-A baseline (Raspberry Pi
+3/4/5 in 64-bit mode), with a Debian userspace similar to Raspberry Pi OS 64-bit. It
+does not test 32-bit Raspberry Pi OS. Plugin binaries are linked statically against the
+C++ runtime and verified with `scripts/check-dependencies.sh`, `lv2lint`, and
+`clap-validator`.
 CPM dependencies are cached between runs via `CPM_SOURCE_CACHE`, and a dedicated
 `linux-offline` job proves the build works fully offline (`-DFETCHCONTENT_FULLY_DISCONNECTED=ON`)
 from a warmed CPM cache.

@@ -1,0 +1,228 @@
+#include "InlineDisplay.h"
+#include <algorithm>
+#include <cstring>
+
+namespace batteur::lv2 {
+namespace {
+
+    constexpr uint32_t rgb(uint8_t r, uint8_t g, uint8_t b)
+    {
+        return 0xFF000000u | (static_cast<uint32_t>(r) << 16) | (static_cast<uint32_t>(g) << 8) | b;
+    }
+
+    // 5x7 font for printable ASCII 0x20..0x7E. Each glyph is 5 columns, LSB = top row.
+    constexpr uint8_t kFont5x7[95][5] = {
+        { 0x00, 0x00, 0x00, 0x00, 0x00 }, // ' '
+        { 0x00, 0x00, 0x5F, 0x00, 0x00 }, // '!'
+        { 0x00, 0x07, 0x00, 0x07, 0x00 }, // '"'
+        { 0x14, 0x7F, 0x14, 0x7F, 0x14 }, // '#'
+        { 0x24, 0x2A, 0x7F, 0x2A, 0x12 }, // '$'
+        { 0x23, 0x13, 0x08, 0x64, 0x62 }, // '%'
+        { 0x36, 0x49, 0x55, 0x22, 0x50 }, // '&'
+        { 0x00, 0x05, 0x03, 0x00, 0x00 }, // '''
+        { 0x00, 0x1C, 0x22, 0x41, 0x00 }, // '('
+        { 0x00, 0x41, 0x22, 0x1C, 0x00 }, // ')'
+        { 0x14, 0x08, 0x3E, 0x08, 0x14 }, // '*'
+        { 0x08, 0x08, 0x3E, 0x08, 0x08 }, // '+'
+        { 0x00, 0x50, 0x30, 0x00, 0x00 }, // ','
+        { 0x08, 0x08, 0x08, 0x08, 0x08 }, // '-'
+        { 0x00, 0x60, 0x60, 0x00, 0x00 }, // '.'
+        { 0x20, 0x10, 0x08, 0x04, 0x02 }, // '/'
+        { 0x3E, 0x51, 0x49, 0x45, 0x3E }, // '0'
+        { 0x00, 0x42, 0x7F, 0x40, 0x00 }, // '1'
+        { 0x42, 0x61, 0x51, 0x49, 0x46 }, // '2'
+        { 0x21, 0x41, 0x45, 0x4B, 0x31 }, // '3'
+        { 0x18, 0x14, 0x12, 0x7F, 0x10 }, // '4'
+        { 0x27, 0x45, 0x45, 0x45, 0x39 }, // '5'
+        { 0x3C, 0x4A, 0x49, 0x49, 0x30 }, // '6'
+        { 0x01, 0x71, 0x09, 0x05, 0x03 }, // '7'
+        { 0x36, 0x49, 0x49, 0x49, 0x36 }, // '8'
+        { 0x06, 0x49, 0x49, 0x29, 0x1E }, // '9'
+        { 0x00, 0x36, 0x36, 0x00, 0x00 }, // ':'
+        { 0x00, 0x56, 0x36, 0x00, 0x00 }, // ';'
+        { 0x08, 0x14, 0x22, 0x41, 0x00 }, // '<'
+        { 0x14, 0x14, 0x14, 0x14, 0x14 }, // '='
+        { 0x00, 0x41, 0x22, 0x14, 0x08 }, // '>'
+        { 0x02, 0x01, 0x51, 0x09, 0x06 }, // '?'
+        { 0x32, 0x49, 0x79, 0x41, 0x3E }, // '@'
+        { 0x7E, 0x11, 0x11, 0x11, 0x7E }, // 'A'
+        { 0x7F, 0x49, 0x49, 0x49, 0x36 }, // 'B'
+        { 0x3E, 0x41, 0x41, 0x41, 0x22 }, // 'C'
+        { 0x7F, 0x41, 0x41, 0x22, 0x1C }, // 'D'
+        { 0x7F, 0x49, 0x49, 0x49, 0x41 }, // 'E'
+        { 0x7F, 0x09, 0x09, 0x09, 0x01 }, // 'F'
+        { 0x3E, 0x41, 0x49, 0x49, 0x7A }, // 'G'
+        { 0x7F, 0x08, 0x08, 0x08, 0x7F }, // 'H'
+        { 0x00, 0x41, 0x7F, 0x41, 0x00 }, // 'I'
+        { 0x20, 0x40, 0x41, 0x3F, 0x01 }, // 'J'
+        { 0x7F, 0x08, 0x14, 0x22, 0x41 }, // 'K'
+        { 0x7F, 0x40, 0x40, 0x40, 0x40 }, // 'L'
+        { 0x7F, 0x02, 0x0C, 0x02, 0x7F }, // 'M'
+        { 0x7F, 0x04, 0x08, 0x10, 0x7F }, // 'N'
+        { 0x3E, 0x41, 0x41, 0x41, 0x3E }, // 'O'
+        { 0x7F, 0x09, 0x09, 0x09, 0x06 }, // 'P'
+        { 0x3E, 0x41, 0x51, 0x21, 0x5E }, // 'Q'
+        { 0x7F, 0x09, 0x19, 0x29, 0x46 }, // 'R'
+        { 0x46, 0x49, 0x49, 0x49, 0x31 }, // 'S'
+        { 0x01, 0x01, 0x7F, 0x01, 0x01 }, // 'T'
+        { 0x3F, 0x40, 0x40, 0x40, 0x3F }, // 'U'
+        { 0x1F, 0x20, 0x40, 0x20, 0x1F }, // 'V'
+        { 0x3F, 0x40, 0x38, 0x40, 0x3F }, // 'W'
+        { 0x63, 0x14, 0x08, 0x14, 0x63 }, // 'X'
+        { 0x07, 0x08, 0x70, 0x08, 0x07 }, // 'Y'
+        { 0x61, 0x51, 0x49, 0x45, 0x43 }, // 'Z'
+        { 0x00, 0x7F, 0x41, 0x41, 0x00 }, // '['
+        { 0x02, 0x04, 0x08, 0x10, 0x20 }, // '\'
+        { 0x00, 0x41, 0x41, 0x7F, 0x00 }, // ']'
+        { 0x04, 0x02, 0x01, 0x02, 0x04 }, // '^'
+        { 0x40, 0x40, 0x40, 0x40, 0x40 }, // '_'
+        { 0x00, 0x01, 0x02, 0x04, 0x00 }, // '`'
+        { 0x20, 0x54, 0x54, 0x54, 0x78 }, // 'a'
+        { 0x7F, 0x48, 0x44, 0x44, 0x38 }, // 'b'
+        { 0x38, 0x44, 0x44, 0x44, 0x20 }, // 'c'
+        { 0x38, 0x44, 0x44, 0x48, 0x7F }, // 'd'
+        { 0x38, 0x54, 0x54, 0x54, 0x18 }, // 'e'
+        { 0x08, 0x7E, 0x09, 0x01, 0x02 }, // 'f'
+        { 0x0C, 0x52, 0x52, 0x52, 0x3E }, // 'g'
+        { 0x7F, 0x08, 0x04, 0x04, 0x78 }, // 'h'
+        { 0x00, 0x44, 0x7D, 0x40, 0x00 }, // 'i'
+        { 0x20, 0x40, 0x44, 0x3D, 0x00 }, // 'j'
+        { 0x7F, 0x10, 0x28, 0x44, 0x00 }, // 'k'
+        { 0x00, 0x41, 0x7F, 0x40, 0x00 }, // 'l'
+        { 0x7C, 0x04, 0x18, 0x04, 0x78 }, // 'm'
+        { 0x7C, 0x08, 0x04, 0x04, 0x78 }, // 'n'
+        { 0x38, 0x44, 0x44, 0x44, 0x38 }, // 'o'
+        { 0x7C, 0x14, 0x14, 0x14, 0x08 }, // 'p'
+        { 0x08, 0x14, 0x14, 0x18, 0x7C }, // 'q'
+        { 0x7C, 0x08, 0x04, 0x04, 0x08 }, // 'r'
+        { 0x48, 0x54, 0x54, 0x54, 0x20 }, // 's'
+        { 0x04, 0x3F, 0x44, 0x40, 0x20 }, // 't'
+        { 0x3C, 0x40, 0x40, 0x20, 0x7C }, // 'u'
+        { 0x1C, 0x20, 0x40, 0x20, 0x1C }, // 'v'
+        { 0x3C, 0x40, 0x30, 0x40, 0x3C }, // 'w'
+        { 0x44, 0x28, 0x10, 0x28, 0x44 }, // 'x'
+        { 0x0C, 0x50, 0x50, 0x50, 0x3C }, // 'y'
+        { 0x44, 0x64, 0x54, 0x4C, 0x44 }, // 'z'
+        { 0x00, 0x08, 0x36, 0x41, 0x00 }, // '{'
+        { 0x00, 0x00, 0x7F, 0x00, 0x00 }, // '|'
+        { 0x00, 0x41, 0x36, 0x08, 0x00 }, // '}'
+        { 0x10, 0x08, 0x08, 0x10, 0x08 }, // '~'
+    };
+
+    void fillRect(std::vector<uint32_t>& buf, int w, int h, int x, int y, int rw, int rh, uint32_t color)
+    {
+        const int x0 = std::max(0, x);
+        const int y0 = std::max(0, y);
+        const int x1 = std::min(w, x + rw);
+        const int y1 = std::min(h, y + rh);
+        for (int py = y0; py < y1; ++py) {
+            for (int px = x0; px < x1; ++px)
+                buf[static_cast<size_t>(py * w + px)] = color;
+        }
+    }
+
+    void drawText(std::vector<uint32_t>& buf, int w, int h, int x, int y, const std::string& text, uint32_t color, int scale)
+    {
+        int cx = x;
+        for (unsigned char ch : text) {
+            if (cx + 5 * scale > w)
+                break;
+
+            const uint8_t idx = (ch >= 0x20 && ch <= 0x7E) ? static_cast<uint8_t>(ch - 0x20) : 0;
+            for (int col = 0; col < 5; ++col) {
+                const uint8_t bits = kFont5x7[idx][col];
+                for (int row = 0; row < 7; ++row) {
+                    if (bits & (1u << row))
+                        fillRect(buf, w, h, cx + col * scale, y + row * scale, scale, scale, color);
+                }
+            }
+            cx += 6 * scale;
+        }
+    }
+
+    uint32_t statusColor(const DisplayInfo& info)
+    {
+        if (info.hasError)
+            return rgb(224, 92, 84);
+
+        switch (info.status) {
+        case plugin::Status::Stopped: return rgb(110, 128, 148);
+        case plugin::Status::Intro: return rgb(92, 198, 224);
+        case plugin::Status::Playing: return rgb(104, 214, 138);
+        case plugin::Status::Fill: return rgb(240, 196, 78);
+        case plugin::Status::Next: return rgb(118, 170, 246);
+        case plugin::Status::Ending: return rgb(232, 110, 100);
+        }
+
+        return rgb(110, 128, 148);
+    }
+
+} // namespace
+
+LV2_Inline_Display_Image_Surface* InlineDisplayRenderer::render(const DisplayInfo& info, uint32_t maxWidth, uint32_t maxHeight)
+{
+    if (maxWidth == 0 || maxHeight == 0)
+        return nullptr;
+
+    const int w = static_cast<int>(std::min<uint32_t>(maxWidth, 256));
+    const int h = static_cast<int>(std::min<uint32_t>(maxHeight, 72));
+    if (w < 8 || h < 8)
+        return nullptr;
+
+    pixels_.assign(static_cast<size_t>(w * h), rgb(18, 38, 58));
+
+    const uint32_t border = rgb(44, 72, 100);
+    const uint32_t accent = statusColor(info);
+    const uint32_t titleColor = info.hasError ? rgb(255, 160, 152) : rgb(236, 242, 248);
+    const uint32_t detailColor = info.hasError ? rgb(232, 128, 120) : accent;
+
+    // Frame and top status stripe
+    fillRect(pixels_, w, h, 0, 0, w, 1, border);
+    fillRect(pixels_, w, h, 0, h - 1, w, 1, border);
+    fillRect(pixels_, w, h, 0, 0, 1, h, border);
+    fillRect(pixels_, w, h, w - 1, 0, 1, h, border);
+    fillRect(pixels_, w, h, 1, 1, w - 2, 2, accent);
+
+    const int scale = (h >= 54 && w >= 120) ? 1 : 1;
+    const int textX = 4;
+
+    if (h >= 24)
+        drawText(pixels_, w, h, textX, 6, info.title, titleColor, scale);
+
+    if (h >= 34)
+        drawText(pixels_, w, h, textX, 17, info.detail, detailColor, scale);
+
+    // Segmented beat progress bar at the bottom
+    const int barX = 4;
+    const int barW = w - 8;
+    const int barH = std::clamp(h / 5, 4, 10);
+    const int barY = h - barH - 4;
+    if (barW >= 8 && barY >= 4) {
+        const uint32_t trackBg = rgb(30, 52, 74);
+        fillRect(pixels_, w, h, barX, barY, barW, barH, trackBg);
+
+        if (info.hasBeat && info.timeNum > 0) {
+            const float progress = info.status == plugin::Status::Stopped
+                ? 0.0f
+                : std::clamp(info.barPosition / static_cast<float>(info.timeNum), 0.0f, 1.0f);
+            const int fillW = static_cast<int>(progress * static_cast<float>(barW));
+            if (fillW > 0)
+                fillRect(pixels_, w, h, barX, barY, fillW, barH, accent);
+
+            // Beat divider ticks
+            const uint32_t tickColor = rgb(18, 38, 58);
+            for (int beat = 1; beat < info.timeNum; ++beat) {
+                const int tickX = barX + (barW * beat) / info.timeNum;
+                fillRect(pixels_, w, h, tickX, barY, 1, barH, tickColor);
+            }
+        }
+    }
+
+    surface_.data = reinterpret_cast<unsigned char*>(pixels_.data());
+    surface_.width = w;
+    surface_.height = h;
+    surface_.stride = w * static_cast<int>(sizeof(uint32_t));
+    return &surface_;
+}
+
+} // namespace batteur::lv2
