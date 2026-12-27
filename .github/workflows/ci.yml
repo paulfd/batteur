@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+env:
+  clap_validator_url: https://github.com/free-audio/clap-validator.git
+  clap_validator_version: 0.4.1
+
 jobs:
   linux:
     name: Linux Debian Bookworm (${{ matrix.arch }})
@@ -23,7 +27,7 @@ jobs:
             runner: ubuntu-24.04-arm
             cpu_flags: -march=armv8-a
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     # Raspberry Pi OS 64-bit is Debian-based. Run on native ARM64, not QEMU.
     container: debian:bookworm
     steps:
@@ -33,6 +37,11 @@ jobs:
           uname -m
           apt-get update
           apt-get install -y --no-install-recommends build-essential cmake ninja-build git ca-certificates
+      - name: Install validator dependencies (amd64)
+        if: matrix.arch == 'amd64'
+        run: |
+          apt-get install -y --no-install-recommends \
+            curl meson pkg-config liblilv-dev lv2-dev libelf-dev libcurl4-openssl-dev
       - uses: actions/checkout@v4
       - name: Set CPM cache path
         run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
@@ -49,6 +58,37 @@ jobs:
         run: cmake --build --preset linux-ci-release --parallel 2
       - name: Test
         run: ctest --preset linux-ci-release
+      - name: Check plugin dependencies
+        env:
+          MAX_SYSTEM: '2.36'
+        run: scripts/check-dependencies.sh build/linux-ci/batteur.lv2 build/linux-ci/batteur.clap
+      - name: Build and run lv2lint (amd64)
+        if: matrix.arch == 'amd64'
+        run: |
+          git clone --depth 1 -b 0.16.2 https://github.com/sfztools/lv2lint.git "${{ runner.temp }}/lv2lint"
+          meson setup -Donline-tests=enabled -Delf-tests=enabled "${{ runner.temp }}/lv2lint-build" "${{ runner.temp }}/lv2lint"
+          ninja -C "${{ runner.temp }}/lv2lint-build"
+          "${{ runner.temp }}/lv2lint-build/lv2lint" -I build/linux-ci/batteur.lv2 "https://github.com/paulfd/batteur"
+      - name: Cache clap-validator (amd64)
+        if: matrix.arch == 'amd64'
+        id: clap-validator
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/clap-validator/target/release/clap-validator
+          key: clap-validator-Linux-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
+      - name: Build clap-validator (amd64)
+        if: matrix.arch == 'amd64' && steps.clap-validator.outputs.cache-hit != 'true'
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          export PATH="$HOME/.cargo/bin:$PATH"
+          git clone --depth 1 -b "${{ env.clap_validator_version }}" "${{ env.clap_validator_url }}" "${{ runner.temp }}/clap-validator"
+          git -C "${{ runner.temp }}/clap-validator" apply --ignore-whitespace "$PWD/tests/patches/clap-validator-windows-paths.patch"
+          git -C "${{ runner.temp }}/clap-validator" apply --ignore-whitespace "$PWD/tests/patches/clap-validator-container-deadlock.patch"
+          cargo build --release --locked --manifest-path "${{ runner.temp }}/clap-validator/Cargo.toml"
+      - name: Validate CLAP (amd64)
+        if: matrix.arch == 'amd64'
+        run: |
+          "${{ runner.temp }}/clap-validator/target/release/clap-validator" validate --only-failed build/linux-ci/batteur.clap
 
   linux-offline:
     name: Linux Debian Bookworm (amd64, offline)
@@ -133,9 +173,13 @@ jobs:
   windows:
     name: Windows (x64)
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Setup MSVC developer prompt
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: amd64
       - name: Set CPM cache path
         run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
       - name: Cache CPM dependencies
@@ -149,11 +193,32 @@ jobs:
         run: cmake --build --preset windows-x64-ci-release --parallel 2
       - name: Test
         run: ctest --preset windows-x64-ci-release
+      - name: Check plugin dependencies
+        shell: bash
+        run: scripts/check-dependencies.sh build/windows-x64-ci/batteur.lv2 build/windows-x64-ci/batteur.clap
+      - name: Cache clap-validator
+        id: clap-validator
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/clap-validator/target/release/clap-validator.exe
+          key: clap-validator-Windows-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
+      - name: Build clap-validator
+        if: steps.clap-validator.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 -b "${{ env.clap_validator_version }}" "${{ env.clap_validator_url }}" "${{ runner.temp }}/clap-validator"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git -C "${{ runner.temp }}/clap-validator" apply --ignore-whitespace "${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch"
+          git -C "${{ runner.temp }}/clap-validator" apply --ignore-whitespace "${{ github.workspace }}/tests/patches/clap-validator-container-deadlock.patch"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release --locked --manifest-path "${{ runner.temp }}/clap-validator/Cargo.toml"
+      - name: Validate CLAP
+        run: |
+          & "${{ runner.temp }}/clap-validator/target/release/clap-validator.exe" validate --only-failed build/windows-x64-ci/batteur.clap
 
   macos:
     name: macOS (arm64)
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Set CPM cache path
@@ -169,3 +234,21 @@ jobs:
         run: cmake --build --preset macos-ci-release --parallel 2
       - name: Test
         run: ctest --preset macos-ci-release
+      - name: Check plugin dependencies
+        run: scripts/check-dependencies.sh build/macos-ci/batteur.lv2 build/macos-ci/batteur.clap
+      - name: Cache clap-validator
+        id: clap-validator
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/clap-validator/target/release/clap-validator
+          key: clap-validator-macOS-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
+      - name: Build clap-validator
+        if: steps.clap-validator.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 -b "${{ env.clap_validator_version }}" "${{ env.clap_validator_url }}" "${{ runner.temp }}/clap-validator"
+          git -C "${{ runner.temp }}/clap-validator" apply --ignore-whitespace "${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch"
+          git -C "${{ runner.temp }}/clap-validator" apply --ignore-whitespace "${{ github.workspace }}/tests/patches/clap-validator-container-deadlock.patch"
+          cargo build --release --locked --manifest-path "${{ runner.temp }}/clap-validator/Cargo.toml"
+      - name: Validate CLAP
+        run: |
+          "${{ runner.temp }}/clap-validator/target/release/clap-validator" validate --only-failed build/macos-ci/batteur.clap

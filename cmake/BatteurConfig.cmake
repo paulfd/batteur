@@ -1,3 +1,5 @@
+include(CheckIPOSupported)
+
 set(CMAKE_CXX_STANDARD 17 CACHE STRING "C++ standard to be used")
 set(CMAKE_C_STANDARD 99 CACHE STRING "C standard to be used")
 
@@ -6,6 +8,11 @@ set (CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Only install what's explicitely said
 set (CMAKE_SKIP_INSTALL_ALL_DEPENDENCY true)
+
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_C_VISIBILITY_PRESET hidden)
+set(CMAKE_CXX_VISIBILITY_PRESET hidden)
+set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
 # Set Windows compatibility level to 7
 if (WIN32)
@@ -36,35 +43,75 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     endif()
 elseif (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
     add_compile_options(/Zc:__cplusplus)
-    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    if(NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    endif()
 endif()
 
 # If we build with Clang on Linux use libc++ (libc++ is already the default on macOS)
 if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT ANDROID AND NOT APPLE)
-set(USE_LIBCPP ON CACHE BOOL "Use libc++ with clang")
-if (USE_LIBCPP)
-add_compile_options(-stdlib=libc++)
-# Presumably need the above for linking too, maybe other options missing as well
-add_link_options(-stdlib=libc++)   # New command on CMake master, not in 3.12 release
-add_link_options(-lc++abi)   # New command on CMake master, not in 3.12 release
+    set(USE_LIBCPP ON CACHE BOOL "Use libc++ with clang")
+    if (USE_LIBCPP)
+        add_compile_options(-stdlib=libc++)
+        add_link_options(-stdlib=libc++)
+        add_link_options(-lc++abi)
+    endif()
 endif()
+
+option(BATTEUR_LTO "Enable Link Time Optimization for plugins in Release builds" ON)
+
+set(BATTEUR_LTO_SUPPORTED OFF)
+if(BATTEUR_LTO AND NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "armv7l")
+    check_ipo_supported(RESULT BATTEUR_LTO_SUPPORTED OUTPUT _batteur_lto_output)
+    if(NOT BATTEUR_LTO_SUPPORTED)
+        message(WARNING "LTO is not available: ${_batteur_lto_output}")
+    endif()
 endif()
+
+# Link options shared by all plugin targets. Optional second argument is a
+# linker version script path on Linux.
+function(batteur_set_plugin_link_options TARGET)
+    if(BATTEUR_LTO_SUPPORTED)
+        set_target_properties("${TARGET}" PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+    endif()
+    if(MINGW)
+        target_link_options("${TARGET}" PRIVATE -static)
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        if(NOT CMAKE_CXX_FLAGS MATCHES "fsanitize" AND NOT CMAKE_C_FLAGS MATCHES "fsanitize")
+            if(USE_LIBCPP AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+                target_link_options("${TARGET}" PRIVATE -static-libgcc -Wl,--as-needed)
+            else()
+                target_link_options("${TARGET}" PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
+            endif()
+        endif()
+        if(ARGC GREATER 1)
+            target_link_options("${TARGET}" PRIVATE "-Wl,--version-script=${ARGV1}")
+            set_property(TARGET "${TARGET}" APPEND PROPERTY LINK_DEPENDS "${ARGV1}")
+        endif()
+    elseif(APPLE)
+        target_link_options("${TARGET}" PRIVATE -Wl,-dead_strip)
+    endif()
+endfunction()
 
 # Don't show build information when building a different project
 function (show_build_info_if_needed)
     if (CMAKE_PROJECT_NAME STREQUAL "batteur")
         message (STATUS "
 Project name:                  ${PROJECT_NAME}
-Build type:                    ${CMAKE_BUILD_TYPE}
+Build type:                    ${CMAKE_BUILD_TYPE}${CMAKE_CONFIGURATION_TYPES}
 Build processor:               ${BATTEUR_SYSTEM_PROCESSOR}
 Build as shared library:       ${BATTEUR_SHARED}
-Build JACK stand-alone client: ${BATTEUR_JACK}
+Build using LTO:               ${BATTEUR_LTO_SUPPORTED} (plugins, Release)
 Build LV2 plug-in:             ${BATTEUR_LV2}
+Build CLAP plug-in:            ${BATTEUR_CLAP}
 Build tests:                   ${BATTEUR_TESTS}
+Build tools:                   ${BATTEUR_TOOLS}
+Use system lv2:                ${BATTEUR_USE_SYSTEM_LV2}
 Use libc++:                    ${USE_LIBCPP}
 
 Install prefix:                ${CMAKE_INSTALL_PREFIX}
 LV2 destination directory:     ${LV2PLUGIN_INSTALL_DIR}
+CLAP destination directory:    ${CLAPPLUGIN_INSTALL_DIR}
 
 Compiler CXX debug flags:      ${CMAKE_CXX_FLAGS_DEBUG}
 Compiler CXX release flags:    ${CMAKE_CXX_FLAGS_RELEASE}

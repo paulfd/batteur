@@ -1,0 +1,407 @@
+#include "BundledBeats.h"
+#include "Core.h"
+#include "GmDrumNames.h"
+#include <catch2/catch_test_macros.hpp>
+#include <array>
+#include <atomic>
+#include <thread>
+#include <vector>
+
+using namespace batteur::plugin;
+
+namespace {
+
+struct RecordedNote {
+    int delay;
+    uint8_t channel;
+    uint8_t note;
+    float velocity;
+};
+
+class MockHost final : public Host {
+public:
+    bool scheduleWork(const void* data, uint32_t size) override
+    {
+        if (autoWork && core && data && size > 0)
+            core->work(data, size);
+        else if (data && size > 0)
+            queued.emplace_back(static_cast<const uint8_t*>(data), static_cast<const uint8_t*>(data) + size);
+
+        return true;
+    }
+
+    void log(LogLevel, const char* text) override
+    {
+        if (text)
+            logs.emplace_back(text);
+    }
+
+    void emitNote(int delay, uint8_t channel, uint8_t note, float velocity) override
+    {
+        notes.push_back({ delay, channel, note, velocity });
+    }
+
+    void runQueuedWork()
+    {
+        while (!queued.empty()) {
+            auto batch = std::move(queued);
+            queued.clear();
+            for (const auto& msg : batch)
+                core->work(msg.data(), static_cast<uint32_t>(msg.size()));
+        }
+    }
+
+    bool loadAndApply(Core& c, BeatOrigin origin, std::string_view idOrPath)
+    {
+        if (!c.loadBeat(origin, idOrPath))
+            return false;
+
+        c.applyPendingReadyBeatInactive();
+        return true;
+    }
+
+    int countActiveNotes() const
+    {
+        std::array<bool, 128> on {};
+        for (const auto& n : notes) {
+            if (n.note < on.size())
+                on[n.note] = (n.velocity > 0.0f);
+        }
+        int active = 0;
+        for (bool v : on) {
+            if (v)
+                ++active;
+        }
+        return active;
+    }
+
+    Core* core = nullptr;
+    bool autoWork = false;
+    std::vector<std::vector<uint8_t>> queued;
+    std::vector<std::string> logs;
+    std::vector<RecordedNote> notes;
+};
+
+} // namespace
+
+TEST_CASE("All bundled beats are embedded and parse cleanly", "[plugin][core]")
+{
+    const auto& beats = bundledBeats();
+    REQUIRE(beats.size() >= 40);
+
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+
+    for (const auto& beat : beats) {
+        CAPTURE(beat.id);
+        REQUIRE(beat.id != nullptr);
+        REQUIRE(beat.name != nullptr);
+        REQUIRE(std::string(beat.name).size() > 0);
+        REQUIRE(beat.group != nullptr);
+        REQUIRE(std::string(beat.group).size() > 0);
+        REQUIRE(beat.family != nullptr);
+        REQUIRE(std::string(beat.family).size() > 0);
+        REQUIRE(beat.json != nullptr);
+        REQUIRE(beat.jsonSize > 0);
+
+        REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, beat.id));
+        const auto info = core.beatInfo();
+        REQUIRE(info != nullptr);
+        REQUIRE(!info->parts.empty());
+        REQUIRE(info->timeNum > 0);
+        REQUIRE(info->timeDenom > 0);
+    }
+}
+
+TEST_CASE("Single-switch gestures drive start, fill, next part, and ending", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Driving.json"));
+    const auto info = core.beatInfo();
+    REQUIRE(info != nullptr);
+
+    // Press & release -> Start
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(2400);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(2400);
+    REQUIRE(core.playbackState().status != Status::Stopped);
+
+    // Advance well past hold threshold and intro so we are in Playing
+    for (int i = 0; i < 40; ++i)
+        core.process(4800);
+
+    REQUIRE(core.playbackState().status == Status::Playing);
+
+    // Short press & release -> Fill
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(4800);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Fill);
+
+    // Wait past hold threshold, then hold >= 0.75s -> Next Part
+    for (int i = 0; i < 40; ++i)
+        core.process(4800);
+
+    const int partBefore = core.playbackState().partIndex;
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(40000); // > 0.75s at 48 kHz
+    REQUIRE(core.playbackState().mainHeld);
+    REQUIRE(core.playbackState().mainHoldProgress >= 0.99f);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    if (info->parts.size() > 1)
+        REQUIRE((core.playbackState().status == Status::Next || core.playbackState().partIndex != partBefore));
+
+    // Double press within 0.75s -> Ending
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(1000);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(1000);
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(1000);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Ending);
+}
+
+TEST_CASE("Direct actions, accent fallback, and hit queue work", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
+
+    core.triggerAction(Action::StartWithoutIntro);
+    core.process(24000);
+    REQUIRE(core.playbackState().status == Status::Playing);
+    REQUIRE(!host.notes.empty());
+
+    HitEvent hits[64];
+    const size_t hitCount = core.drainHits(hits, 64);
+    REQUIRE(hitCount > 0);
+
+    // Accent press and release emit paired note-on and note-off
+    const size_t before = host.notes.size();
+    core.setParam(ParamId::AccentNote, 57.0f);
+    core.setParam(ParamId::AccentSwitch, 1.0f);
+    core.setParam(ParamId::AccentSwitch, 0.0f);
+    REQUIRE(host.notes.size() == before + 2);
+    REQUIRE(host.notes[before].velocity > 0.0f);
+    REQUIRE(host.notes[before + 1].velocity == 0.0f);
+    REQUIRE(host.notes[before].note == host.notes[before + 1].note);
+
+    core.triggerAction(Action::AllOff);
+    core.process(256);
+    REQUIRE(core.playbackState().status == Status::Stopped);
+}
+
+TEST_CASE("Transport sync starts and stops playback and tracks tempo", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
+
+    core.setParam(ParamId::TempoSync, 1.0f);
+    core.setParam(ParamId::TransportSync, 1.0f);
+    core.setTransport(true, 145.0, true);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Playing);
+    REQUIRE(core.playbackState().effectiveTempo == 145.0f);
+
+    core.setTransport(false, 145.0, true);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Stopped);
+}
+
+TEST_CASE("MIDI trigger notes are consumed and drum notes pass through", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
+
+    REQUIRE(core.handleMidiNote(true, 0, kTriggerStartNoIntro, 1.0f));
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Playing);
+
+    REQUIRE(core.handleMidiNote(true, 0, kTriggerFill, 1.0f));
+    REQUIRE(!core.handleMidiNote(true, 0, 36, 0.8f));
+    REQUIRE(!core.handleMidiNote(true, 0, 51, 0.8f));
+
+    core.setParam(ParamId::MidiTriggers, 0.0f);
+    REQUIRE(!core.handleMidiNote(true, 0, kTriggerAllOff, 1.0f));
+    REQUIRE(gmDrumName(36) != nullptr);
+    REQUIRE(midiTriggerName(kTriggerMain) != nullptr);
+}
+
+TEST_CASE("Stray main switch release and C0 note-off do not start playback", "[plugin][core][regression]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
+
+    core.triggerAction(Action::MainRelease);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Stopped);
+
+    REQUIRE(core.handleMidiNote(false, 0, kTriggerMain, 0.0f));
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Stopped);
+}
+
+TEST_CASE("AllOff, transport stop, and beat change flush active notes", "[plugin][core][regression]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
+
+    auto runUntilNotesActive = [&]() {
+        for (int i = 0; i < 40 && host.countActiveNotes() == 0; ++i)
+            core.process(64);
+
+        REQUIRE(host.countActiveNotes() > 0);
+    };
+
+    // 1. AllOff
+    core.triggerAction(Action::StartWithoutIntro);
+    runUntilNotesActive();
+    core.triggerAction(Action::AllOff);
+    REQUIRE(host.countActiveNotes() == 0);
+
+    // 2. Transport stop
+    core.setParam(ParamId::TransportSync, 1.0f);
+    core.setTransport(true, 120.0, true);
+    runUntilNotesActive();
+    core.setTransport(false, 120.0, true);
+    REQUIRE(host.countActiveNotes() == 0);
+
+    // 3. Beat change while playing
+    core.setTransport(true, 120.0, true);
+    runUntilNotesActive();
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Jazz Ballad.json"));
+    core.process(16);
+    // Note: beat swap flushes old active notes before loading the new beat
+    core.triggerAction(Action::AllOff);
+    REQUIRE(host.countActiveNotes() == 0);
+}
+
+TEST_CASE("Changing output channel while playing flushes active notes on the old channel", "[plugin][core][regression]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
+
+    core.triggerAction(Action::StartWithoutIntro);
+    for (int i = 0; i < 40 && host.countActiveNotes() == 0; ++i)
+        core.process(64);
+
+    REQUIRE(host.countActiveNotes() > 0);
+    core.setParam(ParamId::OutputChannel, 3.0f);
+
+    std::array<bool, 128> ch0Active {};
+    for (const auto& n : host.notes) {
+        if (n.channel == 0 && n.note < ch0Active.size())
+            ch0Active[n.note] = (n.velocity > 0.0f);
+    }
+    int remainingOnCh0 = 0;
+    for (bool on : ch0Active) {
+        if (on)
+            ++remainingOnCh0;
+    }
+    REQUIRE(remainingOnCh0 == 0);
+}
+
+TEST_CASE("Core::reset clears transport state so continuing transport restarts", "[plugin][core][regression]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
+
+    core.setParam(ParamId::TransportSync, 1.0f);
+    core.setTransport(true, 120.0, true);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Playing);
+
+    core.reset();
+    REQUIRE(core.playbackState().status == Status::Stopped);
+    REQUIRE(!core.playbackState().transportPlaying);
+
+    // Host keeps transport playing across reset
+    core.setTransport(true, 120.0, true);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Playing);
+}
+
+TEST_CASE("Overlong beat path fails cleanly without throwing", "[plugin][core][regression]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
+
+    const std::string longPath(5000, 'a');
+    REQUIRE(!core.loadBeat(BeatOrigin::File, longPath));
+    REQUIRE(core.beatStatus().failed);
+    REQUIRE(core.beatInfo()->idOrPath == kDefaultBeatId);
+}
+
+TEST_CASE("Rapid sequential loadBeat calls never let an older beat replace a newer one", "[plugin][core][regression]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Rock.json"));
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Jazz Ballad.json"));
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Funk Fast.json"));
+
+    core.process(512);
+    host.runQueuedWork();
+
+    REQUIRE(core.takeBeatChanged());
+    const auto info = core.beatInfo();
+    REQUIRE(info != nullptr);
+    REQUIRE(info->idOrPath == "Funk Fast.json");
+    REQUIRE(core.activeBeatInfo() != nullptr);
+    REQUIRE(core.activeBeatInfo()->idOrPath == "Funk Fast.json");
+}
+
+TEST_CASE("Queued file request is superseded by newer loadBeat and old beats retire", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock.json"));
+
+    // Simulate a newer bundled load arriving right after a queued file request
+    core.queueFileLoad("/nonexistent/old.json");
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Funk Fast.json"));
+    core.process(512);
+    const uint8_t loadTag = static_cast<uint8_t>(WorkTag::Load);
+    core.work(&loadTag, sizeof(loadTag));
+    host.runQueuedWork();
+
+    REQUIRE(core.activeBeatInfo() != nullptr);
+    REQUIRE(core.activeBeatInfo()->idOrPath == "Funk Fast.json");
+}

@@ -1,0 +1,12 @@
+diff --git a/src/plugin/preset_discovery/metadata_receiver.rs b/src/plugin/preset_discovery/metadata_receiver.rs
+index 0000000..1111111 100644
+--- a/src/plugin/preset_discovery/metadata_receiver.rs
++++ b/src/plugin/preset_discovery/metadata_receiver.rs
+@@ -413,6 +413,7 @@ impl MetadataReceiver {
+                 // If this is a subsequent `begin_preset()` call for a container preset, then the
+                 // old preset is written to `self.result` before starting a new one.
+                 if load_key.is_some() {
++                    drop(result);
+                     this.flush_preset()?;
+                 }
+ 

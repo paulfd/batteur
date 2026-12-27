@@ -1,0 +1,77 @@
+#!/bin/bash
+# Check that the plugins only depend on libraries shipped with the OS, so they
+# run cleanly without installing extra runtimes or libbatteur.
+#
+# Usage: check-dependencies.sh <file or bundle>...
+# Set MAX_SYSTEM to also check the oldest glibc/macOS version required.
+set -euo pipefail
+
+if [ $# -eq 0 ]; then
+  echo "Usage: $0 <file or bundle>..." >&2
+  exit 1
+fi
+
+case "$(uname -s)" in
+  Darwin)
+    allowed='/System/Library/.*|/usr/lib/.*'
+    is_binary() { file -b "$1" | grep -q "Mach-O"; }
+    libraries() { otool -L "$1" | sed -n 's/^[[:space:]]\{1,\}\(.*\) (compatibility.*/\1/p'; }
+    system() {
+      vtool -show-build "$1" | awk '!v && ($1 == "minos" || $1 == "version") { v = $2 } END { print v }'
+    }
+    ;;
+  Linux)
+    allowed='ld-linux.*|lib(c|m|dl|rt|pthread)\.so\.[0-9]+'
+    is_binary() { readelf -h "$1" > /dev/null 2>&1; }
+    libraries() { readelf -d "$1" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'; }
+    system() { readelf -V "$1" | sed -n 's/.*Name: GLIBC_\([0-9.]*\) .*/\1/p' | sort -V | tail -n 1; }
+    ;;
+  *)
+    allowed='(advapi32|bcrypt|comctl32|comdlg32|gdi32|imm32|kernel32|ole32|oleaut32'
+    allowed+='|setupapi|shcore|shell32|shlwapi|user32|uuid|version|winmm|ws2_32'
+    allowed+='|api-ms-win-core-[a-z0-9-]+)\.dll'
+    is_binary() { file -b "$1" | grep -q "^PE32"; }
+    libraries() {
+      dumpbin -nologo -dependents "$1" | tr -d '\r' | tr '[:upper:]' '[:lower:]' |
+        sed -n 's/^ \{1,\}\([^ ]*\.dll\)$/\1/p'
+    }
+    system() { echo "MAX_SYSTEM is not supported on Windows" >&2; }
+    ;;
+esac
+
+failed=0
+fail() {
+  echo "  $1" >&2
+  failed=1
+}
+
+for path in "$@"; do
+  count=0
+  while IFS= read -r binary; do
+    is_binary "$binary" || continue
+    count=$((count + 1))
+    needed="$(libraries "$binary" | sort -u)" || needed=""
+    echo "$binary: ${needed//$'\n'/ }"
+    if [ -z "$needed" ]; then
+      fail "Could not read its dependencies"
+    fi
+    unexpected="$(grep -vxE "$allowed" <<< "$needed" || true)"
+    if [ -n "$unexpected" ]; then
+      fail "Unexpected: ${unexpected//$'\n'/ }"
+    fi
+    if [ -n "${MAX_SYSTEM:-}" ]; then
+      version="$(system "$binary")" || version=""
+      echo "  Needs the system ${version:-(unknown)}"
+      if [ -z "$version" ]; then
+        fail "Could not read the version of the system"
+      elif [ "$(printf '%s\n' "$version" "$MAX_SYSTEM" | sort -V | tail -n 1)" != "$MAX_SYSTEM" ]; then
+        fail "This is after $MAX_SYSTEM"
+      fi
+    fi
+  done < <(find "$path" -type f)
+  if [ $count -eq 0 ]; then
+    echo "$path:"
+    fail "No binary found"
+  fi
+done
+exit $failed

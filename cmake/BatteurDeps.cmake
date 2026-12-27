@@ -227,8 +227,61 @@ if(BATTEUR_UI)
     )
 endif()
 
+# 7. LV2 headers (plugin specification)
+option(BATTEUR_USE_SYSTEM_LV2 "Use LV2 headers preinstalled on system" OFF)
+if((BATTEUR_LV2 AND NOT BATTEUR_USE_SYSTEM_LV2) OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
+    CPMAddPackage(
+        NAME lv2
+        GITHUB_REPOSITORY lv2/lv2
+        GIT_TAG v1.18.10
+        DOWNLOAD_ONLY YES
+    )
+endif()
+
+# 8. CLAP headers and C++ helper classes
+if(BATTEUR_CLAP OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
+    CPMAddPackage(
+        NAME clap
+        GITHUB_REPOSITORY free-audio/clap
+        GIT_TAG 195b42a004144fab0b3cf95e9c067187d15365b7 # 1.2.10
+        DOWNLOAD_ONLY YES
+    )
+    CPMAddPackage(
+        NAME clap-helpers
+        GITHUB_REPOSITORY free-audio/clap-helpers
+        GIT_TAG a380c978f429103e08afc1d17e9efbf3e3c96ee2 # main, 2026-11
+        DOWNLOAD_ONLY YES
+    )
+endif()
+
 if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
     return()
+endif()
+
+# Interface target for LV2 headers
+if(BATTEUR_LV2)
+    add_library(batteur_lv2_headers INTERFACE)
+    add_library(batteur::lv2 ALIAS batteur_lv2_headers)
+    if(BATTEUR_USE_SYSTEM_LV2)
+        find_path(LV2_INCLUDE_DIR "lv2/core/lv2.h")
+        if(NOT LV2_INCLUDE_DIR)
+            message(FATAL_ERROR "Cannot find lv2/core/lv2.h include directory")
+        endif()
+        message(STATUS "Found system lv2: ${LV2_INCLUDE_DIR}")
+        target_include_directories(batteur_lv2_headers SYSTEM INTERFACE "${LV2_INCLUDE_DIR}")
+    else()
+        target_include_directories(batteur_lv2_headers SYSTEM INTERFACE "${lv2_SOURCE_DIR}/include")
+    endif()
+endif()
+
+# Interface target for CLAP + clap-helpers headers
+if(BATTEUR_CLAP)
+    add_library(batteur_clap_headers INTERFACE)
+    add_library(batteur::clap ALIAS batteur_clap_headers)
+    target_include_directories(batteur_clap_headers SYSTEM INTERFACE
+        "${clap_SOURCE_DIR}/include"
+        "${clap-helpers_SOURCE_DIR}/include"
+    )
 endif()
 
 # Vendored: fmidi (jpcima/fmidi) in external/fmidi
