@@ -41,8 +41,7 @@ jobs:
         if: matrix.arch == 'amd64'
         run: |
           apt-get install -y --no-install-recommends \
-            curl meson pkg-config liblilv-dev lv2-dev libelf-dev libcurl4-openssl-dev \
-            cargo rustc
+            curl meson pkg-config liblilv-dev lv2-dev libelf-dev libcurl4-openssl-dev
       - uses: actions/checkout@v4
       - name: Set CPM cache path
         run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
@@ -80,6 +79,8 @@ jobs:
       - name: Build clap-validator (amd64)
         if: matrix.arch == 'amd64' && steps.clap-validator.outputs.cache-hit != 'true'
         run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          export PATH="$HOME/.cargo/bin:$PATH"
           git clone --depth 1 -b "${{ env.clap_validator_version }}" "${{ env.clap_validator_url }}" "${{ runner.temp }}/clap-validator"
           git -C "${{ runner.temp }}/clap-validator" apply --ignore-whitespace "$PWD/tests/patches/clap-validator-windows-paths.patch"
           git -C "${{ runner.temp }}/clap-validator" apply --ignore-whitespace "$PWD/tests/patches/clap-validator-container-deadlock.patch"
