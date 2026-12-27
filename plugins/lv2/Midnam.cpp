@@ -72,22 +72,9 @@ std::string midnamDocument(const std::shared_ptr<const plugin::BeatInfo>& beat, 
     appendChannels(xml);
     xml += "    <NoteNameList Name=\"Notes\">\n";
 
-    for (uint8_t note = plugin::kFirstTriggerNote; note <= plugin::kLastTriggerNote; ++note) {
-        if (const char* name = plugin::midiTriggerName(note))
-            appendNote(xml, note, std::string("Trigger: ") + name);
-    }
-
-    if (beat) {
-        for (uint8_t note = 0; note < 128; ++note) {
-            if (!beat->usedNotes[note])
-                continue;
-
-            if (const char* gm = plugin::gmDrumName(note))
-                appendNote(xml, note, gm);
-            else
-                appendNote(xml, note, "Drum " + std::to_string(note));
-        }
-    }
+    plugin::forEachNoteName(beat.get(), [&xml](uint8_t note, const std::string& name) {
+        appendNote(xml, note, name);
+    });
 
     xml += "    </NoteNameList>\n"
            "  </MasterDeviceNames>\n"

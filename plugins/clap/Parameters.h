@@ -1,11 +1,18 @@
 #pragma once
 
 #include "Ids.h"
+#include <array>
 #include <clap/ext/params.h>
-#include <cstddef>
 #include <cstdint>
 
 namespace batteur::clap {
+
+enum class ParamKind : uint8_t {
+    Toggle,
+    Note,
+    Tempo,
+    Channel
+};
 
 struct ParamSpec {
     clap_id id;
@@ -15,13 +22,10 @@ struct ParamSpec {
     double maxValue;
     double defaultValue;
     uint32_t flags;
-    bool isToggle;
-    bool isNote;
-    bool isTempo;
-    bool isChannel;
+    ParamKind kind;
 };
 
-const ParamSpec* paramSpecs(size_t& count) noexcept;
+const std::array<ParamSpec, kClapParamCount>& paramSpecs() noexcept;
 const ParamSpec* findParamSpec(clap_id id) noexcept;
 int32_t paramIndexForId(clap_id id) noexcept;
 bool formatParamValue(const ParamSpec& spec, double value, char* text, uint32_t size) noexcept;

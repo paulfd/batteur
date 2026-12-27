@@ -2,6 +2,7 @@
 #include "BundledBeats.h"
 #include <algorithm>
 #include <cmath>
+#include <exception>
 
 namespace batteur::plugin {
 
@@ -37,6 +38,24 @@ namespace {
         }
     }
 
+    struct TriggerBinding {
+        Action onPress;
+        Action onRelease;
+        bool hasRelease;
+    };
+
+    constexpr std::array<TriggerBinding, kLastTriggerNote - kFirstTriggerNote + 1> kTriggerTable = { {
+        { Action::MainPress, Action::MainRelease, true }, // kTriggerMain (12)
+        { Action::Start, Action::Start, false }, // kTriggerStart (13)
+        { Action::StartWithoutIntro, Action::StartWithoutIntro, false }, // kTriggerStartNoIntro (14)
+        { Action::Fill, Action::Fill, false }, // kTriggerFill (15)
+        { Action::Break, Action::Break, false }, // kTriggerBreak (16)
+        { Action::NextPart, Action::NextPart, false }, // kTriggerNextPart (17)
+        { Action::AccentOn, Action::AccentOff, true }, // kTriggerAccent (18)
+        { Action::Ending, Action::Ending, false }, // kTriggerEnding (19)
+        { Action::AllOff, Action::AllOff, false }, // kTriggerAllOff (20)
+    } };
+
 } // namespace
 
 Core::Core(Host& host)
@@ -59,6 +78,9 @@ Core::Core(Host& host)
     player_.setNoteCallback([this](int delay, uint8_t number, float value) {
         if (delay < 0)
             delay = 0;
+
+        if (number < activeNotes_.size())
+            activeNotes_[number] = (value > 0.0f);
 
         host_.emitNote(delay, outputChannel_, number, value);
         if (value > 0.0f) {
@@ -158,14 +180,9 @@ void Core::setParam(ParamId id, float value, int delay)
     params_[idx].store(value, std::memory_order_relaxed);
 
     switch (id) {
-    case ParamId::MainSwitch: {
-        const bool pressed = value >= 0.5f;
-        if (pressed != mainSwitchState_) {
-            mainSwitchState_ = pressed;
-            handleMainSwitch(pressed, delay);
-        }
+    case ParamId::MainSwitch:
+        handleMainSwitch(value >= 0.5f, delay);
         break;
-    }
     case ParamId::AccentSwitch: {
         const bool pressed = value >= 0.5f;
         if (pressed != accentSwitchState_) {
@@ -226,6 +243,10 @@ void Core::setParam(ParamId id, float value, int delay)
 void Core::handleMainSwitch(bool pressed, int delay)
 {
     (void)delay;
+    if (pressed == mainSwitchState_)
+        return;
+
+    mainSwitchState_ = pressed;
     if (pressed) {
         mainHoldSamples_ = 0;
         return;
@@ -267,6 +288,9 @@ void Core::handleAccentSwitch(bool pressed, int delay)
             }
         }
 
+        if (note < activeNotes_.size())
+            activeNotes_[note] = true;
+
         host_.emitNote(delay < 0 ? 0 : delay, outputChannel_, note, velocity);
         hitQueue_.push({ note, velocity, static_cast<float>(player_.getBarPosition()) });
         activeAccentNote_ = note;
@@ -281,8 +305,44 @@ void Core::releaseAccent(int delay)
     if (!accentNoteActive_)
         return;
 
+    if (activeAccentNote_ < activeNotes_.size())
+        activeNotes_[activeAccentNote_] = false;
+
     host_.emitNote(delay < 0 ? 0 : delay, outputChannel_, activeAccentNote_, 0.0f);
     accentNoteActive_ = false;
+}
+
+void Core::flushActiveNotes(int delay)
+{
+    const int d = delay < 0 ? 0 : delay;
+    for (size_t note = 0; note < activeNotes_.size(); ++note) {
+        if (activeNotes_[note]) {
+            activeNotes_[note] = false;
+            host_.emitNote(d, outputChannel_, static_cast<uint8_t>(note), 0.0f);
+        }
+    }
+    accentNoteActive_ = false;
+}
+
+void Core::reset(int delay)
+{
+    flushActiveNotes(delay);
+    player_.allOff();
+    transportPlaying_ = false;
+    stateTransportPlaying_.store(false, std::memory_order_relaxed);
+    mainSwitchState_ = false;
+    accentSwitchState_ = false;
+    breakSwitchState_ = false;
+    mainHoldSamples_ = 0;
+    sinceMainDownSamples_ = static_cast<int64_t>(kHoldDurationSeconds * sampleRate_) + 1;
+    publishPlaybackState();
+}
+
+void Core::syncSwitches(bool main, bool accent, bool brk) noexcept
+{
+    mainSwitchState_ = main;
+    accentSwitchState_ = accent;
+    breakSwitchState_ = brk;
 }
 
 void Core::handleBreakSwitch(bool pressed)
@@ -318,21 +378,21 @@ void Core::handleAction(Action action, int delay)
         player_.stop();
         break;
     case Action::AllOff:
-        releaseAccent(delay);
+        flushActiveNotes(delay);
         player_.allOff();
         break;
     case Action::AccentOn:
+        accentSwitchState_ = true;
         handleAccentSwitch(true, delay);
         break;
     case Action::AccentOff:
+        accentSwitchState_ = false;
         handleAccentSwitch(false, delay);
         break;
     case Action::MainPress:
-        mainSwitchState_ = true;
         handleMainSwitch(true, delay);
         break;
     case Action::MainRelease:
-        mainSwitchState_ = false;
         handleMainSwitch(false, delay);
         break;
     }
@@ -348,49 +408,13 @@ bool Core::handleMidiNote(int delay, bool isNoteOn, uint8_t channel, uint8_t key
         return false;
 
     const bool noteOn = isNoteOn && velocity > 0.0f;
+    const auto& binding = kTriggerTable[static_cast<size_t>(key - kFirstTriggerNote)];
+    if (noteOn)
+        handleAction(binding.onPress, delay);
+    else if (binding.hasRelease)
+        handleAction(binding.onRelease, delay);
 
-    switch (key) {
-    case kTriggerMain:
-        mainSwitchState_ = noteOn;
-        handleMainSwitch(noteOn, delay);
-        return true;
-    case kTriggerAccent:
-        accentSwitchState_ = noteOn;
-        handleAccentSwitch(noteOn, delay);
-        return true;
-    case kTriggerStart:
-        if (noteOn)
-            player_.start();
-        return true;
-    case kTriggerStartNoIntro:
-        if (noteOn)
-            player_.startWithoutIntro();
-        return true;
-    case kTriggerFill:
-        if (noteOn)
-            player_.fillIn();
-        return true;
-    case kTriggerBreak:
-        if (noteOn)
-            player_.playBreak();
-        return true;
-    case kTriggerNextPart:
-        if (noteOn)
-            player_.next();
-        return true;
-    case kTriggerEnding:
-        if (noteOn)
-            player_.stop();
-        return true;
-    case kTriggerAllOff:
-        if (noteOn) {
-            releaseAccent(delay);
-            player_.allOff();
-        }
-        return true;
-    default:
-        return false;
-    }
+    return true;
 }
 
 void Core::setTransport(bool playing, double bpm, bool hasBpm)
@@ -412,11 +436,12 @@ void Core::setTransport(bool playing, double bpm, bool hasBpm)
         if (playing) {
             player_.startWithoutIntro();
         } else {
-            releaseAccent(0);
+            flushActiveNotes(0);
             player_.allOff();
         }
     } else if (!playing && tempoSync_) {
         // Preserve previous LV2 behavior when tempo sync is enabled.
+        flushActiveNotes(0);
         player_.allOff();
     }
 }
@@ -430,25 +455,15 @@ void Core::applyEffectiveTempo()
 
 void Core::enqueueLoad(BeatOrigin origin, std::string_view idOrPath)
 {
-    {
-        std::lock_guard<std::mutex> lock(requestMutex_);
-        ++nextSerial_;
-        pendingRequest_ = { origin, std::string(idOrPath), nextSerial_ };
-        pendingSerial_.store(nextSerial_, std::memory_order_release);
-    }
+    std::lock_guard<std::mutex> lock(requestMutex_);
+    const uint32_t serial = nextSerial_.fetch_add(1, std::memory_order_relaxed) + 1;
+    pendingRequest_ = { origin, std::string(idOrPath), serial };
 }
 
 void Core::scheduleTag(WorkTag tag)
 {
     const uint8_t byte = static_cast<uint8_t>(tag);
     host_.scheduleWork(&byte, sizeof(byte));
-}
-
-bool Core::requestLoadBundled(std::string_view id)
-{
-    enqueueLoad(BeatOrigin::Bundled, id);
-    const uint8_t byte = static_cast<uint8_t>(WorkTag::Load);
-    return host_.scheduleWork(&byte, sizeof(byte));
 }
 
 bool Core::requestLoadFile(std::string_view path)
@@ -471,33 +486,92 @@ Core::LoadResult Core::executeLoad(const LoadRequest& request) const
         return result;
     }
 
-    std::error_code ec;
-    std::unique_ptr<BeatDescription> parsed;
+    try {
+        std::error_code ec;
+        std::unique_ptr<BeatDescription> parsed;
 
-    if (request.origin == BeatOrigin::Bundled) {
-        const BundledBeat* bundled = findBundledBeat(request.idOrPath);
-        if (!bundled) {
+        if (request.origin == BeatOrigin::Bundled) {
+            const BundledBeat* bundled = findBundledBeat(request.idOrPath);
+            if (!bundled) {
+                result.failed = true;
+                result.error = "Unknown bundled beat: " + request.idOrPath;
+                return result;
+            }
+
+            parsed = BeatDescription::buildFromString(
+                bundled->id, std::string(bundled->json, bundled->jsonSize), ec);
+        } else {
+            parsed = BeatDescription::buildFromFile(fs::u8path(request.idOrPath), ec);
+        }
+
+        if (ec || !parsed || parsed->parts.empty()) {
             result.failed = true;
-            result.error = "Unknown bundled beat: " + request.idOrPath;
+            result.error = ec ? ec.message() : "Beat has no playable parts";
             return result;
         }
 
-        parsed = BeatDescription::buildFromString(
-            bundled->id, std::string(bundled->json, bundled->jsonSize), ec);
-    } else {
-        parsed = BeatDescription::buildFromFile(fs::path(request.idOrPath), ec);
-    }
-
-    if (ec || !parsed || parsed->parts.empty()) {
+        result.info = buildBeatInfo(*parsed, request.origin, request.idOrPath);
+        result.beat = std::shared_ptr<const BeatDescription>(std::move(parsed));
+        result.loaded = true;
+    } catch (const std::exception& e) {
         result.failed = true;
-        result.error = ec ? ec.message() : "Beat has no playable parts";
-        return result;
+        result.error = e.what();
+    } catch (...) {
+        result.failed = true;
+        result.error = "Unexpected error while loading beat";
     }
 
-    result.info = buildBeatInfo(*parsed, request.origin, request.idOrPath);
-    result.beat = std::shared_ptr<const BeatDescription>(std::move(parsed));
-    result.loaded = true;
     return result;
+}
+
+bool Core::publishLoadResult(LoadResult& result)
+{
+    if (result.failed) {
+        host_.log(LogLevel::Error, result.error.c_str());
+        {
+            std::lock_guard<std::mutex> infoLock(infoMutex_);
+            publishedStatus_.origin = result.origin;
+            publishedStatus_.idOrPath = result.idOrPath;
+            publishedStatus_.loaded = (publishedInfo_ != nullptr);
+            publishedStatus_.failed = true;
+            publishedStatus_.error = result.error;
+            publishedStatus_.serial = result.serial;
+        }
+        beatLoadSerial_.store(result.serial, std::memory_order_release);
+        beatFailed_.store(true, std::memory_order_release);
+        return false;
+    }
+
+    {
+        std::lock_guard<std::mutex> infoLock(infoMutex_);
+        publishedInfo_ = result.info;
+        publishedStatus_.origin = result.origin;
+        publishedStatus_.idOrPath = result.idOrPath;
+        publishedStatus_.loaded = true;
+        publishedStatus_.failed = false;
+        publishedStatus_.error.clear();
+        publishedStatus_.serial = result.serial;
+    }
+    {
+        std::lock_guard<std::mutex> readyLock(readyMutex_);
+        readyResult_ = std::move(result);
+        hasReady_.store(true, std::memory_order_release);
+    }
+    return true;
+}
+
+bool Core::loadBeat(BeatOrigin origin, std::string_view idOrPath)
+{
+    std::lock_guard<std::mutex> loadLock(loadMutex_);
+    const uint32_t serial = nextSerial_.fetch_add(1, std::memory_order_relaxed) + 1;
+    {
+        std::lock_guard<std::mutex> reqLock(requestMutex_);
+        if (pendingRequest_.serial < serial)
+            pendingRequest_ = {};
+    }
+    LoadRequest request { origin, std::string(idOrPath), serial };
+    LoadResult result = executeLoad(request);
+    return publishLoadResult(result);
 }
 
 void Core::work(const void* data, uint32_t size)
@@ -529,38 +603,8 @@ void Core::work(const void* data, uint32_t size)
         }
 
         LoadResult result = executeLoad(request);
-        if (result.failed) {
-            host_.log(LogLevel::Error, result.error.c_str());
-            {
-                std::lock_guard<std::mutex> infoLock(infoMutex_);
-                publishedStatus_.origin = result.origin;
-                publishedStatus_.idOrPath = result.idOrPath;
-                publishedStatus_.loaded = (publishedInfo_ != nullptr);
-                publishedStatus_.failed = true;
-                publishedStatus_.error = result.error;
-                publishedStatus_.serial = result.serial;
-            }
-            beatLoadSerial_.store(result.serial, std::memory_order_release);
-            beatFailed_.store(true, std::memory_order_release);
-        } else {
-            {
-                std::lock_guard<std::mutex> infoLock(infoMutex_);
-                publishedInfo_ = result.info;
-                publishedStatus_.origin = result.origin;
-                publishedStatus_.idOrPath = result.idOrPath;
-                publishedStatus_.loaded = true;
-                publishedStatus_.failed = false;
-                publishedStatus_.error.clear();
-                publishedStatus_.serial = result.serial;
-            }
-            {
-                std::lock_guard<std::mutex> readyLock(readyMutex_);
-                readyResult_ = std::move(result);
-                hasReady_.store(true, std::memory_order_release);
-            }
-        }
+        publishLoadResult(result);
 
-        // Check if another request arrived while parsing.
         std::lock_guard<std::mutex> reqLock(requestMutex_);
         if (pendingRequest_.serial == 0)
             break;
@@ -569,111 +613,39 @@ void Core::work(const void* data, uint32_t size)
     flushRetired();
 }
 
-void Core::workLoadFile(std::string_view path)
+bool Core::applyPendingReadyBeatInactive()
 {
-    enqueueLoad(BeatOrigin::File, path);
-    const uint8_t tag = static_cast<uint8_t>(WorkTag::Load);
-    work(&tag, sizeof(tag));
-}
-
-bool Core::loadSync()
-{
-    std::lock_guard<std::mutex> loadLock(loadMutex_);
-    LoadRequest request;
-    {
-        std::lock_guard<std::mutex> reqLock(requestMutex_);
-        if (pendingRequest_.serial == 0)
-            return false;
-
-        request = std::move(pendingRequest_);
-        pendingRequest_ = {};
-    }
-
-    LoadResult result = executeLoad(request);
-    if (result.failed) {
-        host_.log(LogLevel::Error, result.error.c_str());
-        {
-            std::lock_guard<std::mutex> infoLock(infoMutex_);
-            publishedStatus_.origin = result.origin;
-            publishedStatus_.idOrPath = result.idOrPath;
-            publishedStatus_.loaded = (publishedInfo_ != nullptr);
-            publishedStatus_.failed = true;
-            publishedStatus_.error = result.error;
-            publishedStatus_.serial = result.serial;
-        }
-        beatLoadSerial_.store(result.serial, std::memory_order_release);
-        beatFailed_.store(true, std::memory_order_release);
-        return false;
-    }
-
-    {
-        std::lock_guard<std::mutex> infoLock(infoMutex_);
-        publishedInfo_ = result.info;
-        publishedStatus_.origin = result.origin;
-        publishedStatus_.idOrPath = result.idOrPath;
-        publishedStatus_.loaded = true;
-        publishedStatus_.failed = false;
-        publishedStatus_.error.clear();
-        publishedStatus_.serial = result.serial;
-    }
-
-    applyLoadedBeat(result);
+    const bool swapped = applyPendingReadyBeat(0, true);
     flushRetired();
-    return true;
+    return swapped;
 }
 
-bool Core::loadBundledSync(std::string_view id)
-{
-    enqueueLoad(BeatOrigin::Bundled, id);
-    return loadSync();
-}
-
-bool Core::loadFileSync(std::string_view path)
-{
-    enqueueLoad(BeatOrigin::File, path);
-    return loadSync();
-}
-
-void Core::applyLoadedBeat(LoadResult& result)
-{
-    if (!result.beat)
-        return;
-
-    auto oldBeat = std::move(activeBeat_);
-    auto oldInfo = std::move(activeInfo_);
-    activeBeat_ = std::move(result.beat);
-    activeInfo_ = std::move(result.info);
-    retireBeatAndInfo(std::move(oldBeat), std::move(oldInfo));
-
-    if (player_.loadBeatDescription(*activeBeat_)) {
-        applyEffectiveTempo();
-        lastPartIndex_ = player_.getPartIndex();
-        beatLoadSerial_.store(result.serial, std::memory_order_release);
-        beatChanged_.store(true, std::memory_order_release);
-        partChanged_.store(true, std::memory_order_release);
-        publishPlaybackState();
-    }
-}
-
-void Core::applyPendingReadyBeat()
+bool Core::applyPendingReadyBeat(int delay, bool blocking)
 {
     if (!hasReady_.load(std::memory_order_acquire))
-        return;
+        return false;
 
-    std::unique_lock<std::mutex> readyLock(readyMutex_, std::try_to_lock);
-    if (!readyLock.owns_lock())
-        return;
+    std::unique_lock<std::mutex> readyLock(readyMutex_, std::defer_lock);
+    if (blocking)
+        readyLock.lock();
+    else if (!readyLock.try_lock())
+        return false;
 
     if (!readyResult_.beat) {
         hasReady_.store(false, std::memory_order_release);
-        return;
+        return false;
     }
 
     // Reserve a slot in retired_ before swapping so we never drop a shared_ptr
     // to refcount 0 on the audio thread.
-    std::unique_lock<std::mutex> retireLock(retireMutex_, std::try_to_lock);
-    if (!retireLock.owns_lock() || retiredCount_ >= kRetiredCapacity)
-        return;
+    std::unique_lock<std::mutex> retireLock(retireMutex_, std::defer_lock);
+    if (blocking)
+        retireLock.lock();
+    else if (!retireLock.try_lock())
+        return false;
+
+    if (retiredCount_ >= kRetiredCapacity)
+        return false;
 
     auto oldBeat = std::move(activeBeat_);
     auto oldInfo = std::move(activeInfo_);
@@ -692,30 +664,20 @@ void Core::applyPendingReadyBeat()
     retireLock.unlock();
     readyLock.unlock();
 
+    flushActiveNotes(delay);
     if (player_.loadBeatDescription(*activeBeat_)) {
         applyEffectiveTempo();
         lastPartIndex_ = player_.getPartIndex();
         beatLoadSerial_.store(serial, std::memory_order_release);
         beatChanged_.store(true, std::memory_order_release);
         partChanged_.store(true, std::memory_order_release);
+        publishPlaybackState();
     }
 
-    scheduleTag(WorkTag::Retire);
-}
+    if (!blocking)
+        scheduleTag(WorkTag::Retire);
 
-void Core::retireBeatAndInfo(
-    std::shared_ptr<const BeatDescription>&& beat,
-    std::shared_ptr<const BeatInfo>&& info)
-{
-    if (!beat && !info)
-        return;
-
-    std::lock_guard<std::mutex> lock(retireMutex_);
-    if (retiredCount_ < kRetiredCapacity) {
-        retiredBeats_[retiredCount_] = std::move(beat);
-        retiredInfos_[retiredCount_] = std::move(info);
-        ++retiredCount_;
-    }
+    return true;
 }
 
 void Core::flushRetired()
@@ -736,18 +698,9 @@ void Core::flushRetired()
     // Destroyed outside the lock.
 }
 
-bool Core::postAction(Action action) noexcept
-{
-    return actionQueue_.try_push(action);
-}
-
 void Core::process(int frames)
 {
-    applyPendingReadyBeat();
-
-    Action action {};
-    while (actionQueue_.try_pop(action))
-        handleAction(action, 0);
+    applyPendingReadyBeat(0, false);
 
     if (frames > 0) {
         mainHoldSamples_ += frames;

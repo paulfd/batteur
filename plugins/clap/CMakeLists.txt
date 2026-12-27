@@ -20,6 +20,9 @@ target_compile_definitions(batteur_clap_core PRIVATE
     "BATTEUR_PLUGIN_VERSION=\"${PROJECT_VERSION}\""
 )
 set_target_properties(batteur_clap_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(BATTEUR_LTO_SUPPORTED)
+    set_target_properties(batteur_clap_core PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+endif()
 
 add_library(batteur_clap MODULE Entry.cpp)
 target_link_libraries(batteur_clap PRIVATE batteur_clap_core)

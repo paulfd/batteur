@@ -86,7 +86,8 @@ jobs:
           cargo build --release --locked --manifest-path "${{ runner.temp }}/clap-validator/Cargo.toml"
       - name: Validate CLAP (amd64)
         if: matrix.arch == 'amd64'
-        run: "${{ runner.temp }}/clap-validator/target/release/clap-validator" validate --only-failed build/linux-ci/batteur.clap
+        run: |
+          "${{ runner.temp }}/clap-validator/target/release/clap-validator" validate --only-failed build/linux-ci/batteur.clap
 
   linux-offline:
     name: Linux Debian Bookworm (amd64, offline)
@@ -210,7 +211,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo build --release --locked --manifest-path "${{ runner.temp }}/clap-validator/Cargo.toml"
       - name: Validate CLAP
-        run: "${{ runner.temp }}/clap-validator/target/release/clap-validator.exe" validate --only-failed build/windows-x64-ci/batteur.clap
+        run: |
+          "${{ runner.temp }}/clap-validator/target/release/clap-validator.exe" validate --only-failed build/windows-x64-ci/batteur.clap
 
   macos:
     name: macOS (arm64)
@@ -247,4 +249,5 @@ jobs:
           git -C "${{ runner.temp }}/clap-validator" apply --ignore-whitespace "${{ github.workspace }}/tests/patches/clap-validator-container-deadlock.patch"
           cargo build --release --locked --manifest-path "${{ runner.temp }}/clap-validator/Cargo.toml"
       - name: Validate CLAP
-        run: "${{ runner.temp }}/clap-validator/target/release/clap-validator" validate --only-failed build/macos-ci/batteur.clap
+        run: |
+          "${{ runner.temp }}/clap-validator/target/release/clap-validator" validate --only-failed build/macos-ci/batteur.clap

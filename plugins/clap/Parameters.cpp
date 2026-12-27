@@ -14,23 +14,23 @@ namespace {
     constexpr uint32_t kSteppedFlags = CLAP_PARAM_IS_AUTOMATABLE | CLAP_PARAM_IS_STEPPED;
     constexpr uint32_t kContinuousFlags = CLAP_PARAM_IS_AUTOMATABLE;
 
-    constexpr ParamSpec kSpecs[] = {
-        { kParamMainSwitch, "Main Switch", "Performance", 0.0, 1.0, 0.0, kSteppedFlags, true, false, false, false },
-        { kParamAccentSwitch, "Accent Switch", "Performance", 0.0, 1.0, 0.0, kSteppedFlags, true, false, false, false },
-        { kParamBreakSwitch, "Break Switch", "Performance", 0.0, 1.0, 0.0, kSteppedFlags, true, false, false, false },
-        { kParamAccentNote, "Accent Note", "Settings", 0.0, 127.0, static_cast<double>(plugin::kDefaultAccentNote), kSteppedFlags, false, true, false, false },
-        { kParamTempo, "Tempo", "Sync", static_cast<double>(plugin::kMinTempo), static_cast<double>(plugin::kMaxTempo), static_cast<double>(plugin::kDefaultTempo), kContinuousFlags, false, false, true, false },
-        { kParamTempoSync, "Tempo Sync", "Sync", 0.0, 1.0, 1.0, kSteppedFlags, true, false, false, false },
-        { kParamTransportSync, "Transport Sync", "Sync", 0.0, 1.0, 1.0, kSteppedFlags, true, false, false, false },
-        { kParamMidiTriggers, "MIDI Triggers", "MIDI", 0.0, 1.0, 1.0, kSteppedFlags, true, false, false, false },
-        { kParamMidiPassthrough, "MIDI Passthrough", "MIDI", 0.0, 1.0, 1.0, kSteppedFlags, true, false, false, false },
-        { kParamOutputChannel, "Output Channel", "MIDI", 1.0, 16.0, 1.0, kSteppedFlags, false, false, false, true },
-        { kParamTriggerStart, "Trigger Start", "Triggers", 0.0, 1.0, 0.0, kSteppedFlags, true, false, false, false },
-        { kParamTriggerFill, "Trigger Fill", "Triggers", 0.0, 1.0, 0.0, kSteppedFlags, true, false, false, false },
-        { kParamTriggerNextPart, "Trigger Next Part", "Triggers", 0.0, 1.0, 0.0, kSteppedFlags, true, false, false, false },
-        { kParamTriggerEnding, "Trigger Ending", "Triggers", 0.0, 1.0, 0.0, kSteppedFlags, true, false, false, false },
-        { kParamTriggerStopNow, "Trigger Stop Now", "Triggers", 0.0, 1.0, 0.0, kSteppedFlags, true, false, false, false },
-    };
+    constexpr std::array<ParamSpec, kClapParamCount> kSpecs = { {
+        { kParamMainSwitch, "Main Switch", "Performance", 0.0, 1.0, 0.0, kSteppedFlags, ParamKind::Toggle },
+        { kParamAccentSwitch, "Accent Switch", "Performance", 0.0, 1.0, 0.0, kSteppedFlags, ParamKind::Toggle },
+        { kParamBreakSwitch, "Break Switch", "Performance", 0.0, 1.0, 0.0, kSteppedFlags, ParamKind::Toggle },
+        { kParamAccentNote, "Accent Note", "Settings", 0.0, 127.0, static_cast<double>(plugin::kDefaultAccentNote), kSteppedFlags, ParamKind::Note },
+        { kParamTempo, "Tempo", "Sync", static_cast<double>(plugin::kMinTempo), static_cast<double>(plugin::kMaxTempo), static_cast<double>(plugin::kDefaultTempo), kContinuousFlags, ParamKind::Tempo },
+        { kParamTempoSync, "Tempo Sync", "Sync", 0.0, 1.0, 1.0, kSteppedFlags, ParamKind::Toggle },
+        { kParamTransportSync, "Transport Sync", "Sync", 0.0, 1.0, 1.0, kSteppedFlags, ParamKind::Toggle },
+        { kParamMidiTriggers, "MIDI Triggers", "MIDI", 0.0, 1.0, 1.0, kSteppedFlags, ParamKind::Toggle },
+        { kParamMidiPassthrough, "MIDI Passthrough", "MIDI", 0.0, 1.0, 1.0, kSteppedFlags, ParamKind::Toggle },
+        { kParamOutputChannel, "Output Channel", "MIDI", 1.0, 16.0, 1.0, kSteppedFlags, ParamKind::Channel },
+        { kParamTriggerStart, "Trigger Start", "Triggers", 0.0, 1.0, 0.0, kSteppedFlags, ParamKind::Toggle },
+        { kParamTriggerFill, "Trigger Fill", "Triggers", 0.0, 1.0, 0.0, kSteppedFlags, ParamKind::Toggle },
+        { kParamTriggerNextPart, "Trigger Next Part", "Triggers", 0.0, 1.0, 0.0, kSteppedFlags, ParamKind::Toggle },
+        { kParamTriggerEnding, "Trigger Ending", "Triggers", 0.0, 1.0, 0.0, kSteppedFlags, ParamKind::Toggle },
+        { kParamTriggerStopNow, "Trigger Stop Now", "Triggers", 0.0, 1.0, 0.0, kSteppedFlags, ParamKind::Toggle },
+    } };
 
     constexpr const char* kNoteNames[12] = {
         "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
@@ -93,9 +93,8 @@ namespace {
 
 } // namespace
 
-const ParamSpec* paramSpecs(size_t& count) noexcept
+const std::array<ParamSpec, kClapParamCount>& paramSpecs() noexcept
 {
-    count = sizeof(kSpecs) / sizeof(kSpecs[0]);
     return kSpecs;
 }
 
@@ -120,24 +119,20 @@ bool formatParamValue(const ParamSpec& spec, double value, char* text, uint32_t 
 
     const double clamped = std::clamp(value, spec.minValue, spec.maxValue);
 
-    if (spec.isToggle) {
+    switch (spec.kind) {
+    case ParamKind::Toggle:
         std::snprintf(text, size, "%s", clamped >= 0.5 ? "On" : "Off");
         return true;
-    }
-
-    if (spec.isNote) {
+    case ParamKind::Note: {
         const int note = static_cast<int>(std::lround(clamped));
         const int octave = note / 12 - 1;
         std::snprintf(text, size, "%s%d (%d)", kNoteNames[note % 12], octave, note);
         return true;
     }
-
-    if (spec.isTempo) {
+    case ParamKind::Tempo:
         std::snprintf(text, size, "%.1f BPM", clamped);
         return true;
-    }
-
-    if (spec.isChannel) {
+    case ParamKind::Channel:
         std::snprintf(text, size, "Ch %d", static_cast<int>(std::lround(clamped)));
         return true;
     }
@@ -157,7 +152,7 @@ bool parseParamText(const ParamSpec& spec, const char* text, double* value) noex
     if (*text == '\0')
         return false;
 
-    if (spec.isToggle) {
+    if (spec.kind == ParamKind::Toggle) {
         if (iequals(text, "on") || iequals(text, "true") || iequals(text, "yes") || iequals(text, "1")) {
             *value = 1.0;
             return true;
@@ -169,7 +164,7 @@ bool parseParamText(const ParamSpec& spec, const char* text, double* value) noex
         return false;
     }
 
-    if (spec.isNote) {
+    if (spec.kind == ParamKind::Note) {
         int note = 0;
         if (parseNoteName(text, note)) {
             *value = static_cast<double>(note);
@@ -177,7 +172,7 @@ bool parseParamText(const ParamSpec& spec, const char* text, double* value) noex
         }
     }
 
-    if (spec.isChannel) {
+    if (spec.kind == ParamKind::Channel) {
         if ((text[0] == 'c' || text[0] == 'C') && (text[1] == 'h' || text[1] == 'H')) {
             text += 2;
             while (std::isspace(static_cast<unsigned char>(*text)))

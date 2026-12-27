@@ -23,10 +23,10 @@ LV2_Handle instantiate(
     const LV2_Feature* const* features)
 {
     (void)descriptor;
+    (void)bundlePath;
 
     Lv2Plugin::Features f;
     f.map = static_cast<LV2_URID_Map*>(lv2_features_data(features, LV2_URID__map));
-    f.unmap = static_cast<LV2_URID_Unmap*>(lv2_features_data(features, LV2_URID__unmap));
     f.worker = static_cast<LV2_Worker_Schedule*>(lv2_features_data(features, LV2_WORKER__schedule));
     f.log = static_cast<LV2_Log_Log*>(lv2_features_data(features, LV2_LOG__log));
     f.midnam = static_cast<LV2_Midnam*>(lv2_features_data(features, LV2_MIDNAM__update));
@@ -38,7 +38,7 @@ LV2_Handle instantiate(
         return nullptr;
 
     try {
-        return new Lv2Plugin(rate, bundlePath, f);
+        return new Lv2Plugin(rate, f);
     } catch (...) {
         return nullptr;
     }

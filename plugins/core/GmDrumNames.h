@@ -1,6 +1,8 @@
 #pragma once
 
+#include "Types.h"
 #include <cstdint>
+#include <string>
 
 namespace batteur::plugin {
 
@@ -66,6 +68,30 @@ inline const char* gmDrumName(uint8_t note) noexcept
     case 80: return "Mute Triangle";
     case 81: return "Open Triangle";
     default: return nullptr;
+    }
+}
+
+/// Calls `fn(note, name)` for every trigger keyswitch (12..20) and every drum
+/// note used by `beat` (if non-null), with General MIDI names where known.
+template <typename Func>
+void forEachNoteName(const BeatInfo* beat, Func&& fn)
+{
+    for (uint8_t note = kFirstTriggerNote; note <= kLastTriggerNote; ++note) {
+        if (const char* name = midiTriggerName(note))
+            fn(note, std::string("Trigger: ") + name);
+    }
+
+    if (!beat)
+        return;
+
+    for (uint8_t note = 0; note < 128; ++note) {
+        if (!beat->usedNotes[note])
+            continue;
+
+        if (const char* gm = gmDrumName(note))
+            fn(note, std::string(gm));
+        else
+            fn(note, "Drum " + std::to_string(note));
     }
 }
 

@@ -164,16 +164,29 @@ public:
         return true;
     }
 
-    void clear() noexcept
-    {
-        read_.store(write_.load(std::memory_order_acquire), std::memory_order_release);
-    }
-
 private:
     std::array<HitEvent, kCapacity> events_ {};
     std::atomic<uint32_t> read_ { 0 };
     std::atomic<uint32_t> write_ { 0 };
 };
+
+/// In-place stable insertion sort by timestamp. Never allocates heap memory
+/// (unlike std::stable_sort) and runs in O(N) on nearly-sorted event blocks.
+template <typename Container, typename TimeGetter>
+void insertionSortByTime(Container& container, TimeGetter&& getTime) noexcept
+{
+    const size_t n = container.size();
+    for (size_t i = 1; i < n; ++i) {
+        auto key = container[i];
+        const auto keyTime = getTime(key);
+        size_t j = i;
+        while (j > 0 && getTime(container[j - 1]) > keyTime) {
+            container[j] = container[j - 1];
+            --j;
+        }
+        container[j] = key;
+    }
+}
 
 enum class ParamId {
     MainSwitch = 0,

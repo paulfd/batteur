@@ -190,7 +190,7 @@ plugin supporting:
 - **Parameters** including direct trigger actions (`Trigger Start`, `Fill`, `Next Part`, `Ending`, `Stop Now`), tempo/transport sync, MIDI triggers/passthrough, and output channel
 - **Versioned JSON state** (`clap.state`) and background worker thread
 
-An optional Visage plugin UI (`BATTEUR_PLUGIN_UI`) is planned as a follow-up; the
+An optional Visage plugin UI is planned as a follow-up; the
 `EditorHost` seam is prepared in [`plugins/ui/EditorHost.h`](plugins/ui/EditorHost.h).
 
 ## Compilation
@@ -200,9 +200,7 @@ The cmake options are as follows:
 
 ```
 BATTEUR_LV2           "Enable LV2 plug-in build [default: OFF]"
-BATTEUR_LV2_MOD       "Build the LV2 plug-in for MOD devices, without a native UI [default: OFF]"
 BATTEUR_CLAP          "Enable CLAP plug-in build [default: OFF]"
-BATTEUR_PLUGIN_UI     "Enable the optional Visage plugin UI (planned) [default: OFF]"
 BATTEUR_USE_SYSTEM_LV2 "Use LV2 headers preinstalled on system [default: OFF]"
 BATTEUR_LTO           "Enable Link Time Optimization for plugins in Release builds [default: ON]"
 BATTEUR_TESTS         "Enable tests build [default: OFF]"

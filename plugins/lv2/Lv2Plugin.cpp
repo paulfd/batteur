@@ -23,10 +23,9 @@ namespace {
 
 } // namespace
 
-Lv2Plugin::Lv2Plugin(double sampleRate, const char* bundlePath, const Features& features)
+Lv2Plugin::Lv2Plugin(double sampleRate, const Features& features)
     : features_(features)
     , uris_(features.map)
-    , bundlePath_(bundlePath ? bundlePath : "")
     , midnamModel_(makeMidnamModel(this))
     , sampleRate_(sampleRate > 0.0 ? sampleRate : 48000.0)
 {
@@ -34,6 +33,12 @@ Lv2Plugin::Lv2Plugin(double sampleRate, const char* bundlePath, const Features& 
     lv2_atom_forge_init(&forge_, features_.map);
 
     pendingMidi_.reserve(kMaxPendingMidi);
+
+    // Initialize momentary switches as seen-released so unconnected/zero
+    // control ports never override MIDI triggers on the first block.
+    portSeen_[PORT_MAIN] = true;
+    portSeen_[PORT_ACCENT] = true;
+    portSeen_[PORT_BREAK] = true;
 
     core_ = std::make_unique<plugin::Core>(*this);
     core_->setSampleRate(sampleRate_);
@@ -43,8 +48,6 @@ Lv2Plugin::Lv2Plugin(double sampleRate, const char* bundlePath, const Features& 
 
     if (features_.hmi)
         hmi_ = std::make_unique<ModHmi>(features_.hmi);
-
-    rebuildMidnam();
 }
 
 void Lv2Plugin::connectPort(uint32_t port, void* data)
@@ -95,15 +98,30 @@ void Lv2Plugin::log(plugin::LogLevel level, const char* text)
     }
 }
 
-void Lv2Plugin::pushMidiEvent(int64_t frame, const uint8_t* bytes, uint32_t size)
+void Lv2Plugin::pushGeneratedMidi(int64_t frame, const uint8_t bytes[3])
 {
-    if (size == 0 || size > kMaxMidiBytes || pendingMidi_.size() >= kMaxPendingMidi)
+    if (pendingMidi_.size() >= kMaxPendingMidi)
+        return;
+
+    PendingMidi ev;
+    ev.frame = frame < 0 ? 0 : frame;
+    ev.size = 3;
+    ev.extBytes = nullptr;
+    ev.inlineBytes[0] = bytes[0];
+    ev.inlineBytes[1] = bytes[1];
+    ev.inlineBytes[2] = bytes[2];
+    pendingMidi_.push_back(ev);
+}
+
+void Lv2Plugin::pushPassthroughMidi(int64_t frame, const uint8_t* bytes, uint32_t size)
+{
+    if (!bytes || size == 0 || pendingMidi_.size() >= kMaxPendingMidi)
         return;
 
     PendingMidi ev;
     ev.frame = frame < 0 ? 0 : frame;
     ev.size = size;
-    std::memcpy(ev.bytes, bytes, size);
+    ev.extBytes = bytes;
     pendingMidi_.push_back(ev);
 }
 
@@ -120,7 +138,7 @@ void Lv2Plugin::emitNote(int delay, uint8_t channel, uint8_t note, float velocit
     }
 
     const uint8_t msg[3] = { status, static_cast<uint8_t>(note & 0x7F), velByte };
-    pushMidiEvent(delay, msg, sizeof(msg));
+    pushGeneratedMidi(static_cast<int64_t>(blockOffset_) + delay, msg);
 }
 
 void Lv2Plugin::flushPendingMidi()
@@ -128,11 +146,10 @@ void Lv2Plugin::flushPendingMidi()
     if (pendingMidi_.empty())
         return;
 
-    std::stable_sort(pendingMidi_.begin(), pendingMidi_.end(), [](const PendingMidi& a, const PendingMidi& b) {
-        return a.frame < b.frame;
-    });
+    plugin::insertionSortByTime(pendingMidi_, [](const PendingMidi& ev) { return ev.frame; });
 
     for (const auto& ev : pendingMidi_) {
+        const uint8_t* data = ev.extBytes ? ev.extBytes : ev.inlineBytes;
         const LV2_Atom atom = { ev.size, uris_.midiEvent };
         if (!lv2_atom_forge_frame_time(&forge_, ev.frame))
             break;
@@ -140,7 +157,7 @@ void Lv2Plugin::flushPendingMidi()
         if (!lv2_atom_forge_raw(&forge_, &atom, sizeof(LV2_Atom)))
             break;
 
-        if (!lv2_atom_forge_raw(&forge_, ev.bytes, ev.size))
+        if (!lv2_atom_forge_raw(&forge_, data, ev.size))
             break;
 
         lv2_atom_forge_pad(&forge_, sizeof(LV2_Atom) + ev.size);
@@ -164,19 +181,9 @@ void Lv2Plugin::applyOptions(const LV2_Options_Option* options, bool notifyCore)
             sampleRate_ = static_cast<double>(*static_cast<const float*>(opt->value));
             if (notifyCore)
                 core_->setSampleRate(sampleRate_);
-        } else if (!expectNominalBlockLength_ && opt->key == uris_.maxBlockLength) {
-            if (opt->type != uris_.atomInt) {
-                lv2_log_warning(&logger_, "Got max block length option with unexpected type\n");
-                continue;
-            }
-            maxBlockSize_ = *static_cast<const int32_t*>(opt->value);
-        } else if (opt->key == uris_.nominalBlockLength) {
-            if (opt->type != uris_.atomInt) {
-                lv2_log_warning(&logger_, "Got nominal block length option with unexpected type\n");
-                continue;
-            }
-            maxBlockSize_ = *static_cast<const int32_t*>(opt->value);
-            expectNominalBlockLength_ = true;
+        } else if (opt->key == uris_.maxBlockLength || opt->key == uris_.nominalBlockLength) {
+            if (opt->type != uris_.atomInt)
+                lv2_log_warning(&logger_, "Got block length option with unexpected type\n");
         }
     }
 }
@@ -193,16 +200,31 @@ uint32_t Lv2Plugin::setOptions(const LV2_Options_Option* options)
     return LV2_OPTIONS_SUCCESS;
 }
 
-std::string Lv2Plugin::savedPath() const
+std::string Lv2Plugin::statePathToSave() const
 {
     std::lock_guard<std::mutex> lock(pathMutex_);
-    return savedPath_;
+    if (!savedPath_.empty())
+        return savedPath_;
+
+    return pendingRestorePath_;
 }
 
 void Lv2Plugin::setSavedPath(const std::string& path)
 {
     std::lock_guard<std::mutex> lock(pathMutex_);
     savedPath_ = path;
+}
+
+void Lv2Plugin::setPendingRestorePath(const std::string& path)
+{
+    std::lock_guard<std::mutex> lock(pathMutex_);
+    pendingRestorePath_ = path;
+}
+
+void Lv2Plugin::clearPendingRestorePath()
+{
+    std::lock_guard<std::mutex> lock(pathMutex_);
+    pendingRestorePath_.clear();
 }
 
 bool Lv2Plugin::readNumber(const LV2_Atom* atom, double& value) const
@@ -223,9 +245,8 @@ bool Lv2Plugin::readNumber(const LV2_Atom* atom, double& value) const
     return false;
 }
 
-void Lv2Plugin::sendFilePath()
+void Lv2Plugin::sendPatchSet(LV2_URID property, LV2_URID valueType, std::string_view value)
 {
-    const std::string path = savedPath();
     LV2_Atom_Forge_Frame frame;
     if (!lv2_atom_forge_frame_time(&forge_, 0))
         return;
@@ -234,51 +255,37 @@ void Lv2Plugin::sendFilePath()
         return;
 
     lv2_atom_forge_key(&forge_, uris_.patchProperty);
-    lv2_atom_forge_urid(&forge_, uris_.beatDescription);
+    lv2_atom_forge_urid(&forge_, property);
     lv2_atom_forge_key(&forge_, uris_.patchValue);
-    lv2_atom_forge_path(&forge_, path.c_str(), static_cast<uint32_t>(path.size()));
+    const char* data = value.data() ? value.data() : "";
+    if (valueType == uris_.atomPath)
+        lv2_atom_forge_path(&forge_, data, static_cast<uint32_t>(value.size()));
+    else
+        lv2_atom_forge_string(&forge_, data, static_cast<uint32_t>(value.size()));
+
     lv2_atom_forge_pop(&forge_, &frame);
 }
 
-void Lv2Plugin::sendBeatName()
+void Lv2Plugin::sendPatchBeatPath()
 {
-    const auto info = core_->beatInfo();
-    const std::string& name = info ? info->name : std::string();
-
-    LV2_Atom_Forge_Frame frame;
-    if (!lv2_atom_forge_frame_time(&forge_, 0))
-        return;
-
-    if (!lv2_atom_forge_object(&forge_, &frame, 0, uris_.patchSet))
-        return;
-
-    lv2_atom_forge_key(&forge_, uris_.patchProperty);
-    lv2_atom_forge_urid(&forge_, uris_.beatName);
-    lv2_atom_forge_key(&forge_, uris_.patchValue);
-    lv2_atom_forge_string(&forge_, name.c_str(), static_cast<uint32_t>(name.size()));
-    lv2_atom_forge_pop(&forge_, &frame);
+    const auto* info = core_->activeBeatInfo();
+    sendPatchSet(uris_.beatDescription, uris_.atomPath, info ? std::string_view(info->idOrPath) : std::string_view());
 }
 
-void Lv2Plugin::sendPartName()
+void Lv2Plugin::sendPatchBeatName()
 {
-    const auto info = core_->beatInfo();
+    const auto* info = core_->activeBeatInfo();
+    sendPatchSet(uris_.beatName, uris_.atomString, info ? std::string_view(info->name) : std::string_view());
+}
+
+void Lv2Plugin::sendPatchPartName()
+{
+    const auto* info = core_->activeBeatInfo();
     const int partIdx = core_->playbackState().partIndex;
-    const std::string name = (info && partIdx >= 0 && partIdx < static_cast<int>(info->parts.size()))
-        ? info->parts[static_cast<size_t>(partIdx)].name
-        : std::string();
-
-    LV2_Atom_Forge_Frame frame;
-    if (!lv2_atom_forge_frame_time(&forge_, 0))
-        return;
-
-    if (!lv2_atom_forge_object(&forge_, &frame, 0, uris_.patchSet))
-        return;
-
-    lv2_atom_forge_key(&forge_, uris_.patchProperty);
-    lv2_atom_forge_urid(&forge_, uris_.partName);
-    lv2_atom_forge_key(&forge_, uris_.patchValue);
-    lv2_atom_forge_string(&forge_, name.c_str(), static_cast<uint32_t>(name.size()));
-    lv2_atom_forge_pop(&forge_, &frame);
+    const std::string_view name = (info && partIdx >= 0 && partIdx < static_cast<int>(info->parts.size()))
+        ? std::string_view(info->parts[static_cast<size_t>(partIdx)].name)
+        : std::string_view();
+    sendPatchSet(uris_.partName, uris_.atomString, name);
 }
 
 void Lv2Plugin::sendStateChanged()
@@ -323,16 +330,23 @@ void Lv2Plugin::handlePatchSet(const LV2_Atom_Object* obj)
     const char* raw = static_cast<const char*>(LV2_ATOM_BODY_CONST(value));
     const size_t len = strnlen(raw, value->size);
     const std::string_view newPath(raw, len);
-
     if (newPath.empty())
         return;
 
-    // Schedule worker load (worker coalesces rapid changes safely).
-    // Compare full path rather than prefix strncmp.
-    if (newPath != savedPath() || !core_->beatStatus().loaded) {
-        setSavedPath(std::string(newPath));
-        core_->requestLoadFile(newPath);
+    // Compare lock-free against the currently active beat path so failed loads
+    // can be retried and run() never locks or allocates.
+    if (const auto* info = core_->activeBeatInfo(); info && newPath == info->idOrPath)
+        return;
+
+    uint8_t packet[2048];
+    if (len + 1 > sizeof(packet)) {
+        lv2_log_error(&logger_, "Beat path exceeds maximum supported length\n");
+        return;
     }
+
+    packet[0] = kLoadPathWorkTag;
+    std::memcpy(packet + 1, raw, len);
+    scheduleWork(packet, static_cast<uint32_t>(len + 1));
 }
 
 void Lv2Plugin::handlePatchGet(const LV2_Atom_Object* obj)
@@ -340,15 +354,15 @@ void Lv2Plugin::handlePatchGet(const LV2_Atom_Object* obj)
     const LV2_Atom_URID* property = nullptr;
     lv2_atom_object_get(obj, uris_.patchProperty, &property, 0);
     if (!property || property->atom.type != uris_.atomUrid) {
-        sendFilePath();
-        sendBeatName();
-        sendPartName();
+        sendPatchBeatPath();
+        sendPatchBeatName();
+        sendPatchPartName();
     } else if (property->body == uris_.beatDescription) {
-        sendFilePath();
+        sendPatchBeatPath();
     } else if (property->body == uris_.beatName) {
-        sendBeatName();
+        sendPatchBeatName();
     } else if (property->body == uris_.partName) {
-        sendPartName();
+        sendPatchPartName();
     }
 }
 
@@ -373,7 +387,7 @@ void Lv2Plugin::handleTimePosition(const LV2_Atom_Object* obj)
         core_->setTransport(playing, bpm, hasBpm);
 }
 
-void Lv2Plugin::handleInputEvent(const LV2_Atom_Event* ev)
+void Lv2Plugin::handleInputEvent(const LV2_Atom_Event* ev, int64_t frame)
 {
     if (ev->body.type == uris_.atomObject) {
         const auto* obj = reinterpret_cast<const LV2_Atom_Object*>(&ev->body);
@@ -396,7 +410,7 @@ void Lv2Plugin::handleInputEvent(const LV2_Atom_Event* ev)
             if (status == kNoteOn || status == kNoteOff) {
                 const bool isOn = (status == kNoteOn && vel > 0);
                 consumed = core_->handleMidiNote(
-                    static_cast<int>(ev->time.frames),
+                    0,
                     isOn,
                     channel,
                     key,
@@ -405,34 +419,47 @@ void Lv2Plugin::handleInputEvent(const LV2_Atom_Event* ev)
         }
 
         if (!consumed && core_->paramValue(plugin::ParamId::MidiPassthrough) >= 0.5f)
-            pushMidiEvent(ev->time.frames, msg, size);
+            pushPassthroughMidi(frame, msg, size);
     }
 }
 
 void Lv2Plugin::readControlPorts()
 {
-    auto readFloat = [this](PortIndex idx, float fallback) -> float {
+    auto updateSetting = [this](PortIndex idx, plugin::ParamId param, float fallback) {
         const auto* ptr = static_cast<const float*>(ports_[idx]);
-        return ptr ? *ptr : fallback;
+        const float val = ptr ? *ptr : fallback;
+        if (!portSeen_[idx] || val != lastPortVal_[idx]) {
+            portSeen_[idx] = true;
+            lastPortVal_[idx] = val;
+            core_->setParam(param, val, 0);
+        }
     };
 
-    // Apply settings before switches so edges see current modes and accent note.
-    core_->setParam(plugin::ParamId::AccentNote, readFloat(PORT_ACCENT_NOTE, static_cast<float>(plugin::kDefaultAccentNote)));
-    core_->setParam(plugin::ParamId::TempoSync, readFloat(PORT_TEMPO_SYNC, 0.0f));
-    core_->setParam(plugin::ParamId::Tempo, readFloat(PORT_TEMPO, plugin::kDefaultTempo));
-    core_->setParam(plugin::ParamId::TransportSync, readFloat(PORT_TRANSPORT_SYNC, 0.0f));
-    core_->setParam(plugin::ParamId::MidiTriggers, readFloat(PORT_MIDI_TRIGGERS, 1.0f));
-    core_->setParam(plugin::ParamId::MidiPassthrough, readFloat(PORT_MIDI_PASSTHROUGH, 1.0f));
+    auto updateSwitch = [this](PortIndex idx, plugin::ParamId param) -> bool {
+        const auto* ptr = static_cast<const float*>(ports_[idx]);
+        const float val = ptr ? *ptr : 0.0f;
+        const bool pressed = val >= 0.5f;
+        const bool wasPressed = lastPortVal_[idx] >= 0.5f;
+        if (pressed != wasPressed) {
+            lastPortVal_[idx] = val;
+            core_->setParam(param, val, 0);
+            return true;
+        }
+        return false;
+    };
 
-    const float mainVal = readFloat(PORT_MAIN, 0.0f);
-    const bool mainPressed = mainVal >= 0.5f;
-    if (mainPressed != mainSwitchPrev_) {
-        mainSwitchPrev_ = mainPressed;
+    updateSetting(PORT_ACCENT_NOTE, plugin::ParamId::AccentNote, static_cast<float>(plugin::kDefaultAccentNote));
+    updateSetting(PORT_TEMPO_SYNC, plugin::ParamId::TempoSync, 0.0f);
+    updateSetting(PORT_TEMPO, plugin::ParamId::Tempo, plugin::kDefaultTempo);
+    updateSetting(PORT_TRANSPORT_SYNC, plugin::ParamId::TransportSync, 0.0f);
+    updateSetting(PORT_MIDI_TRIGGERS, plugin::ParamId::MidiTriggers, 1.0f);
+    updateSetting(PORT_MIDI_PASSTHROUGH, plugin::ParamId::MidiPassthrough, 1.0f);
+
+    if (updateSwitch(PORT_MAIN, plugin::ParamId::MainSwitch))
         sendPartNotify_ = true;
-    }
-    core_->setParam(plugin::ParamId::MainSwitch, mainVal);
-    core_->setParam(plugin::ParamId::AccentSwitch, readFloat(PORT_ACCENT, 0.0f));
-    core_->setParam(plugin::ParamId::BreakSwitch, readFloat(PORT_BREAK, 0.0f));
+
+    updateSwitch(PORT_ACCENT, plugin::ParamId::AccentSwitch);
+    updateSwitch(PORT_BREAK, plugin::ParamId::BreakSwitch);
 }
 
 void Lv2Plugin::writeOutputPorts()
@@ -477,15 +504,30 @@ void Lv2Plugin::run(uint32_t sampleCount)
     lv2_atom_forge_sequence_head(&forge_, &notifyFrame_, 0);
 
     pendingMidi_.clear();
+    blockOffset_ = 0;
 
     readControlPorts();
 
+    // Process input events sample-accurately by splitting Core::process() at each event time.
+    int64_t currentFrame = 0;
+    const int64_t totalFrames = static_cast<int64_t>(sampleCount);
     LV2_ATOM_SEQUENCE_FOREACH(input, ev)
     {
-        handleInputEvent(ev);
+        const int64_t evFrame = std::clamp<int64_t>(ev->time.frames, currentFrame, totalFrames);
+        if (evFrame > currentFrame) {
+            blockOffset_ = static_cast<int>(currentFrame);
+            core_->process(static_cast<int>(evFrame - currentFrame));
+            currentFrame = evFrame;
+        }
+        blockOffset_ = static_cast<int>(currentFrame);
+        handleInputEvent(ev, currentFrame);
     }
 
-    core_->process(static_cast<int>(sampleCount));
+    if (currentFrame < totalFrames || totalFrames == 0) {
+        blockOffset_ = static_cast<int>(currentFrame);
+        core_->process(static_cast<int>(totalFrames - currentFrame));
+    }
+    blockOffset_ = 0;
 
     if (core_->takeBeatChanged()) {
         sendBeatNotify_ = true;
@@ -498,13 +540,13 @@ void Lv2Plugin::run(uint32_t sampleCount)
 
     if (sendBeatNotify_) {
         sendBeatNotify_ = false;
-        sendFilePath();
-        sendBeatName();
+        sendPatchBeatPath();
+        sendPatchBeatName();
         sendStateChanged();
     }
     if (sendPartNotify_) {
         sendPartNotify_ = false;
-        sendPartName();
+        sendPatchPartName();
     }
 
     flushPendingMidi();
@@ -574,17 +616,9 @@ HmiSnapshot Lv2Plugin::buildHmiSnapshot() const
     return snap;
 }
 
-void Lv2Plugin::rebuildMidnam()
-{
-    std::string xml = midnamDocument(core_->beatInfo(), midnamModel_);
-    std::lock_guard<std::mutex> lock(midnamMutex_);
-    midnamXml_ = std::move(xml);
-}
-
 std::string Lv2Plugin::midnam() const
 {
-    std::lock_guard<std::mutex> lock(midnamMutex_);
-    return midnamXml_;
+    return midnamDocument(core_->beatInfo(), midnamModel_);
 }
 
 LV2_Inline_Display_Image_Surface* Lv2Plugin::renderDisplay(uint32_t maxWidth, uint32_t maxHeight)
@@ -656,9 +690,9 @@ LV2_Worker_Status Lv2Plugin::work(uint32_t size, const void* data)
             return LV2_WORKER_ERR_UNKNOWN;
 
         const std::string_view path(static_cast<const char*>(data) + 1, size - 1);
-        setSavedPath(std::string(path));
-        core_->workLoadFile(path);
-        rebuildMidnam();
+        if (core_->loadBeat(plugin::BeatOrigin::File, path))
+            setSavedPath(std::string(path));
+
         if (hmi_)
             hmi_->update(buildHmiSnapshot());
 
@@ -667,7 +701,11 @@ LV2_Worker_Status Lv2Plugin::work(uint32_t size, const void* data)
 
     core_->work(data, size);
     if (tag == static_cast<uint8_t>(plugin::WorkTag::Load)) {
-        rebuildMidnam();
+        const auto st = core_->beatStatus();
+        if (!st.failed && st.loaded)
+            setSavedPath(st.idOrPath);
+
+        clearPendingRestorePath();
         if (hmi_)
             hmi_->update(buildHmiSnapshot());
     }

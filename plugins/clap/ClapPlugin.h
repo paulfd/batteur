@@ -27,8 +27,6 @@ public:
     bool init() noexcept override;
     bool activate(double sampleRate, uint32_t minFrameCount, uint32_t maxFrameCount) noexcept override;
     void deactivate() noexcept override;
-    bool startProcessing() noexcept override;
-    void stopProcessing() noexcept override;
     void reset() noexcept override;
     clap_process_status process(const clap_process* process) noexcept override;
     void onMainThread() noexcept override;
@@ -85,8 +83,8 @@ private:
     struct OutputEvent {
         uint32_t time = 0;
         OutputKind kind = OutputKind::NoteOn;
-        uint8_t channel = 0;
-        uint8_t key = 0;
+        int16_t channel = 0;
+        int16_t key = 0;
         double velocity = 0.0;
         int32_t noteId = -1;
         uint8_t midi[3] {};
@@ -111,7 +109,8 @@ private:
     void emitNote(int delay, uint8_t channel, uint8_t note, float velocity) override;
 
     void applyClapParam(clap_id id, double value, int delay);
-    void handleEvent(const clap_event_header* event);
+    void applyRestoredParams() noexcept;
+    void handleEvent(const clap_event_header* event, int delay);
     void flushOutputEvents(const clap_output_events* out);
     void rebuildNoteNames();
     void enqueuePresetNotification(PresetNotification note);
@@ -119,9 +118,8 @@ private:
 
     std::array<std::atomic<double>, kClapParamCount> paramValues_ {};
     std::array<bool, 5> triggerPrev_ {}; // TriggerStart .. TriggerStopNow (audio thread)
-
-    std::atomic<bool> processing_ { false };
-    std::atomic<bool> offline_ { false };
+    std::atomic<bool> paramsRestored_ { false };
+    uint32_t blockOffset_ = 0; // audio thread
 
     mutable std::mutex beatMetaMutex_;
     plugin::BeatOrigin savedOrigin_ = plugin::BeatOrigin::Bundled;

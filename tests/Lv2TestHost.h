@@ -420,11 +420,16 @@ public:
     void sendMidi(int64_t frame, uint8_t b0, uint8_t b1, uint8_t b2)
     {
         const uint8_t msg[3] = { b0, b1, b2 };
-        const LV2_Atom atom = { 3, urids_.map(LV2_MIDI__MidiEvent) };
+        sendMidiRaw(frame, msg, 3);
+    }
+
+    void sendMidiRaw(int64_t frame, const uint8_t* msg, uint32_t size)
+    {
+        const LV2_Atom atom = { size, urids_.map(LV2_MIDI__MidiEvent) };
         lv2_atom_forge_frame_time(&forge_, frame);
         lv2_atom_forge_raw(&forge_, &atom, sizeof(atom));
-        lv2_atom_forge_raw(&forge_, msg, 3);
-        lv2_atom_forge_pad(&forge_, sizeof(atom) + 3);
+        lv2_atom_forge_raw(&forge_, msg, size);
+        lv2_atom_forge_pad(&forge_, sizeof(atom) + size);
     }
 
     void run(uint32_t frames)

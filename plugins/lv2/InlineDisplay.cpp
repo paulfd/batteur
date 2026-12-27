@@ -183,7 +183,7 @@ LV2_Inline_Display_Image_Surface* InlineDisplayRenderer::render(const DisplayInf
     fillRect(pixels_, w, h, w - 1, 0, 1, h, border);
     fillRect(pixels_, w, h, 1, 1, w - 2, 2, accent);
 
-    const int scale = (h >= 54 && w >= 120) ? 1 : 1;
+    constexpr int scale = 1;
     const int textX = 4;
 
     if (h >= 24)

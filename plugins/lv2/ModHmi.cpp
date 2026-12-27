@@ -153,12 +153,9 @@ void ModHmi::update(const HmiSnapshot& snap)
 
     loadSerial_ = snap.loadSerial;
     const bool canPopup = widget_->size >= MOD_HMI_WIDGETCONTROL_SIZE_POPUP_MESSAGE && widget_->popup_message;
-    if (canPopup && snap.hasError && !snap.errorMessage.empty() && snap.errorMessage != lastPopupError_) {
+    if (canPopup && snap.hasError && !snap.errorMessage.empty()) {
         widget_->popup_message(
             widget_->handle, anyAddressing, MOD_HMI_Popup_Style_Normal, "Batteur", snap.errorMessage.c_str());
-        lastPopupError_ = snap.errorMessage;
-    } else if (!snap.hasError) {
-        lastPopupError_.clear();
     }
 }
 

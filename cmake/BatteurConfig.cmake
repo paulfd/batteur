@@ -77,10 +77,12 @@ function(batteur_set_plugin_link_options TARGET)
     if(MINGW)
         target_link_options("${TARGET}" PRIVATE -static)
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        if(USE_LIBCPP AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-            target_link_options("${TARGET}" PRIVATE -static-libgcc -Wl,--as-needed)
-        else()
-            target_link_options("${TARGET}" PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
+        if(NOT CMAKE_CXX_FLAGS MATCHES "fsanitize" AND NOT CMAKE_C_FLAGS MATCHES "fsanitize")
+            if(USE_LIBCPP AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+                target_link_options("${TARGET}" PRIVATE -static-libgcc -Wl,--as-needed)
+            else()
+                target_link_options("${TARGET}" PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
+            endif()
         endif()
         if(ARGC GREATER 1)
             target_link_options("${TARGET}" PRIVATE "-Wl,--version-script=${ARGV1}")
@@ -100,9 +102,8 @@ Build type:                    ${CMAKE_BUILD_TYPE}${CMAKE_CONFIGURATION_TYPES}
 Build processor:               ${BATTEUR_SYSTEM_PROCESSOR}
 Build as shared library:       ${BATTEUR_SHARED}
 Build using LTO:               ${BATTEUR_LTO_SUPPORTED} (plugins, Release)
-Build LV2 plug-in:             ${BATTEUR_LV2} (for MOD devices: ${BATTEUR_LV2_MOD})
+Build LV2 plug-in:             ${BATTEUR_LV2}
 Build CLAP plug-in:            ${BATTEUR_CLAP}
-Build plugin Visage UI:        ${BATTEUR_PLUGIN_UI}
 Build tests:                   ${BATTEUR_TESTS}
 Build tools:                   ${BATTEUR_TOOLS}
 Use system lv2:                ${BATTEUR_USE_SYSTEM_LV2}

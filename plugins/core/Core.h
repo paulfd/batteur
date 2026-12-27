@@ -4,7 +4,6 @@
 #include "Host.h"
 #include "Player.h"
 #include "Types.h"
-#include "atomic_queue/atomic_queue.h"
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -12,7 +11,6 @@
 #include <mutex>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace batteur::plugin {
 
@@ -24,14 +22,17 @@ enum class WorkTag : uint8_t {
 /// Shared format-independent engine behind the LV2 and CLAP plugins.
 ///
 /// Threading rules:
-/// - `process()`, `setParam()`, `handleMidiNote()`, `setTransport()`, and
-///   `setSampleRate()` run on the audio thread (or while audio is inactive).
-///   They never allocate heap memory, do file I/O, throw, or block on locks.
-/// - `requestLoadBundled()` and `requestLoadFile()` may be called from any
-///   non-RT thread (or the main thread); heavy parsing runs in `work()`.
-/// - `work()` runs on a background worker thread and coalesces rapid requests.
-/// - `loadSync()` runs any pending load and applies it immediately (only for
-///   init, offline rendering, or while audio processing is stopped).
+/// - `process()`, `setParam()`, `triggerAction()`, `handleMidiNote()`,
+///   `setTransport()`, `setSampleRate()`, `reset()`, and `syncSwitches()` run
+///   on the audio thread (or while the plugin is inactive). They never allocate
+///   heap memory, perform file I/O, throw, or block on locks.
+/// - `loadBeat()` parses a beat on a non-RT thread (LV2 worker or CLAP main
+///   thread) and stages it in the single-slot ready handoff. A newer load
+///   always overwrites an older unconsumed one.
+/// - `requestLoadFile()` + `work()` let LV2 defer `state:restore` parsing to
+///   its worker thread.
+/// - `applyPendingReadyBeatInactive()` may only be called when audio processing
+///   is inactive (e.g., during init or while deactivated).
 /// - `beatInfo()`, `beatStatus()`, `playbackState()`, `drainHits()`, and
 ///   `paramValue()` are safe to call from any thread.
 class Core {
@@ -52,23 +53,21 @@ public:
     void process(int frames);
     /// Releases any held accent note without resetting the player.
     void releaseAccent(int delay = 0);
+    /// Stops playback, releases all active notes, and resets edge-tracking state.
+    void reset(int delay = 0);
+    /// Synchronizes momentary switch flags without firing actions (for state restore).
+    void syncSwitches(bool main, bool accent, bool brk) noexcept;
 
     // --- Loading (any non-RT thread) ---
-    bool requestLoadBundled(std::string_view id);
+    /// Parses a beat immediately on the calling non-RT thread and stages it for
+    /// the audio thread to swap in on the next `process()`.
+    bool loadBeat(BeatOrigin origin, std::string_view idOrPath);
+    /// Stores a pending file load request and schedules WorkTag::Load via Host.
     bool requestLoadFile(std::string_view path);
     /// Runs inside the LV2 worker thread or CLAP background worker.
     void work(const void* data, uint32_t size);
-    /// Enqueues and runs a file load directly on the current worker thread.
-    void workLoadFile(std::string_view path);
-    /// Synchronously executes a pending load and swaps it into the player.
-    /// Only call when audio processing is stopped or during init.
-    bool loadSync();
-    /// Convenience helpers for init / offline state restore.
-    bool loadBundledSync(std::string_view id);
-    bool loadFileSync(std::string_view path);
-
-    // --- Thread-safe action queue (UI / main thread -> audio thread) ---
-    bool postAction(Action action) noexcept;
+    /// Applies any staged beat synchronously when audio is inactive.
+    bool applyPendingReadyBeatInactive();
 
     // --- Audio-thread lock-free beat info (valid until next process() call) ---
     const BeatInfo* activeBeatInfo() const noexcept { return activeInfo_.get(); }
@@ -108,10 +107,10 @@ private:
     static std::shared_ptr<const BeatInfo> buildBeatInfo(
         const BeatDescription& beat, BeatOrigin origin, const std::string& idOrPath);
     LoadResult executeLoad(const LoadRequest& request) const;
-    void applyLoadedBeat(LoadResult& result);
-    void applyPendingReadyBeat();
-    void retireBeatAndInfo(std::shared_ptr<const BeatDescription>&& beat, std::shared_ptr<const BeatInfo>&& info);
+    bool publishLoadResult(LoadResult& result);
+    bool applyPendingReadyBeat(int delay, bool blocking);
     void flushRetired();
+    void flushActiveNotes(int delay);
     void handleAction(Action action, int delay);
     void handleMainSwitch(bool pressed, int delay);
     void handleAccentSwitch(bool pressed, int delay);
@@ -133,16 +132,15 @@ private:
     std::shared_ptr<const BeatInfo> publishedInfo_;
     BeatStatus publishedStatus_;
 
-    // Pending load requests (main/host thread -> worker thread).
+    // Pending load requests (LV2 state:restore -> worker thread).
     mutable std::mutex requestMutex_;
     LoadRequest pendingRequest_;
-    uint32_t nextSerial_ = 0;
-    std::atomic<uint32_t> pendingSerial_ { 0 };
+    std::atomic<uint32_t> nextSerial_ { 0 };
 
-    // Serializes worker-side parsing so rapid loads stay ordered.
+    // Serializes worker/main-thread parsing so rapid loads stay ordered.
     std::mutex loadMutex_;
 
-    // Completed load handoff (worker thread -> audio thread via try_to_lock).
+    // Completed load handoff (non-RT thread -> audio thread via try_to_lock).
     std::mutex readyMutex_;
     LoadResult readyResult_;
     std::atomic<bool> hasReady_ { false };
@@ -154,15 +152,14 @@ private:
     std::array<std::shared_ptr<const BeatInfo>, kRetiredCapacity> retiredInfos_;
     size_t retiredCount_ = 0;
 
-    // Cross-thread action queue (UI -> audio thread).
-    using ActionQueue = atomic_queue::AtomicQueue<Action, 32, Action {}, false, false, false, true>;
-    ActionQueue actionQueue_;
-
     // Live hit queue (audio thread -> UI).
     HitQueue hitQueue_;
 
     // Parameters (atomic copies for lock-free reads from any thread).
     std::array<std::atomic<float>, kParamCount> params_ {};
+
+    // Audio-thread active note tracking (prevents hanging notes on stop/swap).
+    std::array<bool, 128> activeNotes_ {};
 
     // Audio-thread playback & gesture tracking.
     double sampleRate_ = 48000.0;

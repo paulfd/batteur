@@ -4,7 +4,7 @@
 
 Before modifying CMake scripts, dependencies, compiler flags, targets, or CI workflows, **read [`README.md`](README.md)**.
 
-- Respect all build avenues and CMake options documented in [`README.md`](README.md): `BATTEUR_LV2`, `BATTEUR_LV2_MOD`, `BATTEUR_CLAP`, `BATTEUR_PLUGIN_UI`, `BATTEUR_TESTS`, `BATTEUR_TOOLS`, `BATTEUR_SHARED` (shared library by default, static with `BATTEUR_SHARED=OFF`).
+- Respect all build avenues and CMake options documented in [`README.md`](README.md): `BATTEUR_LV2`, `BATTEUR_CLAP`, `BATTEUR_TESTS`, `BATTEUR_TOOLS`, `BATTEUR_SHARED` (shared library by default, static with `BATTEUR_SHARED=OFF`).
 - Respect the CMake presets in [`CMakePresets.json`](CMakePresets.json) (`linux-ci`, `windows-x64-ci`, `macos-ci` and their `-release` build/test presets).
 - Respect the CI matrix in [`.github/workflows/ci.yml`](.github/workflows/ci.yml): native amd64 and arm64 (ARMv8-A baseline) Linux runners in Debian Bookworm containers, plus Windows x64 and macOS runners.
 - Dependencies are declared in [`cmake/BatteurDeps.cmake`](cmake/BatteurDeps.cmake): packaged ones via CPM (`cmake/CPM.cmake`, honoring `CPM_SOURCE_CACHE`, `BATTEUR_USE_SYSTEM_DEPS`, and `BATTEUR_USE_SYSTEM_LV2`), the rest vendored under `external/`. The project builds as C++17. Offline builds: warm a cache with `-DBATTEUR_DOWNLOAD_DEPENDENCIES_ONLY=ON -DCPM_SOURCE_CACHE=<dir>` (an `external/cpm-cache` directory is picked up automatically), then configure with `-DFETCHCONTENT_FULLY_DISCONNECTED=ON`; the `linux-offline` CI job verifies this.

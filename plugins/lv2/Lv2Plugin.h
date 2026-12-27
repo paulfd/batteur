@@ -22,6 +22,7 @@
 #include <mod-hmi.h>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace batteur::lv2 {
@@ -30,7 +31,6 @@ class Lv2Plugin final : public plugin::Host {
 public:
     struct Features {
         LV2_URID_Map* map = nullptr;
-        LV2_URID_Unmap* unmap = nullptr;
         LV2_Worker_Schedule* worker = nullptr;
         LV2_Log_Log* log = nullptr;
         LV2_Midnam* midnam = nullptr;
@@ -39,7 +39,7 @@ public:
         const LV2_Options_Option* options = nullptr;
     };
 
-    Lv2Plugin(double sampleRate, const char* bundlePath, const Features& features);
+    Lv2Plugin(double sampleRate, const Features& features);
 
     void connectPort(uint32_t port, void* data);
     void activate();
@@ -67,12 +67,14 @@ private:
     static constexpr uint8_t kHmiWorkTag = 0x10;
     static constexpr uint8_t kLoadPathWorkTag = 0x11;
     static constexpr size_t kMaxPendingMidi = 512;
-    static constexpr size_t kMaxMidiBytes = 16;
 
     struct PendingMidi {
         int64_t frame = 0;
         uint32_t size = 0;
-        uint8_t bytes[kMaxMidiBytes] {};
+        // Non-null for passthrough events referencing the input AtomSequence
+        // buffer (valid for the duration of `run()`); handles arbitrary SysEx.
+        const uint8_t* extBytes = nullptr;
+        uint8_t inlineBytes[3] {};
     };
 
     // plugin::Host
@@ -83,29 +85,31 @@ private:
     void applyOptions(const LV2_Options_Option* options, bool notifyCore);
     void readControlPorts();
     void writeOutputPorts();
-    void handleInputEvent(const LV2_Atom_Event* ev);
+    void handleInputEvent(const LV2_Atom_Event* ev, int64_t frame);
     void handlePatchSet(const LV2_Atom_Object* obj);
     void handlePatchGet(const LV2_Atom_Object* obj);
     void handleTimePosition(const LV2_Atom_Object* obj);
     bool readNumber(const LV2_Atom* atom, double& value) const;
 
-    void sendFilePath();
-    void sendBeatName();
-    void sendPartName();
+    void sendPatchSet(LV2_URID property, LV2_URID valueType, std::string_view value);
+    void sendPatchBeatPath();
+    void sendPatchBeatName();
+    void sendPatchPartName();
     void sendStateChanged();
     void flushPendingMidi();
-    void pushMidiEvent(int64_t frame, const uint8_t* bytes, uint32_t size);
+    void pushGeneratedMidi(int64_t frame, const uint8_t bytes[3]);
+    void pushPassthroughMidi(int64_t frame, const uint8_t* bytes, uint32_t size);
 
     void updateDisplays(uint32_t sampleCount);
     HmiSnapshot buildHmiSnapshot() const;
-    void rebuildMidnam();
 
-    std::string savedPath() const;
+    std::string statePathToSave() const;
     void setSavedPath(const std::string& path);
+    void setPendingRestorePath(const std::string& path);
+    void clearPendingRestorePath();
 
     const Features features_;
     const Uris uris_;
-    const std::string bundlePath_;
     const std::string midnamModel_;
     LV2_Log_Logger logger_ {};
     LV2_Atom_Forge forge_ {};
@@ -118,21 +122,18 @@ private:
 
     // Current audio cycle state (audio thread only)
     double sampleRate_ = 48000.0;
-    int maxBlockSize_ = 8192;
-    bool expectNominalBlockLength_ = false;
+    int blockOffset_ = 0;
     std::vector<PendingMidi> pendingMidi_;
-    bool mainSwitchPrev_ = false;
+    std::array<float, PORT_COUNT> lastPortVal_ {};
+    std::array<bool, PORT_COUNT> portSeen_ {};
     bool sendBeatNotify_ = false;
     bool sendPartNotify_ = false;
 
     // Cross-thread state for save/restore
     mutable std::mutex pathMutex_;
     std::string savedPath_;
+    std::string pendingRestorePath_;
     std::atomic<bool> sessionToLoad_ { false };
-
-    // Cached state strings updated on worker/main threads (not read on RT thread)
-    mutable std::mutex midnamMutex_;
-    std::string midnamXml_;
 
     // Inline display / MOD HMI throttling (audio thread)
     uint32_t lastDisplaySerial_ = 0;

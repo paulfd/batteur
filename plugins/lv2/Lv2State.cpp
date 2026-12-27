@@ -47,7 +47,7 @@ LV2_State_Status Lv2Plugin::save(
     LV2_State_Handle handle,
     const LV2_Feature* const* features) const
 {
-    std::string path = savedPath();
+    std::string path = statePathToSave();
     if (path.empty())
         return LV2_STATE_SUCCESS;
 
@@ -89,7 +89,7 @@ LV2_State_Status Lv2Plugin::restore(
     if (!mapper.toMachine(path))
         return LV2_STATE_ERR_UNKNOWN;
 
-    setSavedPath(path);
+    setPendingRestorePath(path);
     core_->requestLoadFile(path);
     sessionToLoad_.store(true, std::memory_order_release);
     return LV2_STATE_SUCCESS;

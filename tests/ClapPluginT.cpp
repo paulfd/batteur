@@ -3,6 +3,7 @@
 #include "Parameters.h"
 #include "PresetDiscovery.h"
 #include "Types.h"
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <clap/clap.h>
 #include <cstring>
@@ -69,6 +70,22 @@ struct TestHost {
     }
 };
 
+clap_plugin_descriptor makeDescriptor()
+{
+    return {
+        CLAP_VERSION,
+        batteur::clap::kPluginId,
+        batteur::clap::kPluginName,
+        batteur::clap::kVendor,
+        batteur::clap::kUrl,
+        batteur::clap::kUrl,
+        batteur::clap::kSupportUrl,
+        "0.1.0",
+        batteur::clap::kDescription,
+        nullptr
+    };
+}
+
 struct MemoryStream {
     std::vector<uint8_t> data;
     size_t readPos = 0;
@@ -134,23 +151,37 @@ struct EventList {
     }
 };
 
+int updateActiveNotes(const EventList& out, std::array<bool, 128>& active)
+{
+    for (const auto& raw : out.events) {
+        const auto* hdr = reinterpret_cast<const clap_event_header*>(raw.data());
+        if (hdr->type != CLAP_EVENT_NOTE_ON && hdr->type != CLAP_EVENT_NOTE_OFF)
+            continue;
+
+        const auto* note = reinterpret_cast<const clap_event_note*>(raw.data());
+        if (note->key < 0 || note->key >= 128)
+            continue;
+
+        if (hdr->type == CLAP_EVENT_NOTE_ON && note->velocity > 0.0)
+            active[static_cast<size_t>(note->key)] = true;
+        else
+            active[static_cast<size_t>(note->key)] = false;
+    }
+
+    int count = 0;
+    for (bool on : active) {
+        if (on)
+            ++count;
+    }
+    return count;
+}
+
 } // namespace
 
 TEST_CASE("CLAP plugin exposes valid ports, params, note names, and remote controls", "[plugin][clap]")
 {
     TestHost host;
-    const clap_plugin_descriptor desc = {
-        CLAP_VERSION,
-        batteur::clap::kPluginId,
-        batteur::clap::kPluginName,
-        batteur::clap::kVendor,
-        batteur::clap::kUrl,
-        batteur::clap::kUrl,
-        batteur::clap::kSupportUrl,
-        "0.1.0",
-        batteur::clap::kDescription,
-        nullptr
-    };
+    const auto desc = makeDescriptor();
     batteur::clap::ClapPlugin plugin(&desc, &host.clap);
     REQUIRE(plugin.init());
     REQUIRE(plugin.notePortsCount(true) == 1);
@@ -245,33 +276,30 @@ TEST_CASE("CLAP preset discovery lists all bundled beats and loads them", "[plug
 
     // Load discovered presets into plugin
     TestHost host;
-    const clap_plugin_descriptor desc = {
-        CLAP_VERSION, batteur::clap::kPluginId, batteur::clap::kPluginName, batteur::clap::kVendor,
-        batteur::clap::kUrl, batteur::clap::kUrl, batteur::clap::kSupportUrl, "0.1.0",
-        batteur::clap::kDescription, nullptr
-    };
+    const auto desc = makeDescriptor();
     batteur::clap::ClapPlugin plugin(&desc, &host.clap);
     REQUIRE(plugin.init());
 
     REQUIRE(plugin.presetLoadFromLocation(CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, indexed.presetIds.front().c_str()));
     REQUIRE(!plugin.presetLoadFromLocation(CLAP_PRESET_DISCOVERY_LOCATION_FILE, "/nonexistent/beat.json", nullptr));
+
+    // Bug #11: Overlong path fails cleanly without throwing
+    const std::string longPath(5000, 'z');
+    REQUIRE(!plugin.presetLoadFromLocation(CLAP_PRESET_DISCOVERY_LOCATION_FILE, longPath.c_str(), nullptr));
 }
 
 TEST_CASE("CLAP state round-trip and process generation + passthrough", "[plugin][clap]")
 {
     TestHost host;
-    const clap_plugin_descriptor desc = {
-        CLAP_VERSION, batteur::clap::kPluginId, batteur::clap::kPluginName, batteur::clap::kVendor,
-        batteur::clap::kUrl, batteur::clap::kUrl, batteur::clap::kSupportUrl, "0.1.0",
-        batteur::clap::kDescription, nullptr
-    };
+    const auto desc = makeDescriptor();
 
     MemoryStream stream;
     {
         batteur::clap::ClapPlugin plugin(&desc, &host.clap);
-        REQUIRE(plugin.init());
-        REQUIRE(plugin.activate(48000.0, 64, 512));
-        REQUIRE(plugin.startProcessing());
+        const clap_plugin* cp = plugin.clapPlugin();
+        REQUIRE(cp->init(cp));
+        REQUIRE(cp->activate(cp, 48000.0, 64, 512));
+        REQUIRE(cp->start_processing(cp));
 
         EventList in;
         EventList out;
@@ -308,7 +336,7 @@ TEST_CASE("CLAP state round-trip and process generation + passthrough", "[plugin
         proc.in_events = &inList;
         proc.out_events = &outList;
 
-        REQUIRE(plugin.process(&proc) == CLAP_PROCESS_CONTINUE);
+        REQUIRE(cp->process(cp, &proc) == CLAP_PROCESS_CONTINUE);
 
         bool sawPassthrough = false;
         int generatedNotes = 0;
@@ -326,8 +354,8 @@ TEST_CASE("CLAP state round-trip and process generation + passthrough", "[plugin
 
         auto ostream = stream.ostream();
         REQUIRE(plugin.stateSave(&ostream));
-        plugin.stopProcessing();
-        plugin.deactivate();
+        cp->stop_processing(cp);
+        cp->deactivate(cp);
     }
 
     // Corrupt/empty state rejected gracefully
@@ -346,19 +374,254 @@ TEST_CASE("CLAP state round-trip and process generation + passthrough", "[plugin
     }
 }
 
+TEST_CASE("CLAP stateLoad with Trigger Start enabled does not start playback", "[plugin][clap][regression]")
+{
+    TestHost host;
+    const auto desc = makeDescriptor();
+    MemoryStream saved;
+
+    {
+        batteur::clap::ClapPlugin plugin(&desc, &host.clap);
+        const clap_plugin* cp = plugin.clapPlugin();
+        REQUIRE(cp->init(cp));
+        REQUIRE(cp->activate(cp, 48000.0, 64, 512));
+        REQUIRE(cp->start_processing(cp));
+
+        EventList in;
+        EventList out;
+        clap_event_param_value pv {};
+        pv.header.size = sizeof(pv);
+        pv.header.time = 0;
+        pv.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+        pv.header.type = CLAP_EVENT_PARAM_VALUE;
+        pv.param_id = batteur::clap::kParamTriggerStart;
+        pv.value = 1.0;
+        in.push(&pv.header);
+
+        clap_process proc {};
+        proc.frames_count = 64;
+        const auto inList = in.asInput();
+        auto outList = out.asOutput();
+        proc.in_events = &inList;
+        proc.out_events = &outList;
+        REQUIRE(cp->process(cp, &proc) == CLAP_PROCESS_CONTINUE);
+
+        auto os = saved.ostream();
+        REQUIRE(plugin.stateSave(&os));
+        cp->stop_processing(cp);
+        cp->deactivate(cp);
+    }
+
+    {
+        batteur::clap::ClapPlugin plugin(&desc, &host.clap);
+        const clap_plugin* cp = plugin.clapPlugin();
+        REQUIRE(cp->init(cp));
+        auto is = saved.istream();
+        REQUIRE(plugin.stateLoad(&is));
+
+        REQUIRE(cp->activate(cp, 48000.0, 64, 512));
+        REQUIRE(cp->start_processing(cp));
+
+        EventList in;
+        EventList out;
+        clap_process proc {};
+        proc.frames_count = 4096;
+        const auto inList = in.asInput();
+        auto outList = out.asOutput();
+        proc.in_events = &inList;
+        proc.out_events = &outList;
+        REQUIRE(cp->process(cp, &proc) == CLAP_PROCESS_CONTINUE);
+
+        int noteOns = 0;
+        for (const auto& raw : out.events) {
+            const auto* ev = reinterpret_cast<const clap_event_note*>(raw.data());
+            if (ev->header.type == CLAP_EVENT_NOTE_ON)
+                ++noteOns;
+        }
+        REQUIRE(noteOns == 0);
+
+        cp->stop_processing(cp);
+        cp->deactivate(cp);
+    }
+}
+
+TEST_CASE("CLAP reset resumes playback when transport stays playing", "[plugin][clap][regression]")
+{
+    TestHost host;
+    const auto desc = makeDescriptor();
+    batteur::clap::ClapPlugin plugin(&desc, &host.clap);
+    const clap_plugin* cp = plugin.clapPlugin();
+    REQUIRE(cp->init(cp));
+    REQUIRE(cp->activate(cp, 48000.0, 64, 512));
+    REQUIRE(cp->start_processing(cp));
+
+    EventList in;
+    EventList out;
+    clap_event_transport transport {};
+    transport.flags = CLAP_TRANSPORT_IS_PLAYING | CLAP_TRANSPORT_HAS_TEMPO;
+    transport.tempo = 120.0;
+
+    auto runBlock = [&](uint32_t frames) {
+        out.events.clear();
+        clap_process proc {};
+        proc.frames_count = frames;
+        proc.transport = &transport;
+        const auto inList = in.asInput();
+        auto outList = out.asOutput();
+        proc.in_events = &inList;
+        proc.out_events = &outList;
+        REQUIRE(cp->process(cp, &proc) == CLAP_PROCESS_CONTINUE);
+    };
+
+    runBlock(4096);
+    cp->reset(cp);
+
+    int noteOnsAfterReset = 0;
+    for (int i = 0; i < 4; ++i) {
+        runBlock(4096);
+        for (const auto& raw : out.events) {
+            const auto* ev = reinterpret_cast<const clap_event_note*>(raw.data());
+            if (ev->header.type == CLAP_EVENT_NOTE_ON)
+                ++noteOnsAfterReset;
+        }
+    }
+    REQUIRE(noteOnsAfterReset > 0);
+
+    cp->stop_processing(cp);
+    cp->deactivate(cp);
+}
+
+TEST_CASE("CLAP preserves wildcard note-offs, splits blocks accurately, and flushes active notes", "[plugin][clap][regression]")
+{
+    TestHost host;
+    const auto desc = makeDescriptor();
+    batteur::clap::ClapPlugin plugin(&desc, &host.clap);
+    const clap_plugin* cp = plugin.clapPlugin();
+    REQUIRE(cp->init(cp));
+    REQUIRE(cp->activate(cp, 48000.0, 64, 8192));
+    REQUIRE(cp->start_processing(cp));
+
+    // Bug #15a: wildcard note-off (key = -1, channel = -1) preserved
+    {
+        EventList in;
+        EventList out;
+        clap_event_note noteOff {};
+        noteOff.header.size = sizeof(noteOff);
+        noteOff.header.time = 5;
+        noteOff.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+        noteOff.header.type = CLAP_EVENT_NOTE_OFF;
+        noteOff.note_id = -1;
+        noteOff.port_index = 0;
+        noteOff.channel = -1;
+        noteOff.key = -1;
+        noteOff.velocity = 0.0;
+        in.push(&noteOff.header);
+
+        clap_process proc {};
+        proc.frames_count = 64;
+        const auto inList = in.asInput();
+        auto outList = out.asOutput();
+        proc.in_events = &inList;
+        proc.out_events = &outList;
+        REQUIRE(cp->process(cp, &proc) == CLAP_PROCESS_CONTINUE);
+        REQUIRE(out.events.size() == 1);
+        const auto* outEv = reinterpret_cast<const clap_event_note*>(out.events[0].data());
+        REQUIRE(outEv->header.type == CLAP_EVENT_NOTE_OFF);
+        REQUIRE(outEv->channel == -1);
+        REQUIRE(outEv->key == -1);
+    }
+
+    // Bug #13: trigger at frame 3000 produces no drum notes before frame 3000
+    {
+        EventList in;
+        EventList out;
+        clap_event_note trig {};
+        trig.header.size = sizeof(trig);
+        trig.header.time = 3000;
+        trig.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+        trig.header.type = CLAP_EVENT_NOTE_ON;
+        trig.note_id = -1;
+        trig.port_index = 0;
+        trig.channel = 0;
+        trig.key = batteur::plugin::kTriggerStartNoIntro;
+        trig.velocity = 0.8;
+        in.push(&trig.header);
+
+        clap_process proc {};
+        proc.frames_count = 6000;
+        const auto inList = in.asInput();
+        auto outList = out.asOutput();
+        proc.in_events = &inList;
+        proc.out_events = &outList;
+        REQUIRE(cp->process(cp, &proc) == CLAP_PROCESS_CONTINUE);
+
+        bool sawEarly = false;
+        int atOrAfter3000 = 0;
+        for (const auto& raw : out.events) {
+            const auto* ev = reinterpret_cast<const clap_event_note*>(raw.data());
+            if (ev->header.type == CLAP_EVENT_NOTE_ON) {
+                if (ev->header.time < 3000)
+                    sawEarly = true;
+                else
+                    ++atOrAfter3000;
+            }
+        }
+        REQUIRE(!sawEarly);
+        REQUIRE(atOrAfter3000 > 0);
+    }
+
+    // Bug #8: transport stop flushes all active notes
+    {
+        cp->reset(cp);
+        std::array<bool, 128> active {};
+        EventList in;
+        EventList out;
+        clap_event_transport transport {};
+        transport.flags = CLAP_TRANSPORT_IS_PLAYING | CLAP_TRANSPORT_HAS_TEMPO;
+        transport.tempo = 120.0;
+
+        auto runBlock = [&](uint32_t frames) {
+            out.events.clear();
+            clap_process proc {};
+            proc.frames_count = frames;
+            proc.transport = &transport;
+            const auto inList = in.asInput();
+            auto outList = out.asOutput();
+            proc.in_events = &inList;
+            proc.out_events = &outList;
+            REQUIRE(cp->process(cp, &proc) == CLAP_PROCESS_CONTINUE);
+            return updateActiveNotes(out, active);
+        };
+
+        int activeCount = 0;
+        for (int i = 0; i < 40 && activeCount == 0; ++i)
+            activeCount = runBlock(64);
+
+        REQUIRE(activeCount > 0);
+        transport.flags = CLAP_TRANSPORT_HAS_TEMPO;
+        REQUIRE(runBlock(64) == 0);
+    }
+
+    cp->stop_processing(cp);
+    cp->deactivate(cp);
+}
+
 TEST_CASE("CLAP concurrent process, preset loading, and state save/load", "[plugin][clap][stress]")
 {
     TestHost host;
-    const clap_plugin_descriptor desc = {
-        CLAP_VERSION, batteur::clap::kPluginId, batteur::clap::kPluginName, batteur::clap::kVendor,
-        batteur::clap::kUrl, batteur::clap::kUrl, batteur::clap::kSupportUrl, "0.1.0",
-        batteur::clap::kDescription, nullptr
-    };
+    const auto desc = makeDescriptor();
 
     batteur::clap::ClapPlugin plugin(&desc, &host.clap);
-    REQUIRE(plugin.init());
-    REQUIRE(plugin.activate(48000.0, 64, 512));
-    REQUIRE(plugin.startProcessing());
+    const clap_plugin* cp = plugin.clapPlugin();
+    REQUIRE(cp->init(cp));
+    REQUIRE(cp->activate(cp, 48000.0, 64, 512));
+    REQUIRE(cp->start_processing(cp));
+
+    MemoryStream seedState;
+    {
+        auto os = seedState.ostream();
+        REQUIRE(plugin.stateSave(&os));
+    }
 
     std::atomic<bool> done { false };
     std::thread audioThread([&]() {
@@ -376,7 +639,7 @@ TEST_CASE("CLAP concurrent process, preset loading, and state save/load", "[plug
             auto outList = out.asOutput();
             proc.in_events = &inList;
             proc.out_events = &outList;
-            plugin.process(&proc);
+            cp->process(cp, &proc);
         }
         done.store(true, std::memory_order_release);
     });
@@ -389,6 +652,10 @@ TEST_CASE("CLAP concurrent process, preset loading, and state save/load", "[plug
             MemoryStream st;
             auto os = st.ostream();
             plugin.stateSave(&os);
+            if (iter % 3 == 0) {
+                auto is = seedState.istream();
+                plugin.stateLoad(&is);
+            }
             plugin.onMainThread();
             ++iter;
             std::this_thread::yield();
@@ -399,6 +666,6 @@ TEST_CASE("CLAP concurrent process, preset loading, and state save/load", "[plug
     mainThread.join();
     plugin.waitForWorker();
     plugin.onMainThread();
-    plugin.stopProcessing();
-    plugin.deactivate();
+    cp->stop_processing(cp);
+    cp->deactivate(cp);
 }

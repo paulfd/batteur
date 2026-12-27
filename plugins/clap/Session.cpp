@@ -61,9 +61,8 @@ bool writeSession(const Session& session, const clap_ostream* stream)
     j["beat"] = session.beat;
 
     nlohmann::json params = nlohmann::json::object();
-    size_t count = 0;
-    const ParamSpec* specs = paramSpecs(count);
-    for (size_t i = 0; i < count; ++i)
+    const auto& specs = paramSpecs();
+    for (size_t i = 0; i < specs.size(); ++i)
         params[std::to_string(specs[i].id)] = session.params[i];
 
     j["params"] = std::move(params);
@@ -101,13 +100,12 @@ bool readSession(Session& session, const clap_istream* stream)
 
         session.beat = j.value("beat", std::string());
 
-        size_t count = 0;
-        const ParamSpec* specs = paramSpecs(count);
-        for (size_t i = 0; i < count; ++i)
+        const auto& specs = paramSpecs();
+        for (size_t i = 0; i < specs.size(); ++i)
             session.params[i] = specs[i].defaultValue;
 
         if (const auto it = j.find("params"); it != j.end() && it->is_object()) {
-            for (size_t i = 0; i < count; ++i) {
+            for (size_t i = 0; i < specs.size(); ++i) {
                 const std::string key = std::to_string(specs[i].id);
                 if (const auto pit = it->find(key); pit != it->end() && pit->is_number())
                     session.params[i] = std::clamp(pit->get<double>(), specs[i].minValue, specs[i].maxValue);

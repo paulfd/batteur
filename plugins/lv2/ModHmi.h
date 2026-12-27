@@ -53,7 +53,6 @@ private:
     std::vector<Slot> slots_;
     std::atomic<int> numAddressed_ { 0 };
     uint32_t loadSerial_ = 0;
-    std::string lastPopupError_;
 };
 
 } // namespace batteur::lv2

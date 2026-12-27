@@ -1,12 +1,9 @@
 #include "ClapPlugin.h"
-#include "BundledBeats.h"
 #include "GmDrumNames.h"
 #include "Parameters.h"
 #include "Session.h"
 #include <algorithm>
 #include <clap/helpers/plugin.hxx>
-#include <cmath>
-#include <cstdio>
 #include <cstring>
 
 namespace batteur::clap {
@@ -16,6 +13,14 @@ namespace {
     constexpr size_t kMaxOutputEvents = 1024;
     constexpr uint8_t kMidiNoteOff = 0x80;
     constexpr uint8_t kMidiNoteOn = 0x90;
+
+    constexpr std::array<plugin::Action, 5> kTriggerActions = {
+        plugin::Action::Start,
+        plugin::Action::Fill,
+        plugin::Action::NextPart,
+        plugin::Action::Ending,
+        plugin::Action::AllOff,
+    };
 
     void copyString(char* dst, size_t dstSize, const char* src) noexcept
     {
@@ -36,16 +41,16 @@ namespace {
 ClapPlugin::ClapPlugin(const clap_plugin_descriptor* desc, const clap_host* host)
     : ClapPluginBase(desc, host)
 {
-    size_t count = 0;
-    const ParamSpec* specs = paramSpecs(count);
-    for (size_t i = 0; i < count; ++i)
+    const auto& specs = paramSpecs();
+    for (size_t i = 0; i < specs.size(); ++i)
         paramValues_[i].store(specs[i].defaultValue, std::memory_order_relaxed);
 
     outputEvents_.reserve(kMaxOutputEvents);
 
     core_ = std::make_unique<plugin::Core>(*this);
-    worker_ = std::make_unique<Worker>([this](const void* data, uint32_t size) {
-        core_->work(data, size);
+    worker_ = std::make_unique<Worker>([this](plugin::WorkTag tag) {
+        const uint8_t rawTag = static_cast<uint8_t>(tag);
+        core_->work(&rawTag, sizeof(rawTag));
     });
 }
 
@@ -54,12 +59,12 @@ ClapPlugin::~ClapPlugin() = default;
 bool ClapPlugin::init() noexcept
 {
     try {
-        size_t count = 0;
-        const ParamSpec* specs = paramSpecs(count);
-        for (size_t i = 0; i < count; ++i)
-            applyClapParam(specs[i].id, specs[i].defaultValue, 0);
+        const auto& specs = paramSpecs();
+        for (const auto& spec : specs)
+            applyClapParam(spec.id, spec.defaultValue, 0);
 
-        if (core_->loadBundledSync(plugin::kDefaultBeatId)) {
+        if (core_->loadBeat(plugin::BeatOrigin::Bundled, plugin::kDefaultBeatId)) {
+            core_->applyPendingReadyBeatInactive();
             finishBeatSelection(plugin::BeatOrigin::Bundled, plugin::kDefaultBeatId);
             core_->takeBeatChanged();
         }
@@ -81,29 +86,20 @@ bool ClapPlugin::activate(double sampleRate, uint32_t minFrameCount, uint32_t ma
 void ClapPlugin::deactivate() noexcept
 {
     core_->releaseAccent(0);
-    processing_.store(false, std::memory_order_release);
-}
-
-bool ClapPlugin::startProcessing() noexcept
-{
-    processing_.store(true, std::memory_order_release);
-    return true;
-}
-
-void ClapPlugin::stopProcessing() noexcept
-{
-    processing_.store(false, std::memory_order_release);
 }
 
 void ClapPlugin::reset() noexcept
 {
-    core_->triggerAction(plugin::Action::AllOff, 0);
-    core_->process(0);
+    core_->reset(0);
 }
 
 bool ClapPlugin::scheduleWork(const void* data, uint32_t size)
 {
-    return worker_ && worker_->send(data, size);
+    if (!worker_ || !data || size < 1)
+        return false;
+
+    const auto tag = static_cast<plugin::WorkTag>(*static_cast<const uint8_t*>(data));
+    return worker_->signal(tag);
 }
 
 void ClapPlugin::log(plugin::LogLevel level, const char* text)
@@ -125,11 +121,12 @@ void ClapPlugin::emitNote(int delay, uint8_t channel, uint8_t note, float veloci
     if (outputEvents_.size() >= kMaxOutputEvents)
         return;
 
+    const uint32_t rel = delay > 0 ? static_cast<uint32_t>(delay) : 0u;
     OutputEvent ev;
-    ev.time = delay > 0 ? static_cast<uint32_t>(delay) : 0u;
+    ev.time = blockOffset_ + rel;
     ev.kind = velocity > 0.0f ? OutputKind::NoteOn : OutputKind::NoteOff;
-    ev.channel = static_cast<uint8_t>(channel & 0x0F);
-    ev.key = static_cast<uint8_t>(note & 0x7F);
+    ev.channel = static_cast<int16_t>(channel & 0x0F);
+    ev.key = static_cast<int16_t>(note & 0x7F);
     ev.velocity = std::clamp(static_cast<double>(velocity), 0.0, 1.0);
     ev.noteId = -1;
     outputEvents_.push_back(ev);
@@ -144,68 +141,52 @@ void ClapPlugin::applyClapParam(clap_id id, double value, int delay)
     const double clamped = std::clamp(value, spec->minValue, spec->maxValue);
     paramValues_[static_cast<size_t>(id)].store(clamped, std::memory_order_relaxed);
 
-    switch (id) {
-    case kParamMainSwitch:
-        core_->setParam(plugin::ParamId::MainSwitch, static_cast<float>(clamped), delay);
-        break;
-    case kParamAccentSwitch:
-        core_->setParam(plugin::ParamId::AccentSwitch, static_cast<float>(clamped), delay);
-        break;
-    case kParamBreakSwitch:
-        core_->setParam(plugin::ParamId::BreakSwitch, static_cast<float>(clamped), delay);
-        break;
-    case kParamAccentNote:
-        core_->setParam(plugin::ParamId::AccentNote, static_cast<float>(clamped), delay);
-        break;
-    case kParamTempo:
-        core_->setParam(plugin::ParamId::Tempo, static_cast<float>(clamped), delay);
-        break;
-    case kParamTempoSync:
-        core_->setParam(plugin::ParamId::TempoSync, static_cast<float>(clamped), delay);
-        break;
-    case kParamTransportSync:
-        core_->setParam(plugin::ParamId::TransportSync, static_cast<float>(clamped), delay);
-        break;
-    case kParamMidiTriggers:
-        core_->setParam(plugin::ParamId::MidiTriggers, static_cast<float>(clamped), delay);
-        break;
-    case kParamMidiPassthrough:
-        core_->setParam(plugin::ParamId::MidiPassthrough, static_cast<float>(clamped), delay);
-        break;
-    case kParamOutputChannel:
-        core_->setParam(plugin::ParamId::OutputChannel, static_cast<float>(clamped - 1.0), delay);
-        break;
-    case kParamTriggerStart:
-    case kParamTriggerFill:
-    case kParamTriggerNextPart:
-    case kParamTriggerEnding:
-    case kParamTriggerStopNow: {
-        const size_t tIdx = static_cast<size_t>(id - kParamTriggerStart);
-        const bool pressed = clamped >= 0.5;
-        if (pressed && !triggerPrev_[tIdx]) {
-            switch (id) {
-            case kParamTriggerStart: core_->triggerAction(plugin::Action::Start, delay); break;
-            case kParamTriggerFill: core_->triggerAction(plugin::Action::Fill, delay); break;
-            case kParamTriggerNextPart: core_->triggerAction(plugin::Action::NextPart, delay); break;
-            case kParamTriggerEnding: core_->triggerAction(plugin::Action::Ending, delay); break;
-            case kParamTriggerStopNow: core_->triggerAction(plugin::Action::AllOff, delay); break;
-            default: break;
-            }
-        }
-        triggerPrev_[tIdx] = pressed;
-        break;
+    if (id < kParamTriggerStart) {
+        const float coreValue = (id == kParamOutputChannel)
+            ? static_cast<float>(clamped - 1.0)
+            : static_cast<float>(clamped);
+        core_->setParam(static_cast<plugin::ParamId>(id), coreValue, delay);
+        return;
     }
-    default:
-        break;
-    }
+
+    const size_t tIdx = static_cast<size_t>(id - kParamTriggerStart);
+    if (tIdx >= kTriggerActions.size())
+        return;
+
+    const bool pressed = clamped >= 0.5;
+    if (pressed && !triggerPrev_[tIdx])
+        core_->triggerAction(kTriggerActions[tIdx], delay);
+
+    triggerPrev_[tIdx] = pressed;
 }
 
-void ClapPlugin::handleEvent(const clap_event_header* event)
+void ClapPlugin::applyRestoredParams() noexcept
+{
+    auto loadParam = [this](clap_id id) noexcept {
+        return paramValues_[static_cast<size_t>(id)].load(std::memory_order_relaxed);
+    };
+
+    core_->setParam(plugin::ParamId::AccentNote, static_cast<float>(loadParam(kParamAccentNote)), 0);
+    core_->setParam(plugin::ParamId::Tempo, static_cast<float>(loadParam(kParamTempo)), 0);
+    core_->setParam(plugin::ParamId::TempoSync, static_cast<float>(loadParam(kParamTempoSync)), 0);
+    core_->setParam(plugin::ParamId::TransportSync, static_cast<float>(loadParam(kParamTransportSync)), 0);
+    core_->setParam(plugin::ParamId::MidiTriggers, static_cast<float>(loadParam(kParamMidiTriggers)), 0);
+    core_->setParam(plugin::ParamId::MidiPassthrough, static_cast<float>(loadParam(kParamMidiPassthrough)), 0);
+    core_->setParam(plugin::ParamId::OutputChannel, static_cast<float>(loadParam(kParamOutputChannel) - 1.0), 0);
+
+    core_->syncSwitches(
+        loadParam(kParamMainSwitch) >= 0.5,
+        loadParam(kParamAccentSwitch) >= 0.5,
+        loadParam(kParamBreakSwitch) >= 0.5);
+
+    for (size_t i = 0; i < triggerPrev_.size(); ++i)
+        triggerPrev_[i] = (loadParam(kParamTriggerStart + static_cast<clap_id>(i)) >= 0.5);
+}
+
+void ClapPlugin::handleEvent(const clap_event_header* event, int delay)
 {
     if (!event || event->space_id != CLAP_CORE_EVENT_SPACE_ID)
         return;
-
-    const int delay = static_cast<int>(event->time);
 
     switch (event->type) {
     case CLAP_EVENT_PARAM_VALUE: {
@@ -217,16 +198,19 @@ void ClapPlugin::handleEvent(const clap_event_header* event)
     case CLAP_EVENT_NOTE_OFF: {
         const auto* note = reinterpret_cast<const clap_event_note*>(event);
         const bool isOn = (event->type == CLAP_EVENT_NOTE_ON && note->velocity > 0.0);
-        const uint8_t ch = note->channel >= 0 ? static_cast<uint8_t>(note->channel & 0x0F) : 0;
-        const uint8_t key = note->key >= 0 ? static_cast<uint8_t>(note->key & 0x7F) : 0;
-        const bool consumed = core_->handleMidiNote(delay, isOn, ch, key, static_cast<float>(note->velocity));
+        bool consumed = false;
+        if (note->channel >= 0 && note->key >= 0) {
+            const uint8_t ch = static_cast<uint8_t>(note->channel & 0x0F);
+            const uint8_t key = static_cast<uint8_t>(note->key & 0x7F);
+            consumed = core_->handleMidiNote(delay, isOn, ch, key, static_cast<float>(note->velocity));
+        }
         if (!consumed && core_->paramValue(plugin::ParamId::MidiPassthrough) >= 0.5f
             && outputEvents_.size() < kMaxOutputEvents) {
             OutputEvent out;
             out.time = event->time;
             out.kind = isOn ? OutputKind::NoteOn : OutputKind::NoteOff;
-            out.channel = ch;
-            out.key = key;
+            out.channel = note->channel;
+            out.key = note->key;
             out.velocity = std::clamp(note->velocity, 0.0, 1.0);
             out.noteId = note->note_id;
             outputEvents_.push_back(out);
@@ -266,8 +250,8 @@ void ClapPlugin::flushOutputEvents(const clap_output_events* out)
     if (!out || !out->try_push || outputEvents_.empty())
         return;
 
-    std::stable_sort(outputEvents_.begin(), outputEvents_.end(), [](const OutputEvent& a, const OutputEvent& b) {
-        return a.time < b.time;
+    plugin::insertionSortByTime(outputEvents_, [](const OutputEvent& ev) noexcept {
+        return ev.time;
     });
 
     for (const auto& ev : outputEvents_) {
@@ -306,6 +290,10 @@ clap_process_status ClapPlugin::process(const clap_process* process) noexcept
         return CLAP_PROCESS_ERROR;
 
     outputEvents_.clear();
+    blockOffset_ = 0;
+
+    if (paramsRestored_.exchange(false, std::memory_order_acq_rel))
+        applyRestoredParams();
 
     if (process->transport) {
         const bool playing = (process->transport->flags & CLAP_TRANSPORT_IS_PLAYING) != 0;
@@ -313,13 +301,30 @@ clap_process_status ClapPlugin::process(const clap_process* process) noexcept
         core_->setTransport(playing, process->transport->tempo, hasBpm);
     }
 
+    const uint32_t totalFrames = process->frames_count;
+    uint32_t cursor = 0;
+
     if (process->in_events && process->in_events->size && process->in_events->get) {
         const uint32_t count = process->in_events->size(process->in_events);
-        for (uint32_t i = 0; i < count; ++i)
-            handleEvent(process->in_events->get(process->in_events, i));
+        for (uint32_t i = 0; i < count; ++i) {
+            const clap_event_header* ev = process->in_events->get(process->in_events, i);
+            if (!ev)
+                continue;
+
+            const uint32_t evTime = std::min(ev->time, totalFrames);
+            if (evTime > cursor) {
+                blockOffset_ = cursor;
+                core_->process(static_cast<int>(evTime - cursor));
+                cursor = evTime;
+            }
+            blockOffset_ = cursor;
+            handleEvent(ev, 0);
+        }
     }
 
-    core_->process(static_cast<int>(process->frames_count));
+    blockOffset_ = cursor;
+    core_->process(static_cast<int>(totalFrames - cursor));
+    blockOffset_ = 0;
 
     if (core_->takeBeatChanged()) {
         noteNameDirty_.store(true, std::memory_order_release);
@@ -333,11 +338,18 @@ clap_process_status ClapPlugin::process(const clap_process* process) noexcept
 void ClapPlugin::paramsFlush(const clap_input_events* in, const clap_output_events* out) noexcept
 {
     outputEvents_.clear();
+    blockOffset_ = 0;
+
+    if (paramsRestored_.exchange(false, std::memory_order_acq_rel))
+        applyRestoredParams();
 
     if (in && in->size && in->get) {
         const uint32_t count = in->size(in);
-        for (uint32_t i = 0; i < count; ++i)
-            handleEvent(in->get(in, i));
+        for (uint32_t i = 0; i < count; ++i) {
+            const clap_event_header* ev = in->get(in, i);
+            if (ev)
+                handleEvent(ev, static_cast<int>(ev->time));
+        }
     }
 
     flushOutputEvents(out);
@@ -403,18 +415,9 @@ void ClapPlugin::rebuildNoteNames()
     }
 
     const auto info = core_->beatInfo();
-    if (!info)
-        return;
-
-    for (uint8_t note = 0; note < 128; ++note) {
-        if (!info->usedNotes[note])
-            continue;
-
-        if (const char* gm = plugin::gmDrumName(note))
-            noteNames_.push_back({ note, gm });
-        else
-            noteNames_.push_back({ note, "Drum " + std::to_string(note) });
-    }
+    plugin::forEachNoteName(info.get(), [this](uint8_t note, const std::string& name) {
+        noteNames_.push_back({ note, name });
+    });
 }
 
 uint32_t ClapPlugin::noteNameCount() noexcept
@@ -437,16 +440,13 @@ bool ClapPlugin::noteNameGet(uint32_t index, clap_note_name* noteName) noexcept
 
 uint32_t ClapPlugin::paramsCount() const noexcept
 {
-    size_t count = 0;
-    paramSpecs(count);
-    return static_cast<uint32_t>(count);
+    return static_cast<uint32_t>(paramSpecs().size());
 }
 
 bool ClapPlugin::paramsInfo(uint32_t index, clap_param_info* info) const noexcept
 {
-    size_t count = 0;
-    const ParamSpec* specs = paramSpecs(count);
-    if (!info || index >= count)
+    const auto& specs = paramSpecs();
+    if (!info || index >= specs.size())
         return false;
 
     const ParamSpec& spec = specs[index];
@@ -587,34 +587,34 @@ bool ClapPlugin::stateLoad(const clap_istream* stream) noexcept
         if (!readSession(session, stream))
             return false;
 
-        size_t count = 0;
-        const ParamSpec* specs = paramSpecs(count);
-        for (size_t i = 0; i < count; ++i)
-            applyClapParam(specs[i].id, session.params[i], 0);
+        const auto& specs = paramSpecs();
+        for (size_t i = 0; i < specs.size(); ++i) {
+            const double clamped = std::clamp(session.params[i], specs[i].minValue, specs[i].maxValue);
+            paramValues_[i].store(clamped, std::memory_order_relaxed);
+        }
+
+        paramsRestored_.store(true, std::memory_order_release);
+        if (!isActive()) {
+            paramsRestored_.store(false, std::memory_order_relaxed);
+            applyRestoredParams();
+        }
 
         if (_host.canUseParams())
             _host.paramsRescan(CLAP_PARAM_RESCAN_VALUES);
 
         if (session.origin != plugin::BeatOrigin::None && !session.beat.empty()) {
-            finishBeatSelection(session.origin, session.beat);
-            const bool syncMode = offline_.load(std::memory_order_acquire)
-                || !processing_.load(std::memory_order_acquire);
-
-            if (syncMode) {
-                if (session.origin == plugin::BeatOrigin::Bundled)
-                    core_->loadBundledSync(session.beat);
-                else
-                    core_->loadFileSync(session.beat);
-
-                core_->takeBeatChanged();
-                rebuildNoteNames();
-                if (_host.canUseNoteName())
-                    _host.noteNameChanged();
-            } else {
-                if (session.origin == plugin::BeatOrigin::Bundled)
-                    core_->requestLoadBundled(session.beat);
-                else
-                    core_->requestLoadFile(session.beat);
+            if (core_->loadBeat(session.origin, session.beat)) {
+                finishBeatSelection(session.origin, session.beat);
+                if (!isActive()) {
+                    core_->applyPendingReadyBeatInactive();
+                    core_->takeBeatChanged();
+                    rebuildNoteNames();
+                    if (_host.canUseNoteName())
+                        _host.noteNameChanged();
+                } else {
+                    noteNameDirty_.store(true, std::memory_order_release);
+                    _host.requestCallback();
+                }
             }
         }
 
@@ -641,20 +641,16 @@ bool ClapPlugin::presetLoadFromLocation(uint32_t locationKind, const char* locat
 
         const std::string locStr = location ? location : "";
         const std::string keyStr = loadKey ? loadKey : "";
-        const bool syncMode = offline_.load(std::memory_order_acquire)
-            || !processing_.load(std::memory_order_acquire);
 
-        if (syncMode) {
-            const bool ok = (origin == plugin::BeatOrigin::Bundled)
-                ? core_->loadBundledSync(target)
-                : core_->loadFileSync(target);
-            if (!ok) {
-                const auto st = core_->beatStatus();
-                enqueuePresetNotification({ locationKind, locStr, keyStr, false, st.error });
-                return false;
-            }
+        if (!core_->loadBeat(origin, target)) {
+            const auto st = core_->beatStatus();
+            enqueuePresetNotification({ locationKind, locStr, keyStr, false, st.error });
+            return false;
+        }
 
-            finishBeatSelection(origin, target);
+        finishBeatSelection(origin, target);
+        if (!isActive()) {
+            core_->applyPendingReadyBeatInactive();
             core_->takeBeatChanged();
             rebuildNoteNames();
             if (_host.canUseNoteName())
@@ -662,29 +658,12 @@ bool ClapPlugin::presetLoadFromLocation(uint32_t locationKind, const char* locat
 
             if (_host.canUseState())
                 _host.stateMarkDirty();
-
-            enqueuePresetNotification({ locationKind, locStr, keyStr, true, {} });
-            return true;
+        } else {
+            noteNameDirty_.store(true, std::memory_order_release);
+            stateDirty_.store(true, std::memory_order_release);
         }
 
-        worker_->post([this, origin, target, locationKind, locStr, keyStr]() {
-            const bool queued = (origin == plugin::BeatOrigin::Bundled)
-                ? core_->requestLoadBundled(target)
-                : core_->requestLoadFile(target);
-            (void)queued;
-            const uint8_t tag = static_cast<uint8_t>(plugin::WorkTag::Load);
-            core_->work(&tag, sizeof(tag));
-
-            const auto st = core_->beatStatus();
-            if (st.failed) {
-                enqueuePresetNotification({ locationKind, locStr, keyStr, false, st.error });
-            } else {
-                finishBeatSelection(origin, target);
-                stateDirty_.store(true, std::memory_order_release);
-                noteNameDirty_.store(true, std::memory_order_release);
-                enqueuePresetNotification({ locationKind, locStr, keyStr, true, {} });
-            }
-        });
+        enqueuePresetNotification({ locationKind, locStr, keyStr, true, {} });
         return true;
     } catch (...) {
         return false;
@@ -693,7 +672,7 @@ bool ClapPlugin::presetLoadFromLocation(uint32_t locationKind, const char* locat
 
 bool ClapPlugin::renderSetMode(clap_plugin_render_mode mode) noexcept
 {
-    offline_.store(mode == CLAP_RENDER_OFFLINE, std::memory_order_release);
+    (void)mode;
     return true;
 }
 
