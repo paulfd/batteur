@@ -29,8 +29,8 @@ enum class WorkTag : uint8_t {
 /// - `loadBeat()` parses a beat on a non-RT thread (LV2 worker or CLAP main
 ///   thread) and stages it in the single-slot ready handoff. A newer load
 ///   always overwrites an older unconsumed one.
-/// - `requestLoadFile()` + `work()` let LV2 defer `state:restore` parsing to
-///   its worker thread.
+/// - `queueFileLoad()` + `work()` let LV2 defer `state:restore` parsing to its
+///   worker thread without calling `schedule_work()` outside `run()`.
 /// - `applyPendingReadyBeatInactive()` may only be called when audio processing
 ///   is inactive (e.g., during init or while deactivated).
 /// - `beatInfo()`, `beatStatus()`, `playbackState()`, `drainHits()`, and
@@ -45,27 +45,29 @@ public:
 
     // --- Audio thread (or while deactivated) ---
     void setSampleRate(double sampleRate);
-    void setParam(ParamId id, float value, int delay = 0);
-    void triggerAction(Action action, int delay = 0);
+    void setParam(ParamId id, float value);
+    void triggerAction(Action action);
     /// Returns true if the note was consumed as a MIDI trigger keyswitch.
-    bool handleMidiNote(int delay, bool isNoteOn, uint8_t channel, uint8_t key, float velocity);
+    bool handleMidiNote(bool isNoteOn, uint8_t channel, uint8_t key, float velocity);
     void setTransport(bool playing, double bpm, bool hasBpm);
     void process(int frames);
     /// Releases any held accent note without resetting the player.
-    void releaseAccent(int delay = 0);
+    void releaseAccent();
     /// Stops playback, releases all active notes, and resets edge-tracking state.
-    void reset(int delay = 0);
+    void reset();
     /// Synchronizes momentary switch flags without firing actions (for state restore).
     void syncSwitches(bool main, bool accent, bool brk) noexcept;
 
-    // --- Loading (any non-RT thread) ---
+    // --- Loading & retirement (any non-RT thread) ---
     /// Parses a beat immediately on the calling non-RT thread and stages it for
     /// the audio thread to swap in on the next `process()`.
     bool loadBeat(BeatOrigin origin, std::string_view idOrPath);
-    /// Stores a pending file load request and schedules WorkTag::Load via Host.
-    bool requestLoadFile(std::string_view path);
-    /// Runs inside the LV2 worker thread or CLAP background worker.
+    /// Stores a pending file load request without calling Host::scheduleWork().
+    void queueFileLoad(std::string_view path);
+    /// Runs inside the LV2 worker thread.
     void work(const void* data, uint32_t size);
+    /// Frees any retired beat objects queued by the audio thread.
+    void flushRetired();
     /// Applies any staged beat synchronously when audio is inactive.
     bool applyPendingReadyBeatInactive();
 
@@ -83,7 +85,6 @@ public:
     /// Consumes edge-triggered flags indicating what changed on the audio thread.
     bool takeBeatChanged() noexcept { return beatChanged_.exchange(false, std::memory_order_acq_rel); }
     bool takePartChanged() noexcept { return partChanged_.exchange(false, std::memory_order_acq_rel); }
-    bool takeBeatFailed() noexcept { return beatFailed_.exchange(false, std::memory_order_acq_rel); }
     uint32_t beatLoadSerial() const noexcept { return beatLoadSerial_.load(std::memory_order_acquire); }
 
 private:
@@ -98,7 +99,6 @@ private:
         std::shared_ptr<const BeatInfo> info;
         BeatOrigin origin = BeatOrigin::None;
         std::string idOrPath;
-        bool loaded = false;
         bool failed = false;
         std::string error;
         uint32_t serial = 0;
@@ -114,12 +114,11 @@ private:
         const BeatDescription& beat, BeatOrigin origin, const std::string& idOrPath);
     LoadResult executeLoad(const LoadRequest& request) const;
     bool publishLoadResult(LoadResult& result);
-    bool applyPendingReadyBeat(int delay, bool scheduleRetire);
-    void flushRetired();
-    void flushActiveNotes(int delay);
-    void handleAction(Action action, int delay);
-    void handleMainSwitch(bool pressed, int delay);
-    void handleAccentSwitch(bool pressed, int delay);
+    bool applyPendingReadyBeat(bool scheduleRetire);
+    void flushActiveNotes();
+    void handleAction(Action action);
+    void handleMainSwitch(bool pressed);
+    void handleAccentSwitch(bool pressed);
     void handleBreakSwitch(bool pressed);
     void applyEffectiveTempo();
     void publishPlaybackState() noexcept;
@@ -198,7 +197,6 @@ private:
     // Notifications for plugin hosts.
     std::atomic<bool> beatChanged_ { false };
     std::atomic<bool> partChanged_ { false };
-    std::atomic<bool> beatFailed_ { false };
     std::atomic<uint32_t> beatLoadSerial_ { 0 };
 };
 

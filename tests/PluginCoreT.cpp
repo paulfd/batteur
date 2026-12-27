@@ -230,16 +230,16 @@ TEST_CASE("MIDI trigger notes are consumed and drum notes pass through", "[plugi
     core.setSampleRate(48000.0);
     REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
 
-    REQUIRE(core.handleMidiNote(0, true, 0, kTriggerStartNoIntro, 1.0f));
+    REQUIRE(core.handleMidiNote(true, 0, kTriggerStartNoIntro, 1.0f));
     core.process(512);
     REQUIRE(core.playbackState().status == Status::Playing);
 
-    REQUIRE(core.handleMidiNote(0, true, 0, kTriggerFill, 1.0f));
-    REQUIRE(!core.handleMidiNote(0, true, 0, 36, 0.8f));
-    REQUIRE(!core.handleMidiNote(0, true, 0, 51, 0.8f));
+    REQUIRE(core.handleMidiNote(true, 0, kTriggerFill, 1.0f));
+    REQUIRE(!core.handleMidiNote(true, 0, 36, 0.8f));
+    REQUIRE(!core.handleMidiNote(true, 0, 51, 0.8f));
 
     core.setParam(ParamId::MidiTriggers, 0.0f);
-    REQUIRE(!core.handleMidiNote(0, true, 0, kTriggerAllOff, 1.0f));
+    REQUIRE(!core.handleMidiNote(true, 0, kTriggerAllOff, 1.0f));
     REQUIRE(gmDrumName(36) != nullptr);
     REQUIRE(midiTriggerName(kTriggerMain) != nullptr);
 }
@@ -252,11 +252,11 @@ TEST_CASE("Stray main switch release and C0 note-off do not start playback", "[p
     core.setSampleRate(48000.0);
     REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
 
-    core.triggerAction(Action::MainRelease, 0);
+    core.triggerAction(Action::MainRelease);
     core.process(512);
     REQUIRE(core.playbackState().status == Status::Stopped);
 
-    REQUIRE(core.handleMidiNote(0, false, 0, kTriggerMain, 0.0f));
+    REQUIRE(core.handleMidiNote(false, 0, kTriggerMain, 0.0f));
     core.process(512);
     REQUIRE(core.playbackState().status == Status::Stopped);
 }
@@ -299,6 +299,34 @@ TEST_CASE("AllOff, transport stop, and beat change flush active notes", "[plugin
     REQUIRE(host.countActiveNotes() == 0);
 }
 
+TEST_CASE("Changing output channel while playing flushes active notes on the old channel", "[plugin][core][regression]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
+
+    core.triggerAction(Action::StartWithoutIntro);
+    for (int i = 0; i < 40 && host.countActiveNotes() == 0; ++i)
+        core.process(64);
+
+    REQUIRE(host.countActiveNotes() > 0);
+    core.setParam(ParamId::OutputChannel, 3.0f);
+
+    std::array<bool, 128> ch0Active {};
+    for (const auto& n : host.notes) {
+        if (n.channel == 0 && n.note < ch0Active.size())
+            ch0Active[n.note] = (n.velocity > 0.0f);
+    }
+    int remainingOnCh0 = 0;
+    for (bool on : ch0Active) {
+        if (on)
+            ++remainingOnCh0;
+    }
+    REQUIRE(remainingOnCh0 == 0);
+}
+
 TEST_CASE("Core::reset clears transport state so continuing transport restarts", "[plugin][core][regression]")
 {
     MockHost host;
@@ -312,7 +340,7 @@ TEST_CASE("Core::reset clears transport state so continuing transport restarts",
     core.process(512);
     REQUIRE(core.playbackState().status == Status::Playing);
 
-    core.reset(0);
+    core.reset();
     REQUIRE(core.playbackState().status == Status::Stopped);
     REQUIRE(!core.playbackState().transportPlaying);
 
@@ -358,7 +386,7 @@ TEST_CASE("Rapid sequential loadBeat calls never let an older beat replace a new
     REQUIRE(core.activeBeatInfo()->idOrPath == "Funk Fast.json");
 }
 
-TEST_CASE("Async file request coalesces work and retires old beats", "[plugin][core]")
+TEST_CASE("Queued file request is superseded by newer loadBeat and old beats retire", "[plugin][core]")
 {
     MockHost host;
     Core core(host);
@@ -367,9 +395,11 @@ TEST_CASE("Async file request coalesces work and retires old beats", "[plugin][c
     REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock.json"));
 
     // Simulate a newer bundled load arriving right after a queued file request
-    REQUIRE(core.requestLoadFile("/nonexistent/old.json"));
+    core.queueFileLoad("/nonexistent/old.json");
     REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Funk Fast.json"));
     core.process(512);
+    const uint8_t loadTag = static_cast<uint8_t>(WorkTag::Load);
+    core.work(&loadTag, sizeof(loadTag));
     host.runQueuedWork();
 
     REQUIRE(core.activeBeatInfo() != nullptr);

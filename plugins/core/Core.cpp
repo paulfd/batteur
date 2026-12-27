@@ -174,7 +174,7 @@ void Core::setSampleRate(double sampleRate)
     sinceMainDownSamples_ = static_cast<int64_t>(kHoldDurationSeconds * sampleRate_) + 1;
 }
 
-void Core::setParam(ParamId id, float value, int delay)
+void Core::setParam(ParamId id, float value)
 {
     const size_t idx = static_cast<size_t>(id);
     if (idx >= kParamCount)
@@ -184,13 +184,13 @@ void Core::setParam(ParamId id, float value, int delay)
 
     switch (id) {
     case ParamId::MainSwitch:
-        handleMainSwitch(value >= 0.5f, delay);
+        handleMainSwitch(value >= 0.5f);
         break;
     case ParamId::AccentSwitch: {
         const bool pressed = value >= 0.5f;
         if (pressed != accentSwitchState_) {
             accentSwitchState_ = pressed;
-            handleAccentSwitch(pressed, delay);
+            handleAccentSwitch(pressed);
         }
         break;
     }
@@ -234,8 +234,11 @@ void Core::setParam(ParamId id, float value, int delay)
         midiPassthrough_ = value >= 0.5f;
         break;
     case ParamId::OutputChannel: {
-        const int ch = std::clamp(static_cast<int>(std::lround(value)), 0, 15);
-        outputChannel_ = static_cast<uint8_t>(ch);
+        const uint8_t ch = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(value)), 0, 15));
+        if (ch != outputChannel_) {
+            flushActiveNotes();
+            outputChannel_ = ch;
+        }
         break;
     }
     case ParamId::kCount:
@@ -243,9 +246,8 @@ void Core::setParam(ParamId id, float value, int delay)
     }
 }
 
-void Core::handleMainSwitch(bool pressed, int delay)
+void Core::handleMainSwitch(bool pressed)
 {
-    (void)delay;
     if (pressed == mainSwitchState_)
         return;
 
@@ -272,11 +274,11 @@ void Core::handleMainSwitch(bool pressed, int delay)
     sinceMainDownSamples_ = 0;
 }
 
-void Core::handleAccentSwitch(bool pressed, int delay)
+void Core::handleAccentSwitch(bool pressed)
 {
     if (pressed) {
         if (accentNoteActive_)
-            releaseAccent(delay);
+            releaseAccent();
 
         uint8_t note = fallbackAccentNote_;
         float velocity = kDefaultAccentVelocity;
@@ -294,16 +296,16 @@ void Core::handleAccentSwitch(bool pressed, int delay)
         if (note < activeNotes_.size())
             activeNotes_[note] = true;
 
-        host_.emitNote(delay < 0 ? 0 : delay, outputChannel_, note, velocity);
+        host_.emitNote(0, outputChannel_, note, velocity);
         hitQueue_.push({ note, velocity, static_cast<float>(player_.getBarPosition()) });
         activeAccentNote_ = note;
         accentNoteActive_ = true;
     } else if (accentNoteActive_) {
-        releaseAccent(delay);
+        releaseAccent();
     }
 }
 
-void Core::releaseAccent(int delay)
+void Core::releaseAccent()
 {
     if (!accentNoteActive_)
         return;
@@ -311,25 +313,24 @@ void Core::releaseAccent(int delay)
     if (activeAccentNote_ < activeNotes_.size())
         activeNotes_[activeAccentNote_] = false;
 
-    host_.emitNote(delay < 0 ? 0 : delay, outputChannel_, activeAccentNote_, 0.0f);
+    host_.emitNote(0, outputChannel_, activeAccentNote_, 0.0f);
     accentNoteActive_ = false;
 }
 
-void Core::flushActiveNotes(int delay)
+void Core::flushActiveNotes()
 {
-    const int d = delay < 0 ? 0 : delay;
     for (size_t note = 0; note < activeNotes_.size(); ++note) {
         if (activeNotes_[note]) {
             activeNotes_[note] = false;
-            host_.emitNote(d, outputChannel_, static_cast<uint8_t>(note), 0.0f);
+            host_.emitNote(0, outputChannel_, static_cast<uint8_t>(note), 0.0f);
         }
     }
     accentNoteActive_ = false;
 }
 
-void Core::reset(int delay)
+void Core::reset()
 {
-    flushActiveNotes(delay);
+    flushActiveNotes();
     player_.allOff();
     transportPlaying_ = false;
     stateTransportPlaying_.store(false, std::memory_order_relaxed);
@@ -354,12 +355,12 @@ void Core::handleBreakSwitch(bool pressed)
         player_.playBreak();
 }
 
-void Core::triggerAction(Action action, int delay)
+void Core::triggerAction(Action action)
 {
-    handleAction(action, delay);
+    handleAction(action);
 }
 
-void Core::handleAction(Action action, int delay)
+void Core::handleAction(Action action)
 {
     switch (action) {
     case Action::Start:
@@ -381,27 +382,27 @@ void Core::handleAction(Action action, int delay)
         player_.stop();
         break;
     case Action::AllOff:
-        flushActiveNotes(delay);
+        flushActiveNotes();
         player_.allOff();
         break;
     case Action::AccentOn:
         accentSwitchState_ = true;
-        handleAccentSwitch(true, delay);
+        handleAccentSwitch(true);
         break;
     case Action::AccentOff:
         accentSwitchState_ = false;
-        handleAccentSwitch(false, delay);
+        handleAccentSwitch(false);
         break;
     case Action::MainPress:
-        handleMainSwitch(true, delay);
+        handleMainSwitch(true);
         break;
     case Action::MainRelease:
-        handleMainSwitch(false, delay);
+        handleMainSwitch(false);
         break;
     }
 }
 
-bool Core::handleMidiNote(int delay, bool isNoteOn, uint8_t channel, uint8_t key, float velocity)
+bool Core::handleMidiNote(bool isNoteOn, uint8_t channel, uint8_t key, float velocity)
 {
     (void)channel;
     if (!midiTriggers_)
@@ -413,9 +414,9 @@ bool Core::handleMidiNote(int delay, bool isNoteOn, uint8_t channel, uint8_t key
     const bool noteOn = isNoteOn && velocity > 0.0f;
     const auto& binding = kTriggerTable[static_cast<size_t>(key - kFirstTriggerNote)];
     if (noteOn)
-        handleAction(binding.onPress, delay);
+        handleAction(binding.onPress);
     else if (binding.hasRelease)
-        handleAction(binding.onRelease, delay);
+        handleAction(binding.onRelease);
 
     return true;
 }
@@ -439,12 +440,12 @@ void Core::setTransport(bool playing, double bpm, bool hasBpm)
         if (playing) {
             player_.startWithoutIntro();
         } else {
-            flushActiveNotes(0);
+            flushActiveNotes();
             player_.allOff();
         }
     } else if (!playing && tempoSync_) {
         // Preserve previous LV2 behavior when tempo sync is enabled.
-        flushActiveNotes(0);
+        flushActiveNotes();
         player_.allOff();
     }
 }
@@ -469,11 +470,9 @@ void Core::scheduleTag(WorkTag tag)
     host_.scheduleWork(&byte, sizeof(byte));
 }
 
-bool Core::requestLoadFile(std::string_view path)
+void Core::queueFileLoad(std::string_view path)
 {
     enqueueLoad(BeatOrigin::File, path);
-    const uint8_t byte = static_cast<uint8_t>(WorkTag::Load);
-    return host_.scheduleWork(&byte, sizeof(byte));
 }
 
 Core::LoadResult Core::executeLoad(const LoadRequest& request) const
@@ -515,7 +514,6 @@ Core::LoadResult Core::executeLoad(const LoadRequest& request) const
 
         result.info = buildBeatInfo(*parsed, request.origin, request.idOrPath);
         result.beat = std::shared_ptr<const BeatDescription>(std::move(parsed));
-        result.loaded = true;
     } catch (const std::exception& e) {
         result.failed = true;
         result.error = e.what();
@@ -541,7 +539,6 @@ bool Core::publishLoadResult(LoadResult& result)
             publishedStatus_.serial = result.serial;
         }
         beatLoadSerial_.store(result.serial, std::memory_order_release);
-        beatFailed_.store(true, std::memory_order_release);
         return false;
     }
 
@@ -620,12 +617,12 @@ void Core::work(const void* data, uint32_t size)
 bool Core::applyPendingReadyBeatInactive()
 {
     flushRetired();
-    const bool swapped = applyPendingReadyBeat(0, false);
+    const bool swapped = applyPendingReadyBeat(false);
     flushRetired();
     return swapped;
 }
 
-bool Core::applyPendingReadyBeat(int delay, bool scheduleRetire)
+bool Core::applyPendingReadyBeat(bool scheduleRetire)
 {
     if (!readyBeat_.load(std::memory_order_acquire))
         return false;
@@ -650,7 +647,7 @@ bool Core::applyPendingReadyBeat(int delay, bool scheduleRetire)
         retireWrite_.store(rWrite + 1, std::memory_order_release);
     }
 
-    flushActiveNotes(delay);
+    flushActiveNotes();
     if (active_->beat && player_.loadBeatDescription(*active_->beat)) {
         applyEffectiveTempo();
         lastPartIndex_ = player_.getPartIndex();
@@ -682,7 +679,7 @@ void Core::flushRetired()
 
 void Core::process(int frames)
 {
-    applyPendingReadyBeat(0, true);
+    applyPendingReadyBeat(true);
 
     if (frames > 0) {
         mainHoldSamples_ += frames;

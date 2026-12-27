@@ -103,10 +103,8 @@ private:
     void updateDisplays(uint32_t sampleCount);
     HmiSnapshot buildHmiSnapshot() const;
 
-    std::string statePathToSave() const;
+    std::string savedPath() const;
     void setSavedPath(const std::string& path);
-    void setPendingRestorePath(const std::string& path);
-    void clearPendingRestorePath();
 
     const Features features_;
     const Uris uris_;
@@ -132,7 +130,6 @@ private:
     // Cross-thread state for save/restore
     mutable std::mutex pathMutex_;
     std::string savedPath_;
-    std::string pendingRestorePath_;
     std::atomic<bool> sessionToLoad_ { false };
 
     // Inline display / MOD HMI throttling (audio thread)

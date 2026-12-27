@@ -144,6 +144,7 @@ public:
     }
 
     LV2_Worker_Schedule* scheduleFeature() { return &schedule_; }
+    int scheduleCount() const { return scheduleCount_.load(std::memory_order_acquire); }
 
 private:
     static LV2_Worker_Status schedule(LV2_Worker_Schedule_Handle handle, uint32_t size, const void* data)
@@ -152,6 +153,7 @@ private:
         if (!data || size == 0)
             return LV2_WORKER_ERR_UNKNOWN;
 
+        self->scheduleCount_.fetch_add(1, std::memory_order_release);
         const auto* bytes = static_cast<const uint8_t*>(data);
         {
             std::lock_guard<std::mutex> lock(self->mutex_);
@@ -198,6 +200,7 @@ private:
     const LV2_Worker_Interface* iface_ = nullptr;
     LV2_Handle handle_ = nullptr;
     LV2_Worker_Schedule schedule_ {};
+    std::atomic<int> scheduleCount_ { 0 };
     std::mutex mutex_;
     std::condition_variable cv_;
     std::deque<std::vector<uint8_t>> queue_;

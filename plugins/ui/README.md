@@ -1,7 +1,7 @@
 # Plugin UI seam (Visage)
 
-This directory prepares the interface for the optional Visage-based plugin UI
-(`BATTEUR_PLUGIN_UI`), modeled on [`sfztools/sfizz-ui`](https://github.com/sfztools/sfizz-ui)
+This directory prepares the interface for the optional Visage-based plugin UI,
+modeled on [`sfztools/sfizz-ui`](https://github.com/sfztools/sfizz-ui)
 and visually inspired by the [web UI](../../web/site/).
 
 The UI will depend only on `EditorHost` (`EditorHost.h`) and the value types in

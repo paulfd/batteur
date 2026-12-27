@@ -19,7 +19,6 @@ add_library(batteur_plugin_core STATIC
     Core.h
     GmDrumNames.h
     Host.h
-    RtSemaphore.h
     Types.h
 )
 add_library(batteur::plugin_core ALIAS batteur_plugin_core)

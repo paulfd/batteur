@@ -9,7 +9,6 @@ add_library(batteur_clap_core STATIC
     PresetDiscovery.h
     Session.cpp
     Session.h
-    Worker.h
 )
 target_link_libraries(batteur_clap_core
     PUBLIC

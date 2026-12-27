@@ -2,7 +2,6 @@
 
 #include "Core.h"
 #include "Ids.h"
-#include "Worker.h"
 #include <array>
 #include <atomic>
 #include <clap/helpers/plugin.hh>
@@ -66,13 +65,6 @@ public:
     bool implementsPresetLoad() const noexcept override { return true; }
     bool presetLoadFromLocation(uint32_t locationKind, const char* location, const char* loadKey) noexcept override;
 
-    // Render mode
-    bool implementsRender() const noexcept override { return true; }
-    bool renderSetMode(clap_plugin_render_mode mode) noexcept override;
-
-    /// Wait for any pending background worker task (used by tests).
-    void waitForWorker() const { worker_->wait(); }
-
 private:
     enum class OutputKind : uint8_t {
         NoteOn,
@@ -108,9 +100,9 @@ private:
     void log(plugin::LogLevel level, const char* text) override;
     void emitNote(int delay, uint8_t channel, uint8_t note, float velocity) override;
 
-    void applyClapParam(clap_id id, double value, int delay);
+    void applyClapParam(clap_id id, double value);
     void applyRestoredParams() noexcept;
-    void handleEvent(const clap_event_header* event, int delay);
+    void handleEvent(const clap_event_header* event);
     void flushOutputEvents(const clap_output_events* out);
     void rebuildNoteNames();
     void enqueuePresetNotification(PresetNotification note);
@@ -128,13 +120,13 @@ private:
     std::vector<NoteNameEntry> noteNames_; // main thread
     std::vector<OutputEvent> outputEvents_; // audio thread (pre-reserved)
 
+    std::atomic<bool> retireDirty_ { false };
     std::atomic<bool> noteNameDirty_ { false };
     std::atomic<bool> stateDirty_ { false };
     std::mutex presetNotifyMutex_;
     std::vector<PresetNotification> presetNotifications_;
 
     std::unique_ptr<plugin::Core> core_;
-    std::unique_ptr<Worker> worker_;
 };
 
 } // namespace batteur::clap

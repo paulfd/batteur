@@ -278,18 +278,78 @@ int main(int argc, char** argv)
         inst.run(256);
         inst.worker().drainSync();
 
-        inst.hmiIface()->unaddressed(inst.handle(), batteur::lv2::PORT_MAIN);
-    }
-
-    // 3. Restore state into a fresh instance
-    {
-        lv2test::Instance inst(desc, 48000.0, ".", true, false);
-        CHECK(inst.valid());
-        CHECK(inst.restoreState(savedState, true) == LV2_STATE_SUCCESS);
+        // Bug #6: Quick A -> B -> A change of mind before B loads finishes on A
+        const size_t slashPos = beatPath.find_last_of("/\\");
+        const std::string beatDir = (slashPos == std::string::npos) ? "." : beatPath.substr(0, slashPos);
+        const std::string otherBeatPath = beatDir + "/Jazz Ballad.json";
+        inst.sendPatchSetPath(batteur::lv2::kBeatDescriptionUri, otherBeatPath);
+        inst.sendPatchSetPath(batteur::lv2::kBeatDescriptionUri, beatPath);
         inst.run(256);
         inst.worker().drainSync();
         inst.run(256);
+        inst.sendPatchGet(batteur::lv2::kBeatDescriptionUri);
+        inst.run(256);
+        std::string activePathAfterABA;
+        const LV2_URID patchValueUrid = inst.urids().map(LV2_PATCH__value);
+        LV2_ATOM_SEQUENCE_FOREACH(inst.outputSequence(), ev)
+        {
+            if (ev->body.type == inst.urids().map(LV2_ATOM__Object)) {
+                const auto* obj = reinterpret_cast<const LV2_Atom_Object*>(&ev->body);
+                if (obj->body.otype == patchSetUrid) {
+                    const LV2_Atom_URID* prop = nullptr;
+                    const LV2_Atom* val = nullptr;
+                    lv2_atom_object_get(obj, patchPropUrid, &prop, patchValueUrid, &val, 0);
+                    if (prop && prop->body == beatDescUrid && val) {
+                        const char* s = static_cast<const char*>(LV2_ATOM_BODY_CONST(val));
+                        activePathAfterABA.assign(s, strnlen(s, val->size));
+                    }
+                }
+            }
+        }
+        CHECK(activePathAfterABA == beatPath);
+
+        inst.hmiIface()->unaddressed(inst.handle(), batteur::lv2::PORT_MAIN);
+    }
+
+    // 3. Restore state into a fresh instance (Bug #7: restore() does not call schedule_work())
+    {
+        lv2test::Instance inst(desc, 48000.0, ".", true, false);
+        CHECK(inst.valid());
+        const int schedulesBefore = inst.worker().scheduleCount();
+        CHECK(inst.restoreState(savedState, true) == LV2_STATE_SUCCESS);
+        CHECK(inst.worker().scheduleCount() == schedulesBefore);
+        inst.run(256);
+        CHECK(inst.worker().scheduleCount() > schedulesBefore);
+        inst.worker().drainSync();
+        inst.run(256);
         CHECK(inst.control(batteur::lv2::PORT_PART_TOTAL) >= 1.0f);
+    }
+
+    // 3b. Bug #2: Restoring a missing beat file preserves its path on the next save
+    {
+        lv2test::Instance inst(desc, 48000.0, ".", true, false);
+        CHECK(inst.valid());
+        const std::string missingPath = "/nonexistent/unplugged-drive.json";
+        lv2test::StateStore missingState;
+        const LV2_URID beatDescUrid = inst.urids().map(batteur::lv2::kBeatDescriptionUri);
+        missingState.entries[beatDescUrid] = {
+            std::vector<uint8_t>(missingPath.begin(), missingPath.end()),
+            inst.urids().map(LV2_ATOM__Path),
+            LV2_STATE_IS_POD | LV2_STATE_IS_PORTABLE
+        };
+        missingState.entries[beatDescUrid].data.push_back('\0');
+
+        CHECK(inst.restoreState(missingState, true) == LV2_STATE_SUCCESS);
+        inst.run(256);
+        inst.worker().drainSync();
+        inst.run(256);
+
+        lv2test::StateStore resaved;
+        CHECK(inst.saveState(resaved, true) == LV2_STATE_SUCCESS);
+        CHECK(resaved.entries.count(beatDescUrid) == 1);
+        const auto& bytes = resaved.entries.at(beatDescUrid).data;
+        const std::string savedStr(reinterpret_cast<const char*>(bytes.data()), strnlen(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+        CHECK(savedStr.find(missingPath) != std::string::npos);
     }
 
     // 4. Bug #2, #3, #8, #13, #15c regression tests

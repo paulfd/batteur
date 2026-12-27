@@ -69,7 +69,7 @@ void Lv2Plugin::activate()
 
 void Lv2Plugin::deactivate()
 {
-    core_->releaseAccent(0);
+    core_->releaseAccent();
 }
 
 bool Lv2Plugin::scheduleWork(const void* data, uint32_t size)
@@ -200,31 +200,16 @@ uint32_t Lv2Plugin::setOptions(const LV2_Options_Option* options)
     return LV2_OPTIONS_SUCCESS;
 }
 
-std::string Lv2Plugin::statePathToSave() const
+std::string Lv2Plugin::savedPath() const
 {
     std::lock_guard<std::mutex> lock(pathMutex_);
-    if (!savedPath_.empty())
-        return savedPath_;
-
-    return pendingRestorePath_;
+    return savedPath_;
 }
 
 void Lv2Plugin::setSavedPath(const std::string& path)
 {
     std::lock_guard<std::mutex> lock(pathMutex_);
     savedPath_ = path;
-}
-
-void Lv2Plugin::setPendingRestorePath(const std::string& path)
-{
-    std::lock_guard<std::mutex> lock(pathMutex_);
-    pendingRestorePath_ = path;
-}
-
-void Lv2Plugin::clearPendingRestorePath()
-{
-    std::lock_guard<std::mutex> lock(pathMutex_);
-    pendingRestorePath_.clear();
 }
 
 bool Lv2Plugin::readNumber(const LV2_Atom* atom, double& value) const
@@ -325,11 +310,6 @@ void Lv2Plugin::handlePatchSet(const LV2_Atom_Object* obj)
     if (newPath.empty())
         return;
 
-    // Compare lock-free against the currently active beat path so failed loads
-    // can be retried and run() never locks or allocates.
-    if (const auto* info = core_->activeBeatInfo(); info && newPath == info->idOrPath)
-        return;
-
     uint8_t packet[2048];
     if (len + 1 > sizeof(packet))
         return;
@@ -400,7 +380,6 @@ void Lv2Plugin::handleInputEvent(const LV2_Atom_Event* ev, int64_t frame)
             if (status == kNoteOn || status == kNoteOff) {
                 const bool isOn = (status == kNoteOn && vel > 0);
                 consumed = core_->handleMidiNote(
-                    0,
                     isOn,
                     channel,
                     key,
@@ -421,7 +400,7 @@ void Lv2Plugin::readControlPorts()
         if (!portSeen_[idx] || val != lastPortVal_[idx]) {
             portSeen_[idx] = true;
             lastPortVal_[idx] = val;
-            core_->setParam(param, val, 0);
+            core_->setParam(param, val);
         }
     };
 
@@ -432,7 +411,7 @@ void Lv2Plugin::readControlPorts()
         const bool wasPressed = lastPortVal_[idx] >= 0.5f;
         if (pressed != wasPressed) {
             lastPortVal_[idx] = val;
-            core_->setParam(param, val, 0);
+            core_->setParam(param, val);
             return true;
         }
         return false;
@@ -690,15 +669,8 @@ LV2_Worker_Status Lv2Plugin::work(uint32_t size, const void* data)
     }
 
     core_->work(data, size);
-    if (tag == static_cast<uint8_t>(plugin::WorkTag::Load)) {
-        const auto st = core_->beatStatus();
-        if (!st.failed && st.loaded)
-            setSavedPath(st.idOrPath);
-
-        clearPendingRestorePath();
-        if (hmi_)
-            hmi_->update(buildHmiSnapshot());
-    }
+    if (tag == static_cast<uint8_t>(plugin::WorkTag::Load) && hmi_)
+        hmi_->update(buildHmiSnapshot());
 
     return LV2_WORKER_SUCCESS;
 }

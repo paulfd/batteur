@@ -209,11 +209,25 @@ TEST_CASE("CLAP plugin exposes valid ports, params, note names, and remote contr
         REQUIRE(parsed == info.default_value);
     }
 
-    // Note names include trigger keyswitches and drum notes
-    REQUIRE(plugin.noteNameCount() > 9);
-    clap_note_name nn {};
-    REQUIRE(plugin.noteNameGet(0, &nn));
-    REQUIRE(nn.key == batteur::plugin::kFirstTriggerNote);
+    // Note names include trigger keyswitches and drum notes with no duplicates
+    const uint32_t nnCount = plugin.noteNameCount();
+    REQUIRE(nnCount > 9);
+    std::array<bool, 128> seenKeys {};
+    int triggerCount = 0;
+    for (uint32_t i = 0; i < nnCount; ++i) {
+        clap_note_name nn {};
+        REQUIRE(plugin.noteNameGet(i, &nn));
+        REQUIRE(nn.key >= 0);
+        REQUIRE(nn.key < 128);
+        REQUIRE(!seenKeys[static_cast<size_t>(nn.key)]);
+        seenKeys[static_cast<size_t>(nn.key)] = true;
+        if (nn.key >= batteur::plugin::kFirstTriggerNote && nn.key <= batteur::plugin::kLastTriggerNote)
+            ++triggerCount;
+    }
+    REQUIRE(triggerCount == (batteur::plugin::kLastTriggerNote - batteur::plugin::kFirstTriggerNote + 1));
+    clap_note_name nn0 {};
+    REQUIRE(plugin.noteNameGet(0, &nn0));
+    REQUIRE(nn0.key == batteur::plugin::kFirstTriggerNote);
 
     // Remote controls
     REQUIRE(plugin.remoteControlsPageCount() == 2);
@@ -570,7 +584,28 @@ TEST_CASE("CLAP preserves wildcard note-offs, splits blocks accurately, and flus
         REQUIRE(atOrAfter3000 > 0);
     }
 
-    // Bug #8: transport stop flushes all active notes
+    // Bug #2: Restoring a missing beat file preserves its path on the next save
+    {
+        batteur::clap::ClapPlugin plugin(&desc, &host.clap);
+        const clap_plugin* cp = plugin.clapPlugin();
+        REQUIRE(cp->init(cp));
+
+        const std::string missingPath = "/nonexistent/unplugged-drive.json";
+        const std::string json = R"({"version":1,"origin":"file","beat":")" + missingPath + R"(","params":{}})";
+        MemoryStream inStream;
+        inStream.data.assign(json.begin(), json.end());
+        auto is = inStream.istream();
+        REQUIRE(plugin.stateLoad(&is));
+
+        MemoryStream outStream;
+        auto os = outStream.ostream();
+        REQUIRE(plugin.stateSave(&os));
+        const std::string savedJson(outStream.data.begin(), outStream.data.end());
+        REQUIRE(savedJson.find(missingPath) != std::string::npos);
+        REQUIRE(savedJson.find("\"file\"") != std::string::npos);
+    }
+
+    // Bug #3 & #8: transport stop and reset() flush all active notes
     {
         cp->reset(cp);
         std::array<bool, 128> active {};
@@ -598,6 +633,19 @@ TEST_CASE("CLAP preserves wildcard note-offs, splits blocks accurately, and flus
             activeCount = runBlock(64);
 
         REQUIRE(activeCount > 0);
+        transport.flags = CLAP_TRANSPORT_HAS_TEMPO;
+        REQUIRE(runBlock(64) == 0);
+
+        // Bug #3: reset() note-offs survive into the next process() block
+        cp->reset(cp);
+        active.fill(false);
+        transport.flags = CLAP_TRANSPORT_IS_PLAYING | CLAP_TRANSPORT_HAS_TEMPO;
+        activeCount = 0;
+        for (int i = 0; i < 40 && activeCount == 0; ++i)
+            activeCount = runBlock(64);
+
+        REQUIRE(activeCount > 0);
+        cp->reset(cp);
         transport.flags = CLAP_TRANSPORT_HAS_TEMPO;
         REQUIRE(runBlock(64) == 0);
     }
@@ -664,7 +712,6 @@ TEST_CASE("CLAP concurrent process, preset loading, and state save/load", "[plug
 
     audioThread.join();
     mainThread.join();
-    plugin.waitForWorker();
     plugin.onMainThread();
     cp->stop_processing(cp);
     cp->deactivate(cp);
