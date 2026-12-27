@@ -42,12 +42,15 @@ private:
         float bpmRowH = 0.0f;
         float tempoY = 0.0f;
         float stepW = 0.0f;
-        float numW = 0.0f;
         float bpmBoxW = 0.0f;
+        float resetSize = 0.0f;
+        float tapW = 0.0f;
+        bool showTapKey = true;
         float sliderH = 0.0f;
     };
 
-    Layout computeLayout() const noexcept;
+    Layout computeLayout() const;
+    float bpmTextX(const Layout& l) const;
     void beginBpmEdit();
 
     float scale_ = 1.0f;
@@ -64,7 +67,7 @@ private:
 
     OutlineButton slowerBtn_;
     OutlineButton quickerBtn_;
-    OutlineButton resetBtn_;
+    ResetButton resetBtn_;
     OutlineButton tapBtn_;
     RangeSlider tempoSlider_;
     visage::TextEditor bpmEditor_;

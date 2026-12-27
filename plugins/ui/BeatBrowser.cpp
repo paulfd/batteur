@@ -100,7 +100,8 @@ void BeatBrowser::resized()
 {
     const float btnW = 64.0f * scale_;
     const float btnH = 26.0f * scale_;
-    openBtn_.setBounds(width() - btnW - 2.0f * scale_, 0.0f, btnW, btnH);
+    const float titleW = textWidth("Beats", makeFont(Weight::SemiBold, 17.0f * scale_));
+    openBtn_.setBounds(8.0f * scale_ + titleW + 12.0f * scale_, 1.0f * scale_, btnW, btnH);
     clampScroll();
 }
 
@@ -170,7 +171,8 @@ void BeatBrowser::draw(Canvas& canvas)
     canvas.setColor(theme::kText);
     canvas.text("Beats", titleFont, Font::kLeft, 8.0f * scale_, 0.0f, 70.0f * scale_, 28.0f * scale_);
     canvas.setColor(theme::kSoft);
-    canvas.text("bpm", unitFont, Font::kRight, w - 114.0f * scale_, 0.0f, 40.0f * scale_, 28.0f * scale_);
+    // On top of the tempos
+    canvas.text("bpm", unitFont, Font::kRight, rowW - 48.0f * scale_, 0.0f, 40.0f * scale_, 28.0f * scale_);
 
     // Scrollable list
     canvas.saveState();

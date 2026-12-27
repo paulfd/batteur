@@ -196,14 +196,14 @@ void OutlineButton::setEnabled(bool enabled)
     }
 }
 
-float OutlineButton::preferredWidth() const
+float OutlineButton::preferredWidth(bool withKeyCap) const
 {
     const Font f = makeFont(Weight::SemiBold, fontSize_ * scale_);
     float w = textWidth(label_, f) + 26.0f * scale_;
     if (showLight_)
         w += 16.0f * scale_;
 
-    if (!keyCap_.empty()) {
+    if (withKeyCap) {
         const Font kf = makeFont(Weight::Regular, 12.0f * scale_);
         w += std::max(20.0f * scale_, textWidth(keyCap_, kf) + 12.0f * scale_) + 8.0f * scale_;
     }
@@ -220,7 +220,9 @@ void OutlineButton::draw(Canvas& canvas)
     paintOutlineBox(canvas, 0.0f, 0.0f, w, h, 8.0f * scale_, bg, border, 1.0f * scale_);
 
     const Font f = makeFont(Weight::SemiBold, fontSize_ * scale_, canvas.dpiScale());
-    float x = 12.0f * scale_;
+    // Nothing to keep the label away from without a border
+    const float pad = bordered_ ? 12.0f * scale_ : 0.0f;
+    float x = pad;
     if (showLight_) {
         const float dot = 9.0f * scale_;
         canvas.setColor(lightActive_ ? 0xffffffffu : theme::kToms);
@@ -228,7 +230,7 @@ void OutlineButton::draw(Canvas& canvas)
         x += dot + 7.0f * scale_;
     }
 
-    float rightLimit = w - 12.0f * scale_;
+    float rightLimit = w - pad;
     if (!keyCap_.empty()) {
         paintKeyCap(canvas, keyCap_, w - 10.0f * scale_, (h - 20.0f * scale_) * 0.5f, scale_, textColor_, 0.75f * alpha);
         const Font kf = makeFont(Weight::Regular, 12.0f * scale_, canvas.dpiScale());
@@ -277,6 +279,24 @@ void OutlineButton::mouseUp(const visage::MouseEvent& event)
     if (onClick && event.position.x >= 0.0f && event.position.y >= 0.0f
         && event.position.x <= width() && event.position.y <= height())
         onClick();
+}
+
+// --- ResetButton ---
+
+void ResetButton::draw(Canvas& canvas)
+{
+    OutlineButton::draw(canvas);
+
+    const float size = 22.0f * scale_;
+    const float unit = size / 24.0f;
+    visage::Path path;
+    path.moveTo(5.0f * unit, 5.0f * unit);
+    path.lineTo(5.0f * unit, 10.0f * unit);
+    path.lineTo(10.0f * unit, 10.0f * unit);
+    path.moveTo(5.5f * unit, 10.0f * unit);
+    path.arcTo(7.5f * unit, 7.5f * unit, 0.0f, true, true, visage::Point(4.5f * unit, 14.0f * unit));
+    canvas.setColor(theme::withAlpha(textColor_, enabled_ ? 1.0f : 0.45f));
+    canvas.stroke(path, (width() - size) * 0.5f, (height() - size) * 0.5f, size, size, 2.0f * unit);
 }
 
 // --- RangeSlider ---
@@ -821,6 +841,11 @@ void DialogFrame::setScale(float scale)
     closeButton_.setScale(scale);
     resized();
     redraw();
+}
+
+float DialogFrame::preferredHeight(float, float) const
+{
+    return 0.0f;
 }
 
 void DialogFrame::draw(Canvas& canvas)

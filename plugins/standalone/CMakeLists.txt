@@ -86,6 +86,10 @@ if(APPLE)
     target_link_libraries(batteur_standalone PRIVATE "-framework AppKit" "-framework Foundation")
 else()
     target_sources(batteur_standalone PRIVATE Platform.cpp)
+    if(UNIX)
+        find_package(X11 REQUIRED)
+        target_link_libraries(batteur_standalone PRIVATE X11::X11)
+    endif()
 endif()
 
 target_link_libraries(batteur_standalone PRIVATE

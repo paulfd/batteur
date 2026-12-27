@@ -37,6 +37,8 @@ void setUpWindow(void* nativeWindow)
         if (!window)
             return;
 
+        window.styleMask &= ~NSWindowStyleMaskResizable;
+        window.collectionBehavior |= NSWindowCollectionBehaviorFullScreenNone;
         window.titlebarAppearsTransparent = YES;
         window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     }
