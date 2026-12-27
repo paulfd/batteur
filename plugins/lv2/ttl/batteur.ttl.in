@@ -18,6 +18,7 @@
 @prefix rsz:     <http://lv2plug.in/ns/ext/resize-port#> .
 @prefix state:   <http://lv2plug.in/ns/ext/state#> .
 @prefix time:    <http://lv2plug.in/ns/ext/time#> .
+@prefix ui:      <http://lv2plug.in/ns/extensions/ui#> .
 @prefix units:   <http://lv2plug.in/ns/extensions/units#> .
 @prefix urid:    <http://lv2plug.in/ns/ext/urid#> .
 @prefix work:    <http://lv2plug.in/ns/ext/worker#> .
@@ -62,6 +63,7 @@ mod:preferMomentaryOnByDefault a lv2:PortProperty .
     doap:name "@PLUGIN_DISPLAY_NAME@" ;
     doap:license <https://spdx.org/licenses/@PLUGIN_SPDX_LICENSE_ID@> ;
     lv2:project <@PLUGIN_URI@#project> ;
+    @LV2_UI_LINK@
     doap:maintainer [
         foaf:name "@PLUGIN_AUTHOR@" ;
         foaf:homepage <@PLUGIN_URI@> ;

@@ -716,3 +716,160 @@ TEST_CASE("CLAP concurrent process, preset loading, and state save/load", "[plug
     cp->stop_processing(cp);
     cp->deactivate(cp);
 }
+
+TEST_CASE("CLAP EditorHost emits param gestures, handles bar-line swap/cancel, resetTempoToBeat, and drainHits", "[plugin][clap]")
+{
+    TestHost host;
+    const auto desc = makeDescriptor();
+    batteur::clap::ClapPlugin plugin(&desc, &host.clap);
+    const clap_plugin* cp = plugin.clapPlugin();
+    REQUIRE(cp->init(cp));
+    REQUIRE(cp->activate(cp, 48000.0, 64, 4096));
+    REQUIRE(cp->start_processing(cp));
+
+    REQUIRE(!plugin.isStandalone());
+    REQUIRE(plugin.hasParam(batteur::plugin::ParamId::Tempo));
+    REQUIRE(plugin.hasParam(batteur::plugin::ParamId::MainSwitch));
+    REQUIRE(plugin.bundledBeats().size() >= 40);
+
+    // Parameter gesture emitted as begin/value/end in out_events
+    plugin.beginEdit(batteur::plugin::ParamId::Tempo);
+    plugin.setParam(batteur::plugin::ParamId::Tempo, 150.0f);
+    plugin.endEdit(batteur::plugin::ParamId::Tempo);
+
+    EventList in;
+    EventList out;
+    auto runBlock = [&](uint32_t frames) {
+        out.events.clear();
+        clap_process proc {};
+        proc.frames_count = frames;
+        const auto inList = in.asInput();
+        auto outList = out.asOutput();
+        proc.in_events = &inList;
+        proc.out_events = &outList;
+        REQUIRE(cp->process(cp, &proc) == CLAP_PROCESS_CONTINUE);
+    };
+
+    runBlock(256);
+    bool sawBegin = false;
+    bool sawValue = false;
+    bool sawEnd = false;
+    for (const auto& raw : out.events) {
+        const auto* hdr = reinterpret_cast<const clap_event_header*>(raw.data());
+        if (hdr->type == CLAP_EVENT_PARAM_GESTURE_BEGIN) {
+            sawBegin = true;
+        } else if (hdr->type == CLAP_EVENT_PARAM_GESTURE_END) {
+            sawEnd = true;
+        } else if (hdr->type == CLAP_EVENT_PARAM_VALUE) {
+            const auto* pv = reinterpret_cast<const clap_event_param_value*>(raw.data());
+            if (pv->param_id == batteur::clap::kParamTempo && pv->value == 150.0)
+                sawValue = true;
+        }
+    }
+    REQUIRE(sawBegin);
+    REQUIRE(sawValue);
+    REQUIRE(sawEnd);
+
+    // Start playback and verify hits drain
+    plugin.triggerAction(batteur::plugin::Action::StartWithoutIntro);
+    runBlock(4096);
+    plugin.onMainThread();
+    batteur::plugin::HitEvent hits[64];
+    REQUIRE(plugin.drainHits(hits, 64) > 0);
+
+    // Queue next beat on bar line then cancel
+    plugin.setParam(batteur::plugin::ParamId::Tempo, 60.0f);
+    runBlock(512);
+    const std::string activeBefore = plugin.beatStatus().idOrPath;
+    const std::string candidate = (activeBefore == "Punk.json") ? "Jazz Waltz.json" : "Punk.json";
+    plugin.loadBundledBeat(candidate);
+    runBlock(512);
+    REQUIRE(plugin.beatStatus().hasPending);
+    REQUIRE(plugin.beatStatus().pendingIdOrPath == candidate);
+
+    plugin.cancelPendingBeat();
+    runBlock(512);
+    REQUIRE(!plugin.beatStatus().hasPending);
+    REQUIRE(plugin.beatStatus().idOrPath == activeBefore);
+
+    // Reset tempo returns to beat tempo
+    plugin.resetTempoToBeat();
+    runBlock(512);
+    REQUIRE(!plugin.playbackState().tempoCustomized);
+
+    // Stopped load applies immediately
+    plugin.triggerAction(batteur::plugin::Action::AllOff);
+    runBlock(256);
+    REQUIRE(plugin.playbackState().status == batteur::plugin::Status::Stopped);
+    plugin.loadBundledBeat(candidate);
+    runBlock(256);
+    REQUIRE(plugin.beatStatus().idOrPath == candidate);
+
+    cp->stop_processing(cp);
+    cp->deactivate(cp);
+}
+
+TEST_CASE("CLAP beat selection updates Tempo parameter and survives state reload with sync off", "[plugin][clap][regression]")
+{
+    TestHost host;
+    const auto desc = makeDescriptor();
+    batteur::clap::ClapPlugin plugin(&desc, &host.clap);
+    const clap_plugin* cp = plugin.clapPlugin();
+    REQUIRE(cp->init(cp));
+    REQUIRE(cp->activate(cp, 48000.0, 64, 1024));
+    REQUIRE(cp->start_processing(cp));
+
+    plugin.setParam(batteur::plugin::ParamId::TempoSync, 0.0f);
+    plugin.setParam(batteur::plugin::ParamId::TransportSync, 0.0f);
+
+    EventList in;
+    EventList out;
+    auto runBlock = [&](uint32_t frames) {
+        out.events.clear();
+        clap_process proc {};
+        proc.frames_count = frames;
+        const auto inList = in.asInput();
+        auto outList = out.asOutput();
+        proc.in_events = &inList;
+        proc.out_events = &outList;
+        REQUIRE(cp->process(cp, &proc) == CLAP_PROCESS_CONTINUE);
+    };
+    runBlock(256);
+
+    // Reggae is 78 BPM; picking it while stopped adopts 78 and updates kParamTempo.
+    plugin.loadBundledBeat("Reggae.json");
+    runBlock(256);
+    bool sawTempo78 = false;
+    for (const auto& raw : out.events) {
+        const auto* hdr = reinterpret_cast<const clap_event_header*>(raw.data());
+        if (hdr->type == CLAP_EVENT_PARAM_VALUE) {
+            const auto* pv = reinterpret_cast<const clap_event_param_value*>(raw.data());
+            if (pv->param_id == batteur::clap::kParamTempo && pv->value == 78.0)
+                sawTempo78 = true;
+        }
+    }
+    REQUIRE(sawTempo78);
+
+    double tempoVal = 0.0;
+    REQUIRE(plugin.paramsValue(batteur::clap::kParamTempo, &tempoVal));
+    REQUIRE(tempoVal == 78.0);
+
+    // Save and reload into a fresh instance.
+    MemoryStream saved;
+    auto os = saved.ostream();
+    REQUIRE(plugin.stateSave(&os));
+    cp->stop_processing(cp);
+    cp->deactivate(cp);
+
+    TestHost host2;
+    batteur::clap::ClapPlugin restored(&desc, &host2.clap);
+    const clap_plugin* cp2 = restored.clapPlugin();
+    REQUIRE(cp2->init(cp2));
+    auto is = saved.istream();
+    REQUIRE(restored.stateLoad(&is));
+    REQUIRE(restored.paramsValue(batteur::clap::kParamTempo, &tempoVal));
+    REQUIRE(tempoVal == 78.0);
+    REQUIRE(restored.playbackState().effectiveTempo == 78.0f);
+    REQUIRE(restored.beatStatus().idOrPath == "Reggae.json");
+}
+

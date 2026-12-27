@@ -19,6 +19,7 @@ add_library(batteur_plugin_core STATIC
     Core.h
     GmDrumNames.h
     Host.h
+    RetireQueue.h
     Types.h
 )
 add_library(batteur::plugin_core ALIAS batteur_plugin_core)

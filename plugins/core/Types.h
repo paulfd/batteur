@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -109,6 +111,24 @@ struct BeatInfo {
     std::array<bool, 128> usedNotes {};
 };
 
+inline float clampTempo(double bpm) noexcept
+{
+    if (!std::isfinite(bpm) || bpm <= 0.0)
+        return kDefaultTempo;
+
+    return static_cast<float>(std::clamp(bpm, static_cast<double>(kMinTempo), static_cast<double>(kMaxTempo)));
+}
+
+inline float beatTempo(const BeatInfo& info) noexcept
+{
+    return clampTempo(std::round(static_cast<double>(info.bpm)));
+}
+
+enum class SwapMode : uint8_t {
+    Immediate = 0,
+    NextBarLine = 1
+};
+
 struct BeatStatus {
     BeatOrigin origin = BeatOrigin::None;
     std::string idOrPath;
@@ -116,6 +136,10 @@ struct BeatStatus {
     bool failed = false;
     std::string error;
     uint32_t serial = 0;
+    bool hasPending = false;
+    BeatOrigin pendingOrigin = BeatOrigin::None;
+    std::string pendingIdOrPath;
+    std::string pendingName;
 };
 
 struct PlaybackState {
@@ -124,6 +148,7 @@ struct PlaybackState {
     int fillIndex = 0;
     float barPosition = 0.0f;
     float effectiveTempo = kDefaultTempo;
+    bool tempoCustomized = false;
     bool mainHeld = false;
     float mainHoldProgress = 0.0f;
     bool transportPlaying = false;

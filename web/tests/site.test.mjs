@@ -561,3 +561,42 @@ test('has a drum for all the notes of the beats', async () => {
     });
   }
 });
+
+test('shows and triggers the break button only when the beat has a break', () => open(async (page) => {
+  await page.locator('#break').waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: 'Rock Half-Time' }).click();
+  await page.locator('#beat-name', { hasText: 'Rock Half-Time' }).waitFor();
+  await page.locator('#break').waitFor({ state: 'visible' });
+
+  await page.locator('#main').click();
+  await status(page, 'Intro');
+  await page.locator('#break').click();
+  await page.keyboard.press('b');
+  const breaks = await page.evaluate(() => window.sent.filter(({ method }) => method === 'playBreak').length);
+  assert.ok(breaks >= 2, `Expected at least 2 playBreak messages, got ${breaks}`);
+}, {}, async (page) => {
+  await page.addInitScript(() => {
+    window.sent = [];
+    const { postMessage } = MessagePort.prototype;
+    MessagePort.prototype.postMessage = function (message, ...rest) {
+      window.sent.push({ method: message.method });
+      return postMessage.call(this, message, ...rest);
+    };
+  });
+  await page.route('**/beats/index.json', async (route) => {
+    const response = await route.fetch();
+    const beats = await response.json();
+    const target = beats.find(({ file }) => file === 'Rock Half-Time.json');
+    if (target)
+      target.hasBreak = true;
+
+    await route.fulfill({ response, json: beats });
+  });
+  await page.route('**/beats/Rock%20Half-Time.json', async (route) => {
+    const response = await route.fetch();
+    const beat = await response.json();
+    beat.break = beat.parts[0].fills[0];
+    await route.fulfill({ response, json: beat });
+  });
+}));
+

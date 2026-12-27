@@ -51,7 +51,7 @@
         },
         {
             "name": "linux-ci",
-            "displayName": "Linux CI (library, LV2/CLAP plug-ins, tools, tests)",
+            "displayName": "Linux CI (library, LV2/CLAP plug-ins, standalone, tools, tests)",
             "description": "Same configuration as the Linux CI job",
             "inherits": [
                 "linux",
@@ -61,7 +61,8 @@
                 "BATTEUR_TESTS": "ON",
                 "BATTEUR_TOOLS": "ON",
                 "BATTEUR_LV2": "ON",
-                "BATTEUR_CLAP": "ON"
+                "BATTEUR_CLAP": "ON",
+                "BATTEUR_STANDALONE": "ON"
             }
         },
         {
@@ -92,7 +93,7 @@
         },
         {
             "name": "windows-x64-ci",
-            "displayName": "Windows x64 CI (library, LV2/CLAP plug-ins, tools, tests)",
+            "displayName": "Windows x64 CI (library, LV2/CLAP plug-ins, standalone, tools, tests)",
             "inherits": [
                 "windows-x64",
                 "ci"
@@ -101,7 +102,8 @@
                 "BATTEUR_TESTS": "ON",
                 "BATTEUR_TOOLS": "ON",
                 "BATTEUR_LV2": "ON",
-                "BATTEUR_CLAP": "ON"
+                "BATTEUR_CLAP": "ON",
+                "BATTEUR_STANDALONE": "ON"
             }
         },
         {
@@ -116,7 +118,7 @@
         },
         {
             "name": "macos-ci",
-            "displayName": "macOS CI (library, LV2/CLAP plug-ins, tools, tests)",
+            "displayName": "macOS CI (library, LV2/CLAP plug-ins, standalone, tools, tests)",
             "inherits": [
                 "macos",
                 "ci"
@@ -125,7 +127,8 @@
                 "BATTEUR_TESTS": "ON",
                 "BATTEUR_TOOLS": "ON",
                 "BATTEUR_LV2": "ON",
-                "BATTEUR_CLAP": "ON"
+                "BATTEUR_CLAP": "ON",
+                "BATTEUR_STANDALONE": "ON"
             }
         }
     ],

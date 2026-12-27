@@ -1,8 +1,10 @@
 #include "ClapPlugin.h"
+#include "BundledBeats.h"
 #include "GmDrumNames.h"
 #include "Parameters.h"
 #include "Session.h"
 #include <algorithm>
+#include <cmath>
 #include <clap/helpers/plugin.hxx>
 #include <cstring>
 
@@ -186,6 +188,26 @@ void ClapPlugin::applyRestoredParams() noexcept
         triggerPrev_[i] = (loadParam(kParamTriggerStart + static_cast<clap_id>(i)) >= 0.5);
 }
 
+void ClapPlugin::disableHostSync() noexcept
+{
+    applyClapParam(kParamTempoSync, 0.0);
+    applyClapParam(kParamTransportSync, 0.0);
+}
+
+void ClapPlugin::syncAdoptedTempo(const clap_output_events* out) noexcept
+{
+    if (!core_->takeTempoChanged())
+        return;
+
+    const double bpm = static_cast<double>(core_->paramValue(plugin::ParamId::Tempo));
+    paramValues_[kParamTempo].store(bpm, std::memory_order_relaxed);
+    if (out)
+        tellHost({ UiEvent::Type::Value, plugin::ParamId::Tempo, plugin::Action::Start, static_cast<float>(bpm) }, out);
+
+    tempoRescanDirty_.store(true, std::memory_order_release);
+    _host.requestCallback();
+}
+
 void ClapPlugin::handleEvent(const clap_event_header* event)
 {
     if (!event || event->space_id != CLAP_CORE_EVENT_SPACE_ID)
@@ -298,6 +320,8 @@ clap_process_status ClapPlugin::process(const clap_process* process) noexcept
     if (paramsRestored_.exchange(false, std::memory_order_acq_rel))
         applyRestoredParams();
 
+    handleUiEvents(process->out_events);
+
     if (process->transport) {
         const bool playing = (process->transport->flags & CLAP_TRANSPORT_IS_PLAYING) != 0;
         const bool hasBpm = (process->transport->flags & CLAP_TRANSPORT_HAS_TEMPO) != 0;
@@ -334,6 +358,7 @@ clap_process_status ClapPlugin::process(const clap_process* process) noexcept
         _host.requestCallback();
     }
 
+    syncAdoptedTempo(process->out_events);
     flushOutputEvents(process->out_events);
     return CLAP_PROCESS_CONTINUE;
 }
@@ -344,6 +369,8 @@ void ClapPlugin::paramsFlush(const clap_input_events* in, const clap_output_even
 
     if (paramsRestored_.exchange(false, std::memory_order_acq_rel))
         applyRestoredParams();
+
+    handleUiEvents(out);
 
     if (in && in->size && in->get) {
         const uint32_t count = in->size(in);
@@ -357,6 +384,13 @@ void ClapPlugin::paramsFlush(const clap_input_events* in, const clap_output_even
     }
 
     blockOffset_ = 0;
+    core_->process(0);
+    if (core_->takeBeatChanged()) {
+        noteNameDirty_.store(true, std::memory_order_release);
+        _host.requestCallback();
+    }
+
+    syncAdoptedTempo(out);
     flushOutputEvents(out);
 }
 
@@ -370,6 +404,11 @@ void ClapPlugin::onMainThread() noexcept
             rebuildNoteNames();
             if (_host.canUseNoteName())
                 _host.noteNameChanged();
+        }
+
+        if (tempoRescanDirty_.exchange(false, std::memory_order_acq_rel)) {
+            if (_host.canUseParams())
+                _host.paramsRescan(CLAP_PARAM_RESCAN_VALUES);
         }
 
         if (stateDirty_.exchange(false, std::memory_order_acq_rel)) {
@@ -673,6 +712,189 @@ bool ClapPlugin::presetLoadFromLocation(uint32_t locationKind, const char* locat
     } catch (...) {
         return false;
     }
+}
+
+// --- EditorHost & UI event bridge ---
+
+const std::vector<plugin::BundledBeat>& ClapPlugin::bundledBeats() const
+{
+    return plugin::bundledBeats();
+}
+
+std::shared_ptr<const plugin::BeatInfo> ClapPlugin::beatInfo() const
+{
+    return core_->beatInfo();
+}
+
+plugin::BeatStatus ClapPlugin::beatStatus() const
+{
+    return core_->beatStatus();
+}
+
+plugin::PlaybackState ClapPlugin::playbackState() const
+{
+    return core_->playbackState();
+}
+
+size_t ClapPlugin::drainHits(plugin::HitEvent* out, size_t maxCount)
+{
+    return core_->drainHits(out, maxCount);
+}
+
+float ClapPlugin::paramValue(plugin::ParamId id) const
+{
+    const auto cid = static_cast<clap_id>(id);
+    if (cid >= kParamTriggerStart)
+        return 0.0f;
+
+    const double raw = paramValues_[static_cast<size_t>(cid)].load(std::memory_order_relaxed);
+    return static_cast<float>(cid == kParamOutputChannel ? raw - 1.0 : raw);
+}
+
+void ClapPlugin::beginEdit(plugin::ParamId id)
+{
+    uiQueue_.send({ UiEvent::Type::BeginEdit, id, plugin::Action::Start, 0.0f });
+    requestUiFlush();
+}
+
+void ClapPlugin::setParam(plugin::ParamId id, float value)
+{
+    const auto cid = static_cast<clap_id>(id);
+    const ParamSpec* spec = findParamSpec(cid);
+    if (!spec)
+        return;
+
+    const double clapVal = std::clamp(
+        cid == kParamOutputChannel ? static_cast<double>(value) + 1.0 : static_cast<double>(value),
+        spec->minValue, spec->maxValue);
+    paramValues_[static_cast<size_t>(cid)].store(clapVal, std::memory_order_relaxed);
+    uiQueue_.send({ UiEvent::Type::Value, id, plugin::Action::Start, static_cast<float>(clapVal) });
+    requestUiFlush();
+}
+
+void ClapPlugin::endEdit(plugin::ParamId id)
+{
+    uiQueue_.send({ UiEvent::Type::EndEdit, id, plugin::Action::Start, 0.0f });
+    requestUiFlush();
+}
+
+void ClapPlugin::resetTempoToBeat()
+{
+    const auto info = core_->beatInfo();
+    if (info)
+        paramValues_[kParamTempo].store(plugin::beatTempo(*info), std::memory_order_relaxed);
+
+    uiQueue_.send({ UiEvent::Type::ResetTempo, plugin::ParamId::Tempo, plugin::Action::Start, 0.0f });
+    requestUiFlush();
+}
+
+void ClapPlugin::triggerAction(plugin::Action action)
+{
+    uiQueue_.send({ UiEvent::Type::Action, plugin::ParamId::MainSwitch, action, 0.0f });
+    requestUiFlush();
+}
+
+bool ClapPlugin::loadBeatFromUi(plugin::BeatOrigin origin, std::string_view idOrPath)
+{
+    if (!core_->loadBeat(origin, idOrPath, plugin::SwapMode::NextBarLine, true))
+        return false;
+
+    finishBeatSelection(origin, std::string(idOrPath));
+    if (!isActive()) {
+        core_->applyPendingReadyBeatInactive();
+        core_->takeBeatChanged();
+        rebuildNoteNames();
+        if (_host.canUseNoteName())
+            _host.noteNameChanged();
+
+        if (_host.canUseState())
+            _host.stateMarkDirty();
+
+        if (core_->takeTempoChanged()) {
+            paramValues_[kParamTempo].store(core_->paramValue(plugin::ParamId::Tempo), std::memory_order_relaxed);
+            if (_host.canUseParams())
+                _host.paramsRescan(CLAP_PARAM_RESCAN_VALUES);
+        }
+    } else {
+        noteNameDirty_.store(true, std::memory_order_release);
+        stateDirty_.store(true, std::memory_order_release);
+        _host.requestCallback();
+    }
+    return true;
+}
+
+void ClapPlugin::loadBundledBeat(std::string_view id)
+{
+    loadBeatFromUi(plugin::BeatOrigin::Bundled, id);
+}
+
+void ClapPlugin::loadBeatFile(std::string_view path)
+{
+    loadBeatFromUi(plugin::BeatOrigin::File, path);
+}
+
+void ClapPlugin::cancelPendingBeat()
+{
+    core_->cancelPendingBeat();
+    const auto info = core_->beatInfo();
+    if (info)
+        finishBeatSelection(info->origin, info->idOrPath);
+}
+
+void ClapPlugin::requestUiFlush()
+{
+    if (_host.canUseParams())
+        _host.paramsRequestFlush();
+    else
+        _host.requestProcess();
+}
+
+void ClapPlugin::tellHost(const UiEvent& event, const clap_output_events* out) const
+{
+    if (!out || !out->try_push)
+        return;
+
+    const auto cid = static_cast<clap_id>(event.param);
+    if (event.type == UiEvent::Type::Value || event.type == UiEvent::Type::ResetTempo) {
+        clap_event_param_value change {};
+        change.header = { sizeof(change), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 };
+        change.param_id = cid;
+        change.note_id = change.port_index = change.channel = change.key = -1;
+        change.value = event.value;
+        out->try_push(out, &change.header);
+        return;
+    }
+
+    if (event.type == UiEvent::Type::BeginEdit || event.type == UiEvent::Type::EndEdit) {
+        clap_event_param_gesture gesture {};
+        const auto type = static_cast<uint16_t>(
+            event.type == UiEvent::Type::BeginEdit ? CLAP_EVENT_PARAM_GESTURE_BEGIN : CLAP_EVENT_PARAM_GESTURE_END);
+        gesture.header = { sizeof(gesture), 0, CLAP_CORE_EVENT_SPACE_ID, type, 0 };
+        gesture.param_id = cid;
+        out->try_push(out, &gesture.header);
+    }
+}
+
+void ClapPlugin::handleUiEvents(const clap_output_events* out)
+{
+    uiQueue_.receive([this, out](const UiEvent& event) {
+        switch (event.type) {
+        case UiEvent::Type::BeginEdit:
+        case UiEvent::Type::EndEdit:
+            tellHost(event, out);
+            break;
+        case UiEvent::Type::Value:
+            applyClapParam(static_cast<clap_id>(event.param), event.value);
+            tellHost(event, out);
+            break;
+        case UiEvent::Type::Action:
+            core_->triggerAction(event.action);
+            break;
+        case UiEvent::Type::ResetTempo:
+            core_->resetTempoToBeat();
+            break;
+        }
+    });
 }
 
 } // namespace batteur::clap

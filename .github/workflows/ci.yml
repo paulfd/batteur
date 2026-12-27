@@ -36,12 +36,16 @@ jobs:
           test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
           uname -m
           apt-get update
-          apt-get install -y --no-install-recommends build-essential cmake ninja-build git ca-certificates
+          apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build git ca-certificates pkg-config \
+            libx11-dev libxrandr-dev libxcursor-dev libxcb-present-dev \
+            libdbus-1-dev libfontconfig1-dev libasound2-dev \
+            mesa-vulkan-drivers xvfb xauth
       - name: Install validator dependencies (amd64)
         if: matrix.arch == 'amd64'
         run: |
           apt-get install -y --no-install-recommends \
-            curl meson pkg-config liblilv-dev lv2-dev libelf-dev libcurl4-openssl-dev
+            curl meson liblilv-dev lv2-dev libelf-dev libcurl4-openssl-dev
       - uses: actions/checkout@v4
       - name: Set CPM cache path
         run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
@@ -49,7 +53,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/cpm-cache
-          key: cpm-Linux-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake') }}
+          key: cpm-Linux-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake', 'cmake/patches/*') }}
       - name: Configure
         run: |
           cmake --preset linux-ci \
@@ -58,10 +62,12 @@ jobs:
         run: cmake --build --preset linux-ci-release --parallel 2
       - name: Test
         run: ctest --preset linux-ci-release
-      - name: Check plugin dependencies
+      - name: Check plugin and standalone dependencies
         env:
           MAX_SYSTEM: '2.36'
-        run: scripts/check-dependencies.sh build/linux-ci/batteur.lv2 build/linux-ci/batteur.clap
+        run: scripts/check-dependencies.sh build/linux-ci/batteur.lv2 build/linux-ci/batteur.clap build/linux-ci/batteur
+      - name: Smoke-test standalone window
+        run: xvfb-run -a scripts/check-standalone.sh build/linux-ci/batteur
       - name: Build and run lv2lint (amd64)
         if: matrix.arch == 'amd64'
         run: |
@@ -88,7 +94,7 @@ jobs:
       - name: Validate CLAP (amd64)
         if: matrix.arch == 'amd64'
         run: |
-          "${{ runner.temp }}/clap-validator/target/release/clap-validator" validate --only-failed build/linux-ci/batteur.clap
+          xvfb-run -a "${{ runner.temp }}/clap-validator/target/release/clap-validator" validate --only-failed build/linux-ci/batteur.clap
 
   linux-offline:
     name: Linux Debian Bookworm (amd64, offline)
@@ -99,7 +105,10 @@ jobs:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends build-essential cmake ninja-build git ca-certificates
+          apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build git ca-certificates pkg-config \
+            libx11-dev libxrandr-dev libxcursor-dev libxcb-present-dev \
+            libdbus-1-dev libfontconfig1-dev libasound2-dev
       - uses: actions/checkout@v4
       - name: Set CPM cache path
         run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
@@ -108,7 +117,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/cpm-cache
-          key: cpm-Linux-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake') }}
+          key: cpm-Linux-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake', 'cmake/patches/*') }}
       - name: Populate CPM cache on miss
         if: steps.cpm-cache.outputs.cache-hit != 'true'
         run: cmake -S . -B "${{ runner.temp }}/cpm-warm" -DBATTEUR_DOWNLOAD_DEPENDENCIES_ONLY=ON
@@ -128,7 +137,10 @@ jobs:
       - name: Install dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends build-essential cmake ninja-build git ca-certificates
+          apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build git ca-certificates pkg-config \
+            libx11-dev libxrandr-dev libxcursor-dev libxcb-present-dev \
+            libdbus-1-dev libfontconfig1-dev libasound2-dev
       - uses: actions/checkout@v4
       - name: Set CPM cache path
         run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
@@ -136,7 +148,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/cpm-cache
-          key: cpm-Linux-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake') }}
+          key: cpm-Linux-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake', 'cmake/patches/*') }}
       - name: Build and install batteur
         run: |
           cmake --preset linux-ci -DBATTEUR_EXAMPLES=OFF
@@ -186,16 +198,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/cpm-cache
-          key: cpm-Windows-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake') }}
+          key: cpm-Windows-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake', 'cmake/patches/*') }}
       - name: Configure
         run: cmake --preset windows-x64-ci
       - name: Build
         run: cmake --build --preset windows-x64-ci-release --parallel 2
       - name: Test
         run: ctest --preset windows-x64-ci-release
-      - name: Check plugin dependencies
+      - name: Check plugin and standalone dependencies
         shell: bash
-        run: scripts/check-dependencies.sh build/windows-x64-ci/batteur.lv2 build/windows-x64-ci/batteur.clap
+        run: scripts/check-dependencies.sh build/windows-x64-ci/batteur.lv2 build/windows-x64-ci/batteur.clap build/windows-x64-ci/batteur.exe
       - name: Cache clap-validator
         id: clap-validator
         uses: actions/cache@v4
@@ -227,15 +239,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/cpm-cache
-          key: cpm-macOS-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake') }}
+          key: cpm-macOS-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake', 'cmake/patches/*') }}
       - name: Configure
         run: cmake --preset macos-ci
       - name: Build
         run: cmake --build --preset macos-ci-release --parallel 2
       - name: Test
         run: ctest --preset macos-ci-release
-      - name: Check plugin dependencies
-        run: scripts/check-dependencies.sh build/macos-ci/batteur.lv2 build/macos-ci/batteur.clap
+      - name: Check plugin and standalone dependencies
+        run: scripts/check-dependencies.sh build/macos-ci/batteur.lv2 build/macos-ci/batteur.clap build/macos-ci/batteur.app
       - name: Cache clap-validator
         id: clap-validator
         uses: actions/cache@v4

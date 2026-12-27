@@ -1,7 +1,9 @@
 #pragma once
 
 #include "Core.h"
+#include "EditorHost.h"
 #include "Ids.h"
+#include "UiQueue.h"
 #include <array>
 #include <atomic>
 #include <clap/helpers/plugin.hh>
@@ -17,7 +19,7 @@ using ClapPluginBase = ::clap::helpers::Plugin<
     ::clap::helpers::MisbehaviourHandler::Ignore,
     ::clap::helpers::CheckingLevel::Minimal>;
 
-class ClapPlugin final : public ClapPluginBase, public plugin::Host {
+class ClapPlugin : public ClapPluginBase, public plugin::Host, public plugin::EditorHost {
 public:
     ClapPlugin(const clap_plugin_descriptor* desc, const clap_host* host);
     ~ClapPlugin() override;
@@ -65,6 +67,34 @@ public:
     bool implementsPresetLoad() const noexcept override { return true; }
     bool presetLoadFromLocation(uint32_t locationKind, const char* location, const char* loadKey) noexcept override;
 
+    // plugin::EditorHost
+    const char* formatName() const override { return "CLAP plugin"; }
+    const std::vector<plugin::BundledBeat>& bundledBeats() const override;
+    std::shared_ptr<const plugin::BeatInfo> beatInfo() const override;
+    plugin::BeatStatus beatStatus() const override;
+    plugin::PlaybackState playbackState() const override;
+    size_t drainHits(plugin::HitEvent* out, size_t maxCount) override;
+    bool hasParam(plugin::ParamId) const override { return true; }
+    float paramValue(plugin::ParamId id) const override;
+    void beginEdit(plugin::ParamId id) override;
+    void setParam(plugin::ParamId id, float value) override;
+    void endEdit(plugin::ParamId id) override;
+    void resetTempoToBeat() override;
+    void triggerAction(plugin::Action action) override;
+    void loadBundledBeat(std::string_view id) override;
+    void loadBeatFile(std::string_view path) override;
+    void cancelPendingBeat() override;
+
+    // --- Audio-thread / inactive helpers for standalone host ---
+    void disableHostSync() noexcept;
+    void triggerActionRt(plugin::Action action) noexcept { core_->triggerAction(action); }
+    void setTempoRt(float bpm) noexcept { applyClapParam(kParamTempo, static_cast<double>(bpm)); }
+    int activeBeatTimeDenomRt() const noexcept
+    {
+        const auto* info = core_->activeBeatInfo();
+        return (info && info->timeDenom > 0) ? info->timeDenom : 4;
+    }
+
 private:
     enum class OutputKind : uint8_t {
         NoteOn,
@@ -102,16 +132,23 @@ private:
 
     void applyClapParam(clap_id id, double value);
     void applyRestoredParams() noexcept;
+    void syncAdoptedTempo(const clap_output_events* out) noexcept;
     void handleEvent(const clap_event_header* event);
+    void handleUiEvents(const clap_output_events* out);
+    void requestUiFlush();
+    void tellHost(const UiEvent& event, const clap_output_events* out) const;
     void flushOutputEvents(const clap_output_events* out);
     void rebuildNoteNames();
     void enqueuePresetNotification(PresetNotification note);
     void finishBeatSelection(plugin::BeatOrigin origin, const std::string& idOrPath);
+    bool loadBeatFromUi(plugin::BeatOrigin origin, std::string_view idOrPath);
 
     std::array<std::atomic<double>, kClapParamCount> paramValues_ {};
     std::array<bool, 5> triggerPrev_ {}; // TriggerStart .. TriggerStopNow (audio thread)
     std::atomic<bool> paramsRestored_ { false };
     uint32_t blockOffset_ = 0; // audio thread
+
+    UiQueue uiQueue_;
 
     mutable std::mutex beatMetaMutex_;
     plugin::BeatOrigin savedOrigin_ = plugin::BeatOrigin::Bundled;
@@ -123,10 +160,14 @@ private:
     std::atomic<bool> retireDirty_ { false };
     std::atomic<bool> noteNameDirty_ { false };
     std::atomic<bool> stateDirty_ { false };
+    std::atomic<bool> tempoRescanDirty_ { false };
     std::mutex presetNotifyMutex_;
     std::vector<PresetNotification> presetNotifications_;
 
     std::unique_ptr<plugin::Core> core_;
 };
+
+/// Provided by batteur_clap (with Visage GUI when BATTEUR_CLAP_UI=ON, else headless ClapPlugin).
+ClapPlugin* createPluginInstance(const clap_plugin_descriptor* desc, const clap_host* host);
 
 } // namespace batteur::clap

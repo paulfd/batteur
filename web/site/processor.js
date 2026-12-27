@@ -158,6 +158,7 @@ class BatteurProcessor extends AudioWorkletProcessor {
   }
 
   accent(pressed) { this.module._engine_accent(pressed); }
+  playBreak() { this.module._engine_break(); }
   silence() { this.module._engine_silence(); }
   setTempo(bpm, nextBpm) { this.module._engine_set_tempo(bpm, nextBpm); }
 

@@ -14,9 +14,13 @@ set(CMAKE_C_VISIBILITY_PRESET hidden)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
-# Set Windows compatibility level to 7
+# Set Windows compatibility level to Windows 10 when building the editor, else 7
 if (WIN32)
-    add_compile_definitions(_WIN32_WINNT=0x601)
+    if (BATTEUR_BUILD_EDITOR)
+        add_compile_definitions(_WIN32_WINNT=0x0A00 _USE_MATH_DEFINES NOMINMAX)
+    else()
+        add_compile_definitions(_WIN32_WINNT=0x601)
+    endif()
 endif()
 
 # The variable CMAKE_SYSTEM_PROCESSOR is incorrect on Visual studio...
@@ -42,9 +46,14 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         add_compile_options(-msse2)
     endif()
 elseif (CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
-    add_compile_options(/Zc:__cplusplus)
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:/utf-8;/Zc:__cplusplus>")
     if(NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
         set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    endif()
+    if(CMAKE_MSVC_RUNTIME_LIBRARY MATCHES "DLL")
+        set(ABSL_MSVC_STATIC_RUNTIME OFF CACHE BOOL "" FORCE)
+    else()
+        set(ABSL_MSVC_STATIC_RUNTIME ON CACHE BOOL "" FORCE)
     endif()
 endif()
 
@@ -84,7 +93,7 @@ function(batteur_set_plugin_link_options TARGET)
                 target_link_options("${TARGET}" PRIVATE -static-libstdc++ -static-libgcc -Wl,--as-needed)
             endif()
         endif()
-        if(ARGC GREATER 1)
+        if(ARGC GREATER 1 AND NOT "${ARGV1}" STREQUAL "")
             target_link_options("${TARGET}" PRIVATE "-Wl,--version-script=${ARGV1}")
             set_property(TARGET "${TARGET}" APPEND PROPERTY LINK_DEPENDS "${ARGV1}")
         endif()
@@ -98,12 +107,15 @@ function (show_build_info_if_needed)
     if (CMAKE_PROJECT_NAME STREQUAL "batteur")
         message (STATUS "
 Project name:                  ${PROJECT_NAME}
+C++ standard:                  ${CMAKE_CXX_STANDARD} (20 for Visage UI targets)
 Build type:                    ${CMAKE_BUILD_TYPE}${CMAKE_CONFIGURATION_TYPES}
 Build processor:               ${BATTEUR_SYSTEM_PROCESSOR}
 Build as shared library:       ${BATTEUR_SHARED}
 Build using LTO:               ${BATTEUR_LTO_SUPPORTED} (plugins, Release)
-Build LV2 plug-in:             ${BATTEUR_LV2}
-Build CLAP plug-in:            ${BATTEUR_CLAP}
+Build LV2 plug-in:             ${BATTEUR_LV2} (MOD: ${BATTEUR_LV2_MOD}, UI: ${BATTEUR_LV2_UI})
+Build CLAP plug-in:            ${BATTEUR_CLAP} (UI: ${BATTEUR_CLAP_UI})
+Build standalone app:          ${BATTEUR_STANDALONE}
+Build render demo:             ${BATTEUR_RENDER}
 Build tests:                   ${BATTEUR_TESTS}
 Build tools:                   ${BATTEUR_TOOLS}
 Use system lv2:                ${BATTEUR_USE_SYSTEM_LV2}

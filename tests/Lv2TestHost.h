@@ -435,6 +435,16 @@ public:
         lv2_atom_forge_pad(&forge_, sizeof(atom) + size);
     }
 
+    void sendRawAtom(int64_t frame, const LV2_Atom* atom)
+    {
+        if (!atom)
+            return;
+
+        lv2_atom_forge_frame_time(&forge_, frame);
+        lv2_atom_forge_raw(&forge_, atom, sizeof(LV2_Atom) + atom->size);
+        lv2_atom_forge_pad(&forge_, sizeof(LV2_Atom) + atom->size);
+    }
+
     void run(uint32_t frames)
     {
         lv2_atom_forge_pop(&forge_, &inFrame_);

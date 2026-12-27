@@ -35,7 +35,7 @@ namespace {
             if (!host || !id || std::strcmp(id, kPluginId) != 0)
                 return nullptr;
 
-            return (new ClapPlugin(&kDescriptor, host))->clapPlugin();
+            return createPluginInstance(&kDescriptor, host)->clapPlugin();
         }
     };
 

@@ -1,20 +1,26 @@
-# Plugin UI seam (Visage)
+# Plugin & Standalone UI (Visage)
 
-This directory prepares the interface for the optional Visage-based plugin UI,
-modeled on [`sfztools/sfizz-ui`](https://github.com/sfztools/sfizz-ui)
-and visually inspired by the [web UI](../../web/site/).
+This directory implements the shared Visage-based UI used by the LV2 plugin,
+the CLAP plugin, and the standalone application, modeled on
+[`sfztools/sfizz-ui`](https://github.com/sfztools/sfizz-ui) and kept in lockstep
+with the [web UI](../../web/site/).
 
-The UI will depend only on `EditorHost` (`EditorHost.h`) and the value types in
+The UI depends only on `EditorHost` (`EditorHost.h`), optional
+`StandaloneSettings` (`StandaloneSettings.h`), and value types in
 `plugins/core/Types.h` / `plugins/core/BundledBeats.h`:
 
-- Circular bar dial: `BeatInfo::preview` (first bar of part 0), `PlaybackState::barPosition`,
-  and live hits drained from `EditorHost::drainHits()`.
-- Beat browser: `EditorHost::bundledBeats()` grouped by `BundledBeat::family`, plus
-  external `.json` / `.sty` / `.prs` files via `loadBeatFile()`.
-- Parts strip & status indicator: `BeatInfo::parts`, `PlaybackState::partIndex`,
-  `PlaybackState::fillIndex`, and `PlaybackState::status`.
-- Single-switch gesture pad, accent/break triggers, tempo controls, and DAW sync toggles:
-  `triggerAction()`, `beginEdit()` / `setParam()` / `endEdit()`.
+- **Circular bar dial** (`DialModel.h`, `Dial.cpp`): `BeatInfo::preview` (first bar of part 0),
+  `PlaybackState::barPosition`, sweeping trail, ring labels, and live hits drained from `EditorHost::drainHits()`.
+- **Beat browser** (`BeatBrowser.cpp`): `EditorHost::bundledBeats()` grouped by `BundledBeat::family`,
+  next-beat bar-line badge, click-active-to-cancel, plus external `.json` / `.sty` / `.prs` files via `loadBeatFile()`.
+- **Now panel** (`NowPanel.cpp`): beat title, tempo stepper/editor/slider, reset-to-beat-tempo icon,
+  tap tempo (`TapTempo.h`, `T`), and parts strip highlighting current & coming parts.
+- **Gesture switch bar** (`GestureLogic.h`, `SwitchBar.cpp`): main single-switch gesture pad (`Space`)
+  with press/hold/double-press legends and 300–750 ms amber hold sweep, accent crash (`A`), and
+  conditional break button (`B`, visible only when `BeatInfo::hasBreak` is true).
+- **Dialogs** (`Panels.cpp`): About & credits, MIDI pedal learn/clear (standalone), Audio device/buffer
+  settings (standalone), and Settings (UI zoom, transport/tempo sync, MIDI triggers/passthrough, output channel, accent note).
 
-In CLAP, `ClapPlugin` can implement `EditorHost` directly with thread-safe queues.
-In LV2, `Lv2Ui` will bridge `EditorHost` over `atom:eventTransfer` messages through the host.
+In CLAP, `ClapPlugin` implements `EditorHost` directly with lock-free queues (`UiQueue.h`).
+In LV2, `Lv2UiBridge` bridges `EditorHost` over `atom:eventTransfer` messages through the host.
+In standalone, `App` embeds `ClapPlugin` and additionally implements `StandaloneSettings`.
