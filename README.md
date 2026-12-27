@@ -295,7 +295,8 @@ With `BATTEUR_STANDALONE=ON` (needs CMake 3.23+; on Linux also `libx11-dev libxr
 libxcursor-dev libxcb-present-dev libdbus-1-dev libfontconfig1-dev libasound2-dev`),
 the standalone `batteur` executable is built from `plugins/standalone/`. It hosts
 `ClapPlugin` with `sfizz` (bundled AVL Drumkits Balanced kits copied next to the binary
-or into the `.app` bundle), `miniaudio`, `libremidi`, and the shared Visage UI.
+or into the `.app` bundle), `miniaudio`, `libremidi`, and the shared Visage UI. Its window
+has a fixed size, unlike the plug-ins which follow the one of their host.
 
 ```sh
 cmake --preset linux-ci

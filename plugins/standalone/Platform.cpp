@@ -4,6 +4,8 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
+#else
+#include <X11/Xlib.h>
 #endif
 
 namespace batteur::standalone::platform {
@@ -71,8 +73,26 @@ void showError(const std::string& message)
     MessageBoxW(nullptr, wide.c_str(), L"batteur", MB_OK | MB_ICONERROR);
 }
 
-void setUpWindow(void*)
+void setUpWindow(void* nativeWindow)
 {
+    const HWND window = static_cast<HWND>(nativeWindow);
+    RECT before {};
+    if (!window || !GetClientRect(window, &before))
+        return;
+
+    const LONG_PTR style = GetWindowLongPtrW(window, GWL_STYLE);
+    SetWindowLongPtrW(window, GWL_STYLE, style & ~static_cast<LONG_PTR>(WS_THICKFRAME | WS_MAXIMIZEBOX));
+    constexpr UINT kFlags = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+    SetWindowPos(window, nullptr, 0, 0, 0, 0, kFlags | SWP_NOSIZE);
+
+    // The borders are thinner now: keep the size of what is inside
+    RECT after {};
+    RECT outer {};
+    if (GetClientRect(window, &after) && GetWindowRect(window, &outer)) {
+        SetWindowPos(window, nullptr, 0, 0,
+            (outer.right - outer.left) + (before.right - after.right),
+            (outer.bottom - outer.top) + (before.bottom - after.bottom), kFlags);
+    }
 }
 
 #else // Linux
@@ -92,8 +112,30 @@ void showError(const std::string& message)
     std::cerr << "batteur: " << message << '\n';
 }
 
-void setUpWindow(void*)
+void setUpWindow(void* nativeWindow)
 {
+    const auto window = reinterpret_cast<::Window>(nativeWindow);
+    Display* display = window ? XOpenDisplay(nullptr) : nullptr;
+    if (!display)
+        return;
+
+    // Rather than equal minimum and maximum sizes, which would have to follow the scale of the screen
+    struct MotifHints {
+        unsigned long flags;
+        unsigned long functions;
+        unsigned long decorations;
+        long inputMode;
+        unsigned long status;
+    };
+    constexpr unsigned long kHasFunctions = 1ul << 0;
+    constexpr unsigned long kMove = 1ul << 2;
+    constexpr unsigned long kMinimize = 1ul << 3;
+    constexpr unsigned long kClose = 1ul << 5;
+    const MotifHints hints { kHasFunctions, kMove | kMinimize | kClose, 0, 0, 0 };
+    const Atom property = XInternAtom(display, "_MOTIF_WM_HINTS", False);
+    XChangeProperty(display, window, property, property, 32, PropModeReplace,
+        reinterpret_cast<const unsigned char*>(&hints), 5);
+    XCloseDisplay(display);
 }
 
 #endif
