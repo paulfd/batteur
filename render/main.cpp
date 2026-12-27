@@ -8,7 +8,7 @@
 #include "BeatDescription.h"
 
 #include <cxxopts.hpp>
-#include <sfizz.hpp>
+#include <sfizz.h>
 
 #include <algorithm>
 #include <cmath>
@@ -29,8 +29,12 @@ constexpr float silence { 1e-4f }; // -80 dB
 constexpr double maxTailSeconds { 10.0 };
 constexpr float peakLevel { 0.891f }; // -1 dB
 
+struct SynthDeleter {
+    void operator()(sfizz_synth_t* synth) const { sfizz_free(synth); }
+};
+
 /// Interleaved stereo audio of the performance, up to the end of the last sound
-std::vector<float> render(sfz::Sfizz& synth, const batteur_render::Performance& performance, double sampleRate)
+std::vector<float> render(sfizz_synth_t* synth, const batteur_render::Performance& performance, double sampleRate)
 {
     std::vector<float> audio;
     std::vector<float> left(blockSize);
@@ -44,12 +48,12 @@ std::vector<float> render(sfz::Sfizz& synth, const batteur_render::Performance& 
         for (; note != performance.notes.end() && note->time < blockStart + blockSize; ++note) {
             const auto delay = static_cast<int>(note->time - blockStart);
             if (note->velocity > 0.0f)
-                synth.hdNoteOn(delay, note->number, note->velocity);
+                sfizz_send_hd_note_on(synth, delay, note->number, note->velocity);
             else
-                synth.hdNoteOff(delay, note->number, 0.0f);
+                sfizz_send_hd_note_off(synth, delay, note->number, 0.0f);
         }
 
-        synth.renderBlock(channels, blockSize, 1);
+        sfizz_render_block(synth, channels, 2, blockSize);
         float peak = 0.0f;
         for (int i = 0; i < blockSize; ++i) {
             audio.push_back(left[i]);
@@ -63,7 +67,7 @@ std::vector<float> render(sfz::Sfizz& synth, const batteur_render::Performance& 
 }
 
 /// The notes of the performance that the instrument does not play
-std::set<int> findSilentNotes(sfz::Sfizz& synth, const batteur_render::Performance& performance)
+std::set<int> findSilentNotes(sfizz_synth_t* synth, const batteur_render::Performance& performance)
 {
     std::set<int> numbers;
     for (const auto& note : performance.notes)
@@ -74,13 +78,13 @@ std::set<int> findSilentNotes(sfz::Sfizz& synth, const batteur_render::Performan
     std::vector<float> right(blockSize);
     float* channels[2] = { left.data(), right.data() };
     for (const int number : numbers) {
-        synth.allSoundOff();
-        synth.hdNoteOn(0, number, 0.8f);
-        synth.renderBlock(channels, blockSize, 1);
-        if (synth.getNumActiveVoices() == 0)
+        sfizz_all_sound_off(synth);
+        sfizz_send_hd_note_on(synth, 0, number, 0.8f);
+        sfizz_render_block(synth, channels, 2, blockSize);
+        if (sfizz_get_num_active_voices(synth) == 0)
             silent.insert(number);
 
-        synth.hdNoteOff(0, number, 0.0f);
+        sfizz_send_hd_note_off(synth, 0, number, 0.0f);
     }
     return silent;
 }
@@ -160,12 +164,13 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    sfz::Sfizz synth;
-    synth.setSampleRate(static_cast<float>(sampleRate));
-    synth.setSamplesPerBlock(blockSize);
-    synth.setNumVoices(128);
-    synth.enableFreeWheeling();
-    if (!synth.loadSfzFile(sfzPath)) {
+    const std::unique_ptr<sfizz_synth_t, SynthDeleter> synthOwner { sfizz_create_synth() };
+    sfizz_synth_t* synth = synthOwner.get();
+    sfizz_set_sample_rate(synth, static_cast<float>(sampleRate));
+    sfizz_set_samples_per_block(synth, blockSize);
+    sfizz_set_num_voices(synth, 128);
+    sfizz_enable_freewheeling(synth);
+    if (!sfizz_load_file(synth, sfzPath.c_str())) {
         std::cerr << "Failed to load SFZ '" << sfzPath << "'\n";
         return 1;
     }
