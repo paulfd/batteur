@@ -93,6 +93,9 @@ Core::Core(Host& host)
 Core::~Core()
 {
     flushRetired();
+    delete readyBeat_.exchange(nullptr, std::memory_order_acq_rel);
+    delete active_;
+    active_ = nullptr;
 }
 
 std::shared_ptr<const BeatInfo> Core::buildBeatInfo(
@@ -277,10 +280,10 @@ void Core::handleAccentSwitch(bool pressed, int delay)
 
         uint8_t note = fallbackAccentNote_;
         float velocity = kDefaultAccentVelocity;
-        if (activeBeat_) {
+        if (active_ && active_->beat) {
             const int partIdx = player_.getPartIndex();
-            if (partIdx >= 0 && partIdx < static_cast<int>(activeBeat_->parts.size())) {
-                const auto& accent = activeBeat_->parts[partIdx].accent;
+            if (partIdx >= 0 && partIdx < static_cast<int>(active_->beat->parts.size())) {
+                const auto& accent = active_->beat->parts[partIdx].accent;
                 if (accent) {
                     note = accent->number;
                     velocity = accent->velocity;
@@ -552,13 +555,12 @@ bool Core::publishLoadResult(LoadResult& result)
         publishedStatus_.error.clear();
         publishedStatus_.serial = result.serial;
     }
-    {
-        std::lock_guard<std::mutex> readyLock(readyMutex_);
-        readyBeat_.beat = std::move(result.beat);
-        readyBeat_.info = std::move(result.info);
-        readyBeat_.serial = result.serial;
-        hasReady_.store(true, std::memory_order_release);
-    }
+    auto next = std::make_unique<ReadyBeat>();
+    next->beat = std::move(result.beat);
+    next->info = std::move(result.info);
+    next->serial = result.serial;
+    ReadyBeat* replaced = readyBeat_.exchange(next.release(), std::memory_order_acq_rel);
+    delete replaced;
     return true;
 }
 
@@ -617,66 +619,48 @@ void Core::work(const void* data, uint32_t size)
 
 bool Core::applyPendingReadyBeatInactive()
 {
-    const bool swapped = applyPendingReadyBeat(0, true);
+    flushRetired();
+    const bool swapped = applyPendingReadyBeat(0, false);
     flushRetired();
     return swapped;
 }
 
-bool Core::applyPendingReadyBeat(int delay, bool blocking)
+bool Core::applyPendingReadyBeat(int delay, bool scheduleRetire)
 {
-    if (!hasReady_.load(std::memory_order_acquire))
+    if (!readyBeat_.load(std::memory_order_acquire))
         return false;
 
-    std::unique_lock<std::mutex> readyLock(readyMutex_, std::defer_lock);
-    if (blocking)
-        readyLock.lock();
-    else if (!readyLock.try_lock())
-        return false;
+    const size_t rWrite = retireWrite_.load(std::memory_order_relaxed);
+    const size_t rRead = retireRead_.load(std::memory_order_acquire);
+    if (active_ && (rWrite - rRead >= kRetiredCapacity)) {
+        if (scheduleRetire)
+            scheduleTag(WorkTag::Retire);
 
-    if (!readyBeat_.beat) {
-        hasReady_.store(false, std::memory_order_release);
         return false;
     }
 
-    // Reserve a slot in retired_ before swapping so we never drop a shared_ptr
-    // to refcount 0 on the audio thread.
-    std::unique_lock<std::mutex> retireLock(retireMutex_, std::defer_lock);
-    if (blocking)
-        retireLock.lock();
-    else if (!retireLock.try_lock())
+    ReadyBeat* incoming = readyBeat_.exchange(nullptr, std::memory_order_acq_rel);
+    if (!incoming)
         return false;
 
-    if (retiredCount_ >= kRetiredCapacity)
-        return false;
-
-    auto oldBeat = std::move(activeBeat_);
-    auto oldInfo = std::move(activeInfo_);
-    activeBeat_ = std::move(readyBeat_.beat);
-    activeInfo_ = std::move(readyBeat_.info);
-    const uint32_t serial = readyBeat_.serial;
-    readyBeat_.serial = 0;
-    hasReady_.store(false, std::memory_order_release);
-
-    if (oldBeat || oldInfo) {
-        retiredBeats_[retiredCount_] = std::move(oldBeat);
-        retiredInfos_[retiredCount_] = std::move(oldInfo);
-        ++retiredCount_;
+    ReadyBeat* old = active_;
+    active_ = incoming;
+    if (old) {
+        retired_[rWrite % kRetiredCapacity] = old;
+        retireWrite_.store(rWrite + 1, std::memory_order_release);
     }
-
-    retireLock.unlock();
-    readyLock.unlock();
 
     flushActiveNotes(delay);
-    if (player_.loadBeatDescription(*activeBeat_)) {
+    if (active_->beat && player_.loadBeatDescription(*active_->beat)) {
         applyEffectiveTempo();
         lastPartIndex_ = player_.getPartIndex();
-        beatLoadSerial_.store(serial, std::memory_order_release);
+        beatLoadSerial_.store(active_->serial, std::memory_order_release);
         beatChanged_.store(true, std::memory_order_release);
         partChanged_.store(true, std::memory_order_release);
         publishPlaybackState();
     }
 
-    if (!blocking)
+    if (old && scheduleRetire)
         scheduleTag(WorkTag::Retire);
 
     return true;
@@ -684,25 +668,21 @@ bool Core::applyPendingReadyBeat(int delay, bool blocking)
 
 void Core::flushRetired()
 {
-    std::array<std::shared_ptr<const BeatDescription>, kRetiredCapacity> beats;
-    std::array<std::shared_ptr<const BeatInfo>, kRetiredCapacity> infos;
-    size_t count = 0;
-
-    {
-        std::lock_guard<std::mutex> lock(retireMutex_);
-        count = retiredCount_;
-        for (size_t i = 0; i < count; ++i) {
-            beats[i] = std::move(retiredBeats_[i]);
-            infos[i] = std::move(retiredInfos_[i]);
-        }
-        retiredCount_ = 0;
+    std::lock_guard<std::mutex> lock(retireFlushMutex_);
+    size_t rRead = retireRead_.load(std::memory_order_relaxed);
+    const size_t rWrite = retireWrite_.load(std::memory_order_acquire);
+    while (rRead != rWrite) {
+        ReadyBeat* old = retired_[rRead % kRetiredCapacity];
+        retired_[rRead % kRetiredCapacity] = nullptr;
+        ++rRead;
+        retireRead_.store(rRead, std::memory_order_release);
+        delete old;
     }
-    // Destroyed outside the lock.
 }
 
 void Core::process(int frames)
 {
-    applyPendingReadyBeat(0, false);
+    applyPendingReadyBeat(0, true);
 
     if (frames > 0) {
         mainHoldSamples_ += frames;

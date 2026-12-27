@@ -70,7 +70,7 @@ public:
     bool applyPendingReadyBeatInactive();
 
     // --- Audio-thread lock-free beat info (valid until next process() call) ---
-    const BeatInfo* activeBeatInfo() const noexcept { return activeInfo_.get(); }
+    const BeatInfo* activeBeatInfo() const noexcept { return active_ ? active_->info.get() : nullptr; }
 
     // --- Thread-safe state inspection ---
     std::shared_ptr<const BeatInfo> beatInfo() const;
@@ -114,7 +114,7 @@ private:
         const BeatDescription& beat, BeatOrigin origin, const std::string& idOrPath);
     LoadResult executeLoad(const LoadRequest& request) const;
     bool publishLoadResult(LoadResult& result);
-    bool applyPendingReadyBeat(int delay, bool blocking);
+    bool applyPendingReadyBeat(int delay, bool scheduleRetire);
     void flushRetired();
     void flushActiveNotes(int delay);
     void handleAction(Action action, int delay);
@@ -129,9 +129,8 @@ private:
     Host& host_;
     Player player_;
 
-    // Owned by the audio thread (never dropped to refcount 0 on the audio thread).
-    std::shared_ptr<const BeatDescription> activeBeat_;
-    std::shared_ptr<const BeatInfo> activeInfo_;
+    // Owned by the audio thread (never deleted on the audio thread).
+    ReadyBeat* active_ = nullptr;
 
     // Published snapshot for non-RT threads (UI, Midnam, InlineDisplay, save).
     mutable std::mutex infoMutex_;
@@ -146,17 +145,15 @@ private:
     // Serializes worker/main-thread parsing so rapid loads stay ordered.
     std::mutex loadMutex_;
 
-    // Completed load handoff (non-RT thread -> audio thread via try_to_lock).
-    std::mutex readyMutex_;
-    ReadyBeat readyBeat_;
-    std::atomic<bool> hasReady_ { false };
+    // Completed load handoff (non-RT thread -> audio thread, lock-free atomic swap).
+    std::atomic<ReadyBeat*> readyBeat_ { nullptr };
 
-    // Retired objects (audio thread -> worker thread for deallocation).
+    // Retired objects (audio thread SPSC producer -> non-RT thread consumer).
     static constexpr size_t kRetiredCapacity = 16;
-    std::mutex retireMutex_;
-    std::array<std::shared_ptr<const BeatDescription>, kRetiredCapacity> retiredBeats_;
-    std::array<std::shared_ptr<const BeatInfo>, kRetiredCapacity> retiredInfos_;
-    size_t retiredCount_ = 0;
+    std::array<ReadyBeat*, kRetiredCapacity> retired_ {};
+    std::atomic<size_t> retireWrite_ { 0 };
+    std::atomic<size_t> retireRead_ { 0 };
+    std::mutex retireFlushMutex_; // non-RT threads only
 
     // Live hit queue (audio thread -> UI).
     HitQueue hitQueue_;
