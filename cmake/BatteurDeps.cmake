@@ -152,8 +152,9 @@ macro(batteur_add_patched_package NAME REPOSITORY VERSION)
 endmacro()
 
 # 5. Standalone app and render demo (BATTEUR_STANDALONE, BATTEUR_RENDER):
-#    sfizz renders the SFZ drum kit (pinned to sfizz-ui's commit for static FLAC
-#    decoding without external libsndfile), miniaudio plays audio / writes WAV.
+#    sfizz renders the SFZ drum kit (pinned to a commit of develop, for the C
+#    API of 2.0 and static FLAC decoding without external libsndfile),
+#    miniaudio plays audio / writes WAV.
 if(BATTEUR_STANDALONE OR BATTEUR_RENDER OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
     if(NOT BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY AND CMAKE_VERSION VERSION_LESS "3.23")
         message(FATAL_ERROR
@@ -226,7 +227,7 @@ if(BATTEUR_STANDALONE OR BATTEUR_RENDER OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
     set(_saved_enable_lto "${ENABLE_LTO}")
     CPMAddPackage(
         NAME sfizz
-        URL "https://github.com/sfztools/sfizz/archive/00edc1ef73601dfc7b34dbb4dd25ce60e97a7042.tar.gz"
+        URL "https://github.com/sfztools/sfizz/archive/ecef627bc96b5d283451d65de6a2a8c66fd9593b.tar.gz"
         EXCLUDE_FROM_ALL YES
         SYSTEM YES
         DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}

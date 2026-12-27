@@ -193,10 +193,15 @@ EMSCRIPTEN_KEEPALIVE void engine_use_kit()
 EMSCRIPTEN_KEEPALIVE const char* engine_missing_files()
 {
     engine.text.clear();
-    const int count = static_cast<int>(sfizz_get_num_missing_files(engine.next));
-    for (int i = 0; i < count; ++i) {
-        engine.text += sfizz_get_missing_file(engine.next, i);
-        engine.text += '\n';
+    sfizz_value_t count = sfizz_value_int(0);
+    sfizz_query_instrument(engine.next, "/num_missing_files", &count);
+    for (int i = 0; i < count.i; ++i) {
+        sfizz_value_t file;
+        const std::string path = "/missing_file" + std::to_string(i);
+        if (sfizz_query_instrument(engine.next, path.c_str(), &file) && file.type == 's') {
+            engine.text += file.s;
+            engine.text += '\n';
+        }
     }
 
     return engine.text.c_str();

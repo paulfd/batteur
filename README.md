@@ -246,7 +246,7 @@ With plugin UIs (`BATTEUR_LV2_UI=ON` or `BATTEUR_CLAP_UI=ON`) or `BATTEUR_STANDA
 
 With `BATTEUR_STANDALONE=ON` (requires CMake 3.23+) or `BATTEUR_RENDER=ON`:
 
-- [sfizz](https://github.com/sfztools/sfizz) (pinned to `sfizz-ui`'s commit for static FLAC decoding) — SFZ synth rendering the drum sounds
+- [sfizz](https://github.com/sfztools/sfizz) (pinned to a commit of `develop`, for the C API of 2.0 and static FLAC decoding) — SFZ synth rendering the drum sounds
 - [miniaudio 0.11.26](https://github.com/mackron/miniaudio) — audio output and WAV writing
 - [cxxopts v3.2.1](https://github.com/jarro2783/cxxopts/tree/v3.2.1) — command-line parsing
 - [libremidi v5.4.3](https://github.com/celtera/libremidi) (`BATTEUR_STANDALONE=ON` only) — hardware MIDI input

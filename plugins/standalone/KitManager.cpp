@@ -132,17 +132,17 @@ void KitManager::prepare(double sampleRate)
 
     const float rate = static_cast<float>(sampleRate_.load(std::memory_order_relaxed));
     if (active_ && active_->synth) {
-        active_->synth->setSampleRate(rate);
-        active_->synth->setSamplesPerBlock(kMaxBlockFrames);
+        sfizz_set_sample_rate(active_->synth.get(), rate);
+        sfizz_set_samples_per_block(active_->synth.get(), kMaxBlockFrames);
     }
     if (previous_ && previous_->synth) {
-        previous_->synth->setSampleRate(rate);
-        previous_->synth->setSamplesPerBlock(kMaxBlockFrames);
+        sfizz_set_sample_rate(previous_->synth.get(), rate);
+        sfizz_set_samples_per_block(previous_->synth.get(), kMaxBlockFrames);
     }
     if (SynthSlot* staged = ready_.exchange(nullptr, std::memory_order_acq_rel)) {
         if (staged->synth) {
-            staged->synth->setSampleRate(rate);
-            staged->synth->setSamplesPerBlock(kMaxBlockFrames);
+            sfizz_set_sample_rate(staged->synth.get(), rate);
+            sfizz_set_samples_per_block(staged->synth.get(), kMaxBlockFrames);
         }
         SynthSlot* expected = nullptr;
         if (!ready_.compare_exchange_strong(expected, staged, std::memory_order_acq_rel))
@@ -244,18 +244,18 @@ void KitManager::workerLoop()
         flushRetired();
 
         auto slot = std::make_unique<SynthSlot>();
-        slot->synth = std::make_unique<sfz::Sfizz>();
-        slot->synth->setSampleRate(static_cast<float>(req.sampleRate));
-        slot->synth->setSamplesPerBlock(kMaxBlockFrames);
+        slot->synth.reset(sfizz_create_synth());
+        sfizz_set_sample_rate(slot->synth.get(), static_cast<float>(req.sampleRate));
+        sfizz_set_samples_per_block(slot->synth.get(), kMaxBlockFrames);
 
-        const bool ok = slot->synth->loadSfzFile(req.path);
+        const bool ok = sfizz_load_file(slot->synth.get(), req.path.c_str());
         if (!ok) {
             std::lock_guard<std::mutex> lock(metaMutex_);
             lastError_ = "Could not load " + platform::pathToUtf8(platform::utf8ToPath(req.path).filename());
         } else {
             const double latestRate = sampleRate_.load(std::memory_order_acquire);
             if (latestRate != req.sampleRate)
-                slot->synth->setSampleRate(static_cast<float>(latestRate));
+                sfizz_set_sample_rate(slot->synth.get(), static_cast<float>(latestRate));
 
             SynthSlot* old = ready_.exchange(slot.release(), std::memory_order_acq_rel);
             delete old;
@@ -301,13 +301,13 @@ void KitManager::flushRetired()
 void KitManager::noteOn(int delay, uint8_t key, float velocity) noexcept
 {
     if (active_ && active_->synth)
-        active_->synth->hdNoteOn(delay, key, velocity);
+        sfizz_send_hd_note_on(active_->synth.get(), delay, key, velocity);
 }
 
 void KitManager::noteOff(int delay, uint8_t key) noexcept
 {
     if (active_ && active_->synth)
-        active_->synth->hdNoteOff(delay, key, 0.0f);
+        sfizz_send_hd_note_off(active_->synth.get(), delay, key, 0.0f);
 }
 
 void KitManager::renderBlock(float* left, float* right, int frames) noexcept
@@ -317,7 +317,7 @@ void KitManager::renderBlock(float* left, float* right, int frames) noexcept
     const bool silence = silenceRequested_.exchange(false, std::memory_order_acq_rel);
     if (active_ && active_->synth) {
         float* bufs[2] = { left, right };
-        active_->synth->renderBlock(bufs, static_cast<size_t>(frames), 1);
+        sfizz_render_block(active_->synth.get(), bufs, 2, frames);
     } else {
         std::fill_n(left, frames, 0.0f);
         std::fill_n(right, frames, 0.0f);
@@ -325,12 +325,12 @@ void KitManager::renderBlock(float* left, float* right, int frames) noexcept
 
     if (previous_ && previous_->synth) {
         float* tailBufs[2] = { tailL_.data(), tailR_.data() };
-        previous_->synth->renderBlock(tailBufs, static_cast<size_t>(frames), 1);
+        sfizz_render_block(previous_->synth.get(), tailBufs, 2, frames);
         for (int i = 0; i < frames; ++i) {
             left[i] += tailL_[static_cast<size_t>(i)];
             right[i] += tailR_[static_cast<size_t>(i)];
         }
-        if (previous_->synth->getNumActiveVoices() == 0 && retired_.push(previous_))
+        if (sfizz_get_num_active_voices(previous_->synth.get()) == 0 && retired_.push(previous_))
             previous_ = nullptr;
     }
 
@@ -342,10 +342,10 @@ void KitManager::renderBlock(float* left, float* right, int frames) noexcept
             right[i] *= gain;
         }
         if (active_ && active_->synth)
-            active_->synth->allSoundOff();
+            sfizz_all_sound_off(active_->synth.get());
 
         if (previous_ && previous_->synth)
-            previous_->synth->allSoundOff();
+            sfizz_all_sound_off(previous_->synth.get());
     } else {
         const float target = targetVolume_.load(std::memory_order_relaxed);
         const float step = (target - currentVolume_) / static_cast<float>(std::max(1, frames));

@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
-#include <sfizz.hpp>
+#include <sfizz.h>
 #include <string>
 #include <thread>
 #include <vector>
@@ -19,7 +19,7 @@ namespace batteur::standalone {
  * @brief Manages the 4 bundled AVL Drumkits Balanced SFZs and custom SFZ loading.
  *
  * Loads SFZ instruments on a dedicated background thread into a staging
- * `sfz::Sfizz` instance, swaps onto the audio thread atomically without blocking,
+ * sfizz synth, swaps onto the audio thread atomically without blocking,
  * and rings out the previous kit until its active voices reach zero.
  */
 class KitManager {
@@ -62,8 +62,12 @@ public:
     void flushRetired();
 
 private:
+    struct SynthDeleter {
+        void operator()(sfizz_synth_t* synth) const noexcept { sfizz_free(synth); }
+    };
+
     struct SynthSlot {
-        std::unique_ptr<sfz::Sfizz> synth;
+        std::unique_ptr<sfizz_synth_t, SynthDeleter> synth;
     };
 
     struct LoadReq {
