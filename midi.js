@@ -8,6 +8,7 @@ const DEVICE_KEY = 'batteur.midi.device'; // Exists once the visitor has connect
 const DEFAULT_MAPPINGS = {
   main: { type: 'cc', number: 64, channel: null }, // The usual sustain pedal
   accent: null,
+  break: null,
   tap: null,
 };
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];

@@ -14,8 +14,8 @@ const KITS = {
 const STATUS = ['Ready', 'Intro', 'Playing', 'Fill', 'Moving on', 'Ending'];
 const [STOPPED, , PLAYING, FILL, NEXT, ENDING] = STATUS.keys();
 const HOLD = 750; // To move to the next part, in milliseconds, as in the LV2 plug-in
-const CONTROLS = { main: 'Main switch', accent: 'Accent switch', tap: 'Tap tempo' };
-const KEYS = { Space: 'main', KeyA: 'accent', KeyT: 'tap' };
+const CONTROLS = { main: 'Main switch', accent: 'Accent switch', break: 'Break switch', tap: 'Tap tempo' };
+const KEYS = { Space: 'main', KeyA: 'accent', KeyB: 'break', KeyT: 'tap' };
 const LONGEST_TAP = 2000; // Between two taps, in milliseconds
 const FAMILIES = {
   'Funk and hip-hop': ['Funk', 'Hip-Hop'],
@@ -144,6 +144,7 @@ function showGestures() {
   $('main-hint').hidden = playing;
   $('gestures').hidden = !playing || moves;
   $('hold').hidden = beat.parts.length === 1;
+  $('break').hidden = !beat.hasBreak;
   for (const [id, itsStatus] of [['press', FILL], ['hold', NEXT], ['twice', ENDING]])
     $(id).classList.toggle('recognized', status === itsStatus);
 
@@ -304,6 +305,9 @@ const waiting = new Set(); // To play when the audio is ready
 
 let holdTimer;
 function onSwitch(control, down, time) {
+  if (down && control === 'break' && !beat?.hasBreak)
+    return;
+
   if (pressed.has(control) === down)
     return;
 
@@ -352,7 +356,10 @@ function onSwitch(control, down, time) {
 function press(control, down) {
   if (control === 'main')
     engine.send(down ? 'pressMain' : 'releaseMain');
-  else
+  else if (control === 'break') {
+    if (down)
+      engine.send('playBreak');
+  } else
     engine.send('accent', down);
 }
 
