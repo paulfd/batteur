@@ -90,6 +90,16 @@ struct MainSwitchView {
     }
 };
 
+/// How long the main switch has been held, whether from this window, a MIDI pedal or the host.
+/// The presses from this window show right away, before the audio thread reports them.
+inline double mainHeldSeconds(bool pressedHere, double heldHere, const plugin::PlaybackState& state) noexcept
+{
+    if (pressedHere)
+        return std::max(0.0, heldHere);
+
+    return state.mainHeld ? static_cast<double>(state.mainHoldProgress) * kHoldTotalSec : 0.0;
+}
+
 inline MainSwitchView computeMainSwitchView(
     plugin::Status status,
     int partIndex,

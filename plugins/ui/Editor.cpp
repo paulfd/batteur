@@ -245,17 +245,13 @@ namespace {
         void wireCallbacks()
         {
             header_.onAbout = [this] {
-                overlay_.showDialog(
-                    createAboutDialog(beatInfo_, host_.bundledBeats().size(), scale_, [this] { overlay_.close(); }),
-                    560.0f * scale_, 380.0f * scale_);
+                showFittedDialog(createAboutDialog(beatInfo_, host_.bundledBeats().size(), scale_, [this] { overlay_.close(); }));
             };
             header_.onMidi = [this] {
                 if (!standalone_)
                     return;
 
-                overlay_.showDialog(
-                    createMidiDialog(*standalone_, overlay_, scale_, [this] { overlay_.close(); }),
-                    560.0f * scale_, 440.0f * scale_);
+                showFittedDialog(createMidiDialog(*standalone_, overlay_, scale_, [this] { overlay_.close(); }));
             };
             header_.onAudio = [this] {
                 if (!standalone_)
@@ -326,6 +322,13 @@ namespace {
             switchBar_.onMain = [this](bool down) { handleSwitch(plugin::ParamId::MainSwitch, mainPressed_, down); };
             switchBar_.onAccent = [this](bool down) { handleSwitch(plugin::ParamId::AccentSwitch, accentPressed_, down); };
             switchBar_.onBreak = [this](bool down) { handleSwitch(plugin::ParamId::BreakSwitch, breakPressed_, down); };
+        }
+
+        void showFittedDialog(std::unique_ptr<DialogFrame> dialog)
+        {
+            const float w = 560.0f * scale_;
+            const float h = dialog->preferredHeight(w, dpiScale());
+            overlay_.showDialog(std::move(dialog), w, h);
         }
 
         void handleSwitch(plugin::ParamId id, bool& state, bool down)
@@ -528,16 +531,17 @@ namespace {
             dial_.setCenterText(webStatusLabel(pb.status), sub);
             dial_.tick(now);
 
-            const double heldSec = mainPressed_ ? std::max(0.0, now - mainDownTime_) : 0.0;
+            const bool mainHeld = mainPressed_ || pb.mainHeld;
+            const double heldSec = mainHeldSeconds(mainPressed_, now - mainDownTime_, pb);
             const std::vector<plugin::PartInfo> emptyParts;
             const auto& parts = beatInfo_ ? beatInfo_->parts : emptyParts;
-            const auto mainView = computeMainSwitchView(pb.status, pb.partIndex, parts, mainPressed_, heldSec);
+            const auto mainView = computeMainSwitchView(pb.status, pb.partIndex, parts, mainHeld, heldSec);
 
             nowPanel_.setPlayback(pb, mainView.comingPartIndex, tempoSynced);
             beatBrowser_.setStatus(beatStatus_, playing);
             soundOrSync_.refresh();
             switchBar_.updateState(pb.status, pb.partIndex, parts,
-                beatInfo_ && beatInfo_->hasBreak, mainPressed_, accentPressed_, breakPressed_, heldSec);
+                beatInfo_ && beatInfo_->hasBreak, mainHeld, accentPressed_, breakPressed_, heldSec);
 
             if (overlay_.isOpen())
                 overlay_.refreshDialog();

@@ -43,7 +43,8 @@ public:
     void setHoverBg(uint32_t color);
     void setEnabled(bool enabled);
     void setScale(float scale) { scale_ = scale; }
-    float preferredWidth() const;
+    float preferredWidth() const { return preferredWidth(!keyCap_.empty()); }
+    float preferredWidth(bool withKeyCap) const;
 
     std::function<void()> onClick;
     std::function<void(bool down)> onPress;
@@ -68,6 +69,12 @@ protected:
     bool visualPressed_ = false;
     uint32_t textColor_ = theme::kText;
     uint32_t hoverBg_ = theme::kRaised;
+};
+
+/// The arrow of web/site/index.html, which the font does not have
+class ResetButton final : public OutlineButton {
+protected:
+    void draw(visage::Canvas& canvas) override;
 };
 
 class RangeSlider : public visage::Frame {
@@ -169,12 +176,15 @@ public:
     void setScale(float scale);
     void setOnClose(std::function<void()> cb) { onClose_ = std::move(cb); }
     virtual void refresh() { }
+    /// Height that shows all the content at this width, or 0 when it does not depend on the content
+    virtual float preferredHeight(float width, float dpiScale) const;
     virtual void onDismiss() { }
 
 protected:
     void draw(visage::Canvas& canvas) override;
     void resized() override;
     void mouseDown(const visage::MouseEvent&) override { } // consume clicks inside dialog
+    float footerHeight() const noexcept { return 76.0f * scale_; } // Close button and the margins around it
 
     std::string title_;
     float scale_ = 1.0f;

@@ -218,24 +218,72 @@ namespace {
             setScale(scale);
         }
 
+        float preferredHeight(float width, float dpiScale) const override
+        {
+            return kTop * scale_ + paintContent(nullptr, 0.0f, width - 48.0f * scale_, dpiScale) + footerHeight();
+        }
+
     protected:
         void draw(Canvas& canvas) override
         {
             DialogFrame::draw(canvas);
-            const Font body = makeFont(Weight::Regular, 14.0f * scale_, canvas.dpiScale());
-            const Font bold = makeFont(Weight::SemiBold, 14.0f * scale_, canvas.dpiScale());
+            const float top = kTop * scale_;
+            const float viewH = std::max(0.0f, height() - top - footerHeight());
+            const float contentW = width() - 48.0f * scale_;
+
+            // The dialog fits its content, unless the window is too small
+            canvas.saveState();
+            canvas.trimClampBounds(0.0f, top, width(), viewH);
+            const float contentH = paintContent(&canvas, top - scroll_, contentW, canvas.dpiScale());
+            canvas.restoreState();
+
+            maxScroll_ = std::max(0.0f, contentH - viewH);
+            if (maxScroll_ > 1.0f && viewH > 0.0f) {
+                const float thumbH = std::max(28.0f * scale_, viewH * viewH / contentH);
+                const float thumbY = top + (viewH - thumbH) * std::min(1.0f, scroll_ / maxScroll_);
+                canvas.setColor(theme::kGroove);
+                canvas.roundedRectangle(width() - 12.0f * scale_, thumbY, 4.5f * scale_, thumbH, 2.0f * scale_);
+            }
+        }
+
+        bool mouseWheel(const visage::MouseEvent& event) override
+        {
+            scroll_ = std::clamp(scroll_ - event.wheel_delta_y * 28.0f * scale_, 0.0f, maxScroll_);
+            redraw();
+            return true;
+        }
+
+        void resized() override
+        {
+            DialogFrame::resized();
+            scroll_ = 0.0f;
+        }
+
+    private:
+        static constexpr float kTop = 62.0f;
+
+        /// Returns the height of the text, and only measures it without a canvas.
+        float paintContent(Canvas* canvas, float top, float maxW, float dpiScale) const
+        {
+            const Font body = makeFont(Weight::Regular, 14.0f * scale_, dpiScale);
+            const Font bold = makeFont(Weight::SemiBold, 14.0f * scale_, dpiScale);
             const float x = 24.0f * scale_;
-            const float maxW = width() - 48.0f * scale_;
-            float y = 62.0f * scale_;
+            const float lineH = 20.0f * scale_;
+            const float gap = 10.0f * scale_;
+            float y = top;
 
             auto drawParagraph = [&](const std::string& text, uint32_t color = theme::kSoft, bool semi = false) {
-                canvas.setColor(color);
                 const Font& f = semi ? bold : body;
+                if (canvas)
+                    canvas->setColor(color);
+
                 for (const auto& line : wrapText(text, f, maxW)) {
-                    canvas.text(line, f, Font::kLeft, x, y, maxW, 20.0f * scale_);
-                    y += 20.0f * scale_;
+                    if (canvas)
+                        canvas->text(line, f, Font::kLeft, x, y, maxW, lineH);
+
+                    y += lineH;
                 }
-                y += 10.0f * scale_;
+                y += gap;
             };
 
             drawParagraph("Pick a beat, press the switch, and play along: it brings the fills, the changes and the ending when you ask.", theme::kText);
@@ -259,11 +307,13 @@ namespace {
                 if (!beat_->comment.empty())
                     drawParagraph(beat_->comment);
             }
+            return y - gap - top;
         }
 
-    private:
         std::shared_ptr<const plugin::BeatInfo> beat_;
         size_t numBeats_ = 0;
+        float scroll_ = 0.0f;
+        float maxScroll_ = 0.0f;
     };
 
     class MidiDialog final : public DialogFrame {
@@ -312,6 +362,13 @@ namespace {
         ~MidiDialog() override { standalone_.cancelMidiLearn(); }
 
         void onDismiss() override { standalone_.cancelMidiLearn(); }
+
+        float preferredHeight(float width, float dpiScale) const override
+        {
+            const Font f = makeFont(Weight::Regular, 14.0f * scale_, dpiScale);
+            const auto lines = wrapText(kNote, f, width - 48.0f * scale_);
+            return kNoteTop * scale_ + static_cast<float>(lines.size()) * kNoteLineH * scale_ + footerHeight();
+        }
 
         void refresh() override
         {
@@ -372,8 +429,8 @@ namespace {
             const float x = 24.0f * scale_;
             deviceSelect_.setBounds(x, 86.0f * scale_, 320.0f * scale_, 36.0f * scale_);
 
-            float y = 144.0f * scale_;
-            const float rowH = 44.0f * scale_;
+            float y = kRowsTop * scale_;
+            const float rowH = kRowH * scale_;
             const float right = width() - 24.0f * scale_;
             for (size_t i = 0; i < 4; ++i) {
                 const float clearW = 70.0f * scale_;
@@ -394,8 +451,8 @@ namespace {
             canvas.setColor(theme::kSoft);
             canvas.text("Input", lf, Font::kLeft, x, 64.0f * scale_, 160.0f * scale_, 20.0f * scale_);
 
-            float y = 144.0f * scale_;
-            const float rowH = 44.0f * scale_;
+            float y = kRowsTop * scale_;
+            const float rowH = kRowH * scale_;
             for (size_t i = 0; i < 4; ++i) {
                 canvas.setColor(theme::kGroove);
                 canvas.rectangle(x, y, width() - 48.0f * scale_, 1.0f * scale_);
@@ -415,12 +472,23 @@ namespace {
             canvas.setColor(theme::kSoft);
             canvas.text(last.empty() ? "Waiting for a message." : ("Last message: " + last),
                 lf, Font::kLeft, x, y + 10.0f * scale_, width() - 48.0f * scale_, 22.0f * scale_);
-            const std::string note = "To hold the switch, the pedal must send a message when released (momentary mode).";
-            canvas.text(elideText(note, lf, width() - 48.0f * scale_),
-                lf, Font::kLeft, x, y + 36.0f * scale_, width() - 48.0f * scale_, 22.0f * scale_);
+
+            y = kNoteTop * scale_;
+            const float noteW = width() - 48.0f * scale_;
+            for (const auto& line : wrapText(kNote, lf, noteW)) {
+                canvas.text(line, lf, Font::kLeft, x, y, noteW, kNoteLineH * scale_);
+                y += kNoteLineH * scale_;
+            }
         }
 
     private:
+        static constexpr float kRowsTop = 144.0f;
+        static constexpr float kRowH = 44.0f;
+        static constexpr float kNoteTop = kRowsTop + 4.0f * kRowH + 40.0f;
+        static constexpr float kNoteLineH = 20.0f;
+        static constexpr const char* kNote = "To hold the switch, the pedal has to send a message when you release it too. "
+                                             "Set it to \u201cmomentary\u201d if it has the choice.";
+
         StandaloneSettings& standalone_;
         ModalOverlay& overlay_;
         SelectBox deviceSelect_;

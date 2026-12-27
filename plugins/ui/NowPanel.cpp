@@ -9,10 +9,17 @@ namespace batteur::ui {
 using visage::Canvas;
 using visage::Font;
 
+namespace {
+    // The quarter note before the tempo, and the space after it
+    constexpr float kNoteW = 7.0f;
+    constexpr float kNoteGap = 6.0f;
+    constexpr float kBpmFontSize = 18.0f;
+    constexpr float kBpmEditorMargin = 2.0f;
+} // namespace
+
 NowPanel::NowPanel()
     : slowerBtn_("\u2212")
     , quickerBtn_("+")
-    , resetBtn_("\u21ba")
     , tapBtn_("Tap", "T")
     , tempoSlider_(plugin::kMinTempo, plugin::kMaxTempo, 1.0f)
 {
@@ -23,7 +30,6 @@ NowPanel::NowPanel()
     quickerBtn_.setFontSize(18.0f);
     quickerBtn_.setTextColor(theme::kSoft);
     resetBtn_.setBordered(false);
-    resetBtn_.setFontSize(16.0f);
     resetBtn_.setTextColor(theme::kSoft);
 
     addChild(slowerBtn_);
@@ -35,7 +41,7 @@ NowPanel::NowPanel()
 
     bpmEditor_.setJustification(Font::kLeft);
     bpmEditor_.setBackgroundRounding(4.0f);
-    bpmEditor_.setFont(makeFont(Weight::SemiBold, 18.0f));
+    bpmEditor_.setFont(makeFont(Weight::SemiBold, kBpmFontSize));
     bpmEditor_.onEnterKey() += [this] { finishBpmEdit(true); };
     bpmEditor_.onEscapeKey() += [this] { finishBpmEdit(false); };
 
@@ -88,7 +94,8 @@ void NowPanel::setScale(float scale)
     resetBtn_.setScale(scale);
     tapBtn_.setScale(scale);
     tempoSlider_.setScale(scale);
-    bpmEditor_.setFont(makeFont(Weight::SemiBold, 18.0f * scale));
+    bpmEditor_.setFont(makeFont(Weight::SemiBold, kBpmFontSize * scale));
+    bpmEditor_.setMargin(kBpmEditorMargin * scale, 0.0f);
     resized();
     redraw();
 }
@@ -155,6 +162,9 @@ void NowPanel::beginBpmEdit()
     if (tempoSynced_)
         return;
 
+    const Layout l = computeLayout();
+    const float editorX = bpmTextX(l) - kBpmEditorMargin * scale_;
+    bpmEditor_.setBounds(editorX, l.tempoY + 4.0f * scale_, l.bpmBoxW - l.stepW - editorX, l.bpmRowH - 8.0f * scale_);
     editingBpm_ = true;
     bpmEditor_.setText(std::to_string(bpm_));
     bpmEditor_.setVisible(true);
@@ -186,7 +196,7 @@ void NowPanel::finishBpmEdit(bool commit)
     redraw();
 }
 
-NowPanel::Layout NowPanel::computeLayout() const noexcept
+NowPanel::Layout NowPanel::computeLayout() const
 {
     Layout l;
     l.w = width();
@@ -196,25 +206,42 @@ NowPanel::Layout NowPanel::computeLayout() const noexcept
     l.sliderH = 28.0f * scale_;
     l.bpmRowH = 38.0f * scale_;
     l.tempoY = std::max(0.0f, l.h - l.partsH - l.sliderH - l.bpmRowH - 18.0f * scale_);
-    l.stepW = 32.0f * scale_;
-    l.numW = 54.0f * scale_;
-    l.bpmBoxW = l.stepW + 18.0f * scale_ + l.numW + l.stepW;
+    l.stepW = 28.0f * scale_;
+    l.resetSize = 28.0f * scale_;
+
+    // The tempo and the tap button share the row, which cannot fit the key of the latter when it is narrow
+    const float minBoxW = 108.0f * scale_;
+    const float maxBoxW = 136.0f * scale_;
+    const float resetW = l.resetSize + 8.0f * scale_;
+    l.tapW = tapBtn_.preferredWidth(true);
+    l.showTapKey = (l.w - l.tapW - resetW >= minBoxW);
+    if (!l.showTapKey)
+        l.tapW = tapBtn_.preferredWidth(false);
+
+    l.bpmBoxW = std::clamp(l.w - l.tapW - resetW, minBoxW, maxBoxW);
     return l;
+}
+
+float NowPanel::bpmTextX(const Layout& l) const
+{
+    // The note and the number are centered together
+    const float noteW = (kNoteW + kNoteGap) * scale_;
+    const float textW = textWidth(std::to_string(bpm_), makeFont(Weight::SemiBold, kBpmFontSize * scale_));
+    return (l.bpmBoxW - noteW - textW) * 0.5f + noteW;
 }
 
 void NowPanel::resized()
 {
     const Layout l = computeLayout();
     slowerBtn_.setBounds(0.0f, l.tempoY, l.stepW, l.bpmRowH);
-    bpmClickArea_ = visage::Bounds(l.stepW + 12.0f * scale_, l.tempoY + 2.0f * scale_, l.numW + 6.0f * scale_, l.bpmRowH - 4.0f * scale_);
-    bpmEditor_.setBounds(bpmClickArea_.x(), bpmClickArea_.y(), bpmClickArea_.width(), bpmClickArea_.height());
+    bpmClickArea_ = visage::Bounds(l.stepW, l.tempoY, l.bpmBoxW - 2.0f * l.stepW, l.bpmRowH);
+    finishBpmEdit(false);
     quickerBtn_.setBounds(l.bpmBoxW - l.stepW, l.tempoY, l.stepW, l.bpmRowH);
 
-    const float resetSize = 32.0f * scale_;
-    resetBtn_.setBounds(l.bpmBoxW + 6.0f * scale_, l.tempoY + (l.bpmRowH - resetSize) * 0.5f, resetSize, resetSize);
+    resetBtn_.setBounds(l.bpmBoxW + 4.0f * scale_, l.tempoY + (l.bpmRowH - l.resetSize) * 0.5f, l.resetSize, l.resetSize);
 
-    const float tapW = std::min(78.0f * scale_, std::max(60.0f * scale_, l.w - l.bpmBoxW - resetSize - 10.0f * scale_));
-    tapBtn_.setBounds(l.w - tapW, l.tempoY, tapW, l.bpmRowH);
+    tapBtn_.setKeyCap(l.showTapKey ? "T" : "");
+    tapBtn_.setBounds(l.w - l.tapW, l.tempoY, l.tapW, l.bpmRowH);
     tempoSlider_.setBounds(0.0f, l.tempoY + l.bpmRowH + 4.0f * scale_, l.w, l.sliderH);
 }
 
@@ -255,17 +282,18 @@ void NowPanel::draw(Canvas& canvas)
     paintOutlineBox(canvas, 0.0f, l.tempoY, l.bpmBoxW, l.bpmRowH, 8.0f * scale_, 0x00000000u, theme::kEdge, 1.0f * scale_);
 
     // Quarter-note glyph
-    const float qx = l.stepW + 5.0f * scale_;
+    const float textX = editingBpm_ ? bpmEditor_.x() + kBpmEditorMargin * scale_ : bpmTextX(l);
+    const float qx = textX - (kNoteW * 0.5f + kNoteGap) * scale_;
     const float qy = l.tempoY + l.bpmRowH * 0.5f;
     canvas.setColor(theme::kSoft);
     canvas.circle(qx - 3.5f * scale_, qy + 3.0f * scale_, 7.0f * scale_);
     canvas.segment(qx + 2.8f * scale_, qy + 5.5f * scale_, qx + 2.8f * scale_, qy - 8.5f * scale_, 1.5f * scale_, true);
 
     if (!editingBpm_) {
-        const Font bf = makeFont(Weight::SemiBold, 18.0f * scale_, canvas.dpiScale());
+        const Font bf = makeFont(Weight::SemiBold, kBpmFontSize * scale_, canvas.dpiScale());
         canvas.setColor(tempoSynced_ ? theme::kSoft : theme::kText);
         canvas.text(std::to_string(bpm_), bf, Font::kLeft,
-            bpmClickArea_.x() + 2.0f * scale_, l.tempoY, l.numW, l.bpmRowH);
+            textX, l.tempoY, l.bpmBoxW - l.stepW - textX, l.bpmRowH);
     }
 
     // Parts list at bottom

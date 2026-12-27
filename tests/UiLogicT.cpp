@@ -111,6 +111,19 @@ TEST_CASE("GestureLogic formats titles, details, labels, counters, and main swit
     REQUIRE(v2.holdSweep == Catch::Approx(1.0f));
     REQUIRE(v2.label == "Release for Ride 2");
 
+    // A pedal holds the switch without any press in the window
+    PlaybackState pedal;
+    REQUIRE(mainHeldSeconds(false, 0.0, pedal) == 0.0);
+    pedal.mainHeld = true;
+    pedal.mainHoldProgress = 0.7f;
+    auto vp = computeMainSwitchView(Status::Playing, 0, parts, true, mainHeldSeconds(false, 100.0, pedal));
+    REQUIRE(vp.holdSweep == Catch::Approx(0.5f));
+    REQUIRE(!vp.moves);
+    pedal.mainHoldProgress = 1.0f;
+    vp = computeMainSwitchView(Status::Playing, 0, parts, true, mainHeldSeconds(false, 100.0, pedal));
+    REQUIRE(vp.moves);
+    REQUIRE(mainHeldSeconds(true, 0.2, pedal) == Catch::Approx(0.2));
+
     std::vector<PartInfo> single = { { "Main", 4, false, false, 49, 0.8f } };
     auto vs = computeMainSwitchView(Status::Playing, 0, single, true, 0.9);
     REQUIRE(!vs.canMove);

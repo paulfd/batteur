@@ -7,6 +7,12 @@ namespace batteur::ui {
 using visage::Canvas;
 using visage::Font;
 
+namespace {
+    constexpr float kStopW = 104.0f;
+    constexpr float kStopH = 38.0f;
+    constexpr float kStopGap = 8.0f;
+} // namespace
+
 DialFrame::DialFrame()
     : stopButton_("Stop", "Esc")
 {
@@ -70,8 +76,8 @@ void DialFrame::tick(double nowSec)
 
 void DialFrame::resized()
 {
-    const float btnW = 104.0f * scale_;
-    const float btnH = 38.0f * scale_;
+    const float btnW = kStopW * scale_;
+    const float btnH = kStopH * scale_;
     stopButton_.setBounds(std::round((width() - btnW) * 0.5f), std::round(height() - btnH), btnW, btnH);
 }
 
@@ -129,13 +135,15 @@ void DialFrame::draw(Canvas& canvas)
 {
     const float w = width();
     const float h = height();
-    const float side = std::min(w, h);
+    // The stop button has its place under the dial, also when it is hidden so the dial does not move
+    const float dialH = h - (kStopH + kStopGap) * scale_;
+    const float side = std::min(w, dialH);
     if (side < 10.0f)
         return;
 
     const float R = side * 0.5f;
     const float cx = w * 0.5f;
-    const float cy = h * 0.5f;
+    const float cy = std::min(h * 0.5f, dialH - R);
     measureLabels(R, canvas.dpiScale());
 
     // 5 concentric drum rings
