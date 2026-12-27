@@ -40,7 +40,7 @@ jobs:
             build-essential cmake ninja-build git ca-certificates pkg-config \
             libx11-dev libxrandr-dev libxcursor-dev libxcb-present-dev \
             libdbus-1-dev libfontconfig1-dev libasound2-dev \
-            mesa-vulkan-drivers xvfb
+            mesa-vulkan-drivers xvfb xauth
       - name: Install validator dependencies (amd64)
         if: matrix.arch == 'amd64'
         run: |
@@ -67,7 +67,7 @@ jobs:
           MAX_SYSTEM: '2.36'
         run: scripts/check-dependencies.sh build/linux-ci/batteur.lv2 build/linux-ci/batteur.clap build/linux-ci/batteur
       - name: Smoke-test standalone window
-        run: xvfb-run scripts/check-standalone.sh build/linux-ci/batteur
+        run: xvfb-run -a scripts/check-standalone.sh build/linux-ci/batteur
       - name: Build and run lv2lint (amd64)
         if: matrix.arch == 'amd64'
         run: |
@@ -94,7 +94,7 @@ jobs:
       - name: Validate CLAP (amd64)
         if: matrix.arch == 'amd64'
         run: |
-          xvfb-run "${{ runner.temp }}/clap-validator/target/release/clap-validator" validate --only-failed build/linux-ci/batteur.clap
+          xvfb-run -a "${{ runner.temp }}/clap-validator/target/release/clap-validator" validate --only-failed build/linux-ci/batteur.clap
 
   linux-offline:
     name: Linux Debian Bookworm (amd64, offline)

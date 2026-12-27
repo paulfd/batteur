@@ -121,14 +121,10 @@ SoundOrSyncPanel::SoundOrSyncPanel(plugin::EditorHost& host, StandaloneSettings*
         addChild(tempoSyncToggle_);
         addChild(transportSyncToggle_);
         tempoSyncToggle_.onToggle = [this](bool on) {
-            host_.beginEdit(plugin::ParamId::TempoSync);
-            host_.setParam(plugin::ParamId::TempoSync, on ? 1.0f : 0.0f);
-            host_.endEdit(plugin::ParamId::TempoSync);
+            plugin::editParam(host_, plugin::ParamId::TempoSync, on ? 1.0f : 0.0f);
         };
         transportSyncToggle_.onToggle = [this](bool on) {
-            host_.beginEdit(plugin::ParamId::TransportSync);
-            host_.setParam(plugin::ParamId::TransportSync, on ? 1.0f : 0.0f);
-            host_.endEdit(plugin::ParamId::TransportSync);
+            plugin::editParam(host_, plugin::ParamId::TransportSync, on ? 1.0f : 0.0f);
         };
         refresh();
     }
@@ -278,13 +274,11 @@ namespace {
             , overlay_(overlay)
         {
             addChild(deviceSelect_);
-            deviceSelect_.onOpenMenu = [this](SelectBox& box, const std::vector<SelectBox::Option>& opts) {
-                const auto p = box.positionInWindow();
-                overlay_.showMenu(opts, box.selectedId(), p.x, p.y + box.height() + 4.0f * scale_, box.width(),
-                    [this](const std::string& id) {
-                        standalone_.chooseMidiDevice(id);
-                        refresh();
-                    });
+            deviceSelect_.onOpenMenu = [this](SelectBox& box, const std::vector<SelectBox::Option>&) {
+                box.openMenuIn(overlay_, [this](const std::string& id) {
+                    standalone_.chooseMidiDevice(id);
+                    refresh();
+                });
             };
 
             static constexpr const char* kLabels[4] = { "Main switch", "Accent switch", "Break switch", "Tap tempo" };
@@ -292,6 +286,8 @@ namespace {
                 labels_[i] = kLabels[i];
                 learnBtns_[i].setLabel("Learn");
                 clearBtns_[i].setLabel("Clear");
+                learnBtns_[i].setScale(scale);
+                clearBtns_[i].setScale(scale);
                 addChild(learnBtns_[i]);
                 addChild(clearBtns_[i]);
                 const auto ctrl = static_cast<StandaloneSettings::MidiControl>(i);
@@ -308,28 +304,61 @@ namespace {
                     refresh();
                 };
             }
+            deviceSelect_.setScale(scale);
             setScale(scale);
             refresh();
         }
 
         ~MidiDialog() override { standalone_.cancelMidiLearn(); }
 
-        void refresh()
+        void onDismiss() override { standalone_.cancelMidiLearn(); }
+
+        void refresh() override
         {
+            const auto choices = standalone_.midiDeviceChoices();
+            const std::string deviceName = standalone_.currentMidiDeviceName();
+            const size_t activity = standalone_.midiActivityCount();
+            int learnMask = 0;
+            std::string descKey;
+            for (size_t i = 0; i < 4; ++i) {
+                const auto ctrl = static_cast<StandaloneSettings::MidiControl>(i);
+                if (standalone_.isLearningMidi(ctrl))
+                    learnMask |= (1 << i);
+
+                descKey += standalone_.midiMappingDescription(ctrl);
+                descKey += '\n';
+            }
+
+            const bool changed = !initialized_
+                || activity != lastActivity_
+                || learnMask != lastLearnMask_
+                || descKey != lastDescKey_
+                || deviceName != lastDeviceName_
+                || choices.size() != lastChoiceCount_;
+            if (!changed)
+                return;
+
+            initialized_ = true;
+            lastActivity_ = activity;
+            lastLearnMask_ = learnMask;
+            lastDescKey_ = std::move(descKey);
+            lastDeviceName_ = deviceName;
+            lastChoiceCount_ = choices.size();
+
             std::vector<SelectBox::Option> opts;
             std::string selectedId;
-            for (const auto& c : standalone_.midiDeviceChoices()) {
+            for (const auto& c : choices) {
                 opts.push_back({ c.id, c.name });
                 if (c.current)
                     selectedId = c.id;
             }
             deviceSelect_.setOptions(opts);
             deviceSelect_.setSelectedId(selectedId);
-            deviceSelect_.setLabel(standalone_.currentMidiDeviceName());
+            deviceSelect_.setLabel(deviceName);
 
             for (size_t i = 0; i < 4; ++i) {
                 const auto ctrl = static_cast<StandaloneSettings::MidiControl>(i);
-                const bool learning = standalone_.isLearningMidi(ctrl);
+                const bool learning = (learnMask & (1 << i)) != 0;
                 learnBtns_[i].setLabel(learning ? "Cancel" : "Learn");
                 clearBtns_[i].setVisible(!learning && standalone_.hasMidiMapping(ctrl));
             }
@@ -398,6 +427,12 @@ namespace {
         std::string labels_[4];
         OutlineButton learnBtns_[4];
         OutlineButton clearBtns_[4];
+        bool initialized_ = false;
+        size_t lastActivity_ = 0;
+        int lastLearnMask_ = -1;
+        std::string lastDescKey_;
+        std::string lastDeviceName_;
+        size_t lastChoiceCount_ = 0;
     };
 
     class AudioDialog final : public DialogFrame {
@@ -412,17 +447,18 @@ namespace {
             static constexpr const char* kLabels[3] = { "System", "Output", "Buffer size" };
             for (size_t i = 0; i < 3; ++i) {
                 labels_[i] = kLabels[i];
+                selects_[i].setScale(scale);
                 addChild(selects_[i]);
                 const auto setting = static_cast<StandaloneSettings::AudioSetting>(i);
-                selects_[i].onOpenMenu = [this, setting](SelectBox& box, const std::vector<SelectBox::Option>& opts) {
-                    const auto p = box.positionInWindow();
-                    overlay_.showMenu(opts, box.selectedId(), p.x, p.y + box.height() + 4.0f * scale_, box.width(),
-                        [this, setting](const std::string& id) {
-                            standalone_.chooseAudio(setting, id);
-                            refresh();
-                        });
+                selects_[i].onOpenMenu = [this, setting](SelectBox& box, const std::vector<SelectBox::Option>&) {
+                    box.openMenuIn(overlay_, [this, setting](const std::string& id) {
+                        standalone_.chooseAudio(setting, id);
+                        refresh();
+                    });
                 };
             }
+            retryBtn_.setScale(scale);
+            panicBtn_.setScale(scale);
             addChild(retryBtn_);
             addChild(panicBtn_);
             retryBtn_.onClick = [this] {
@@ -434,8 +470,30 @@ namespace {
             refresh();
         }
 
-        void refresh()
+        void refresh() override
         {
+            const bool running = standalone_.audioRunning();
+            const std::string status = standalone_.audioStatus();
+            const std::string details = standalone_.audioDetails();
+            std::string namesKey;
+            for (size_t i = 0; i < 3; ++i) {
+                namesKey += standalone_.currentAudioName(static_cast<StandaloneSettings::AudioSetting>(i));
+                namesKey += '\n';
+            }
+            const bool changed = !initialized_
+                || running != lastRunning_
+                || status != lastStatus_
+                || details != lastDetails_
+                || namesKey != lastNamesKey_;
+            if (!changed)
+                return;
+
+            initialized_ = true;
+            lastRunning_ = running;
+            lastStatus_ = status;
+            lastDetails_ = details;
+            lastNamesKey_ = std::move(namesKey);
+
             for (size_t i = 0; i < 3; ++i) {
                 const auto setting = static_cast<StandaloneSettings::AudioSetting>(i);
                 std::vector<SelectBox::Option> opts;
@@ -492,6 +550,11 @@ namespace {
         SelectBox selects_[3];
         OutlineButton retryBtn_;
         OutlineButton panicBtn_;
+        bool initialized_ = false;
+        bool lastRunning_ = false;
+        std::string lastStatus_;
+        std::string lastDetails_;
+        std::string lastNamesKey_;
     };
 
     class PluginSettingsDialog final : public DialogFrame {
@@ -507,6 +570,12 @@ namespace {
             , channelSlider_(0.0f, 15.0f, 1.0f)
             , onZoom_(std::move(onZoom))
         {
+            midiTriggers_.setScale(scale);
+            midiThru_.setScale(scale);
+            accentNoteSlider_.setScale(scale);
+            channelSlider_.setScale(scale);
+            zoomSelect_.setScale(scale);
+
             addChild(midiTriggers_);
             addChild(midiThru_);
             addChild(accentNoteSlider_);
@@ -518,15 +587,11 @@ namespace {
 
             midiTriggers_.setChecked(host_.paramValue(plugin::ParamId::MidiTriggers) >= 0.5f);
             midiTriggers_.onToggle = [this](bool on) {
-                host_.beginEdit(plugin::ParamId::MidiTriggers);
-                host_.setParam(plugin::ParamId::MidiTriggers, on ? 1.0f : 0.0f);
-                host_.endEdit(plugin::ParamId::MidiTriggers);
+                plugin::editParam(host_, plugin::ParamId::MidiTriggers, on ? 1.0f : 0.0f);
             };
             midiThru_.setChecked(host_.paramValue(plugin::ParamId::MidiPassthrough) >= 0.5f);
             midiThru_.onToggle = [this](bool on) {
-                host_.beginEdit(plugin::ParamId::MidiPassthrough);
-                host_.setParam(plugin::ParamId::MidiPassthrough, on ? 1.0f : 0.0f);
-                host_.endEdit(plugin::ParamId::MidiPassthrough);
+                plugin::editParam(host_, plugin::ParamId::MidiPassthrough, on ? 1.0f : 0.0f);
             };
             accentNoteSlider_.setValue(host_.paramValue(plugin::ParamId::AccentNote));
             accentNoteSlider_.onBeginEdit = [this] { host_.beginEdit(plugin::ParamId::AccentNote); };
@@ -552,14 +617,15 @@ namespace {
             zoomSelect_.setOptions(zoomOpts);
             zoomSelect_.setSelectedId(std::to_string(currentZoom));
             zoomSelect_.setLabel(std::to_string(currentZoom) + "%");
-            zoomSelect_.onOpenMenu = [this](SelectBox& box, const std::vector<SelectBox::Option>& opts) {
-                const auto p = box.positionInWindow();
-                overlay_.showMenu(opts, box.selectedId(), p.x, p.y + box.height() + 4.0f * scale_, box.width(),
-                    [this](const std::string& id) {
-                        const int z = std::atoi(id.c_str());
-                        if (z > 0 && onZoom_)
-                            onZoom_(z);
-                    });
+            zoomSelect_.onOpenMenu = [this](SelectBox& box, const std::vector<SelectBox::Option>&) {
+                box.openMenuIn(overlay_, [this](const std::string& id) {
+                    const int z = std::atoi(id.c_str());
+                    if (z > 0 && onZoom_) {
+                        onZoom_(z);
+                        zoomSelect_.setSelectedId(id);
+                        zoomSelect_.setLabel(id + "%");
+                    }
+                });
             };
             setScale(scale);
         }
@@ -621,7 +687,7 @@ namespace {
 
 } // namespace
 
-std::unique_ptr<visage::Frame> createAboutDialog(
+std::unique_ptr<DialogFrame> createAboutDialog(
     const std::shared_ptr<const plugin::BeatInfo>& beat,
     size_t numBundledBeats,
     float scale,
@@ -632,7 +698,7 @@ std::unique_ptr<visage::Frame> createAboutDialog(
     return dialog;
 }
 
-std::unique_ptr<visage::Frame> createMidiDialog(
+std::unique_ptr<DialogFrame> createMidiDialog(
     StandaloneSettings& standalone,
     ModalOverlay& overlay,
     float scale,
@@ -643,7 +709,7 @@ std::unique_ptr<visage::Frame> createMidiDialog(
     return dialog;
 }
 
-std::unique_ptr<visage::Frame> createAudioDialog(
+std::unique_ptr<DialogFrame> createAudioDialog(
     StandaloneSettings& standalone,
     ModalOverlay& overlay,
     float scale,
@@ -654,7 +720,7 @@ std::unique_ptr<visage::Frame> createAudioDialog(
     return dialog;
 }
 
-std::unique_ptr<visage::Frame> createPluginSettingsDialog(
+std::unique_ptr<DialogFrame> createPluginSettingsDialog(
     plugin::EditorHost& host,
     int currentZoom,
     ModalOverlay& overlay,

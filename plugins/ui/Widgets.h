@@ -41,6 +41,7 @@ public:
     void setBordered(bool bordered);
     void setTextColor(uint32_t color);
     void setHoverBg(uint32_t color);
+    void setEnabled(bool enabled);
     void setScale(float scale) { scale_ = scale; }
     float preferredWidth() const;
 
@@ -59,6 +60,7 @@ protected:
     float fontSize_ = 14.0f;
     float scale_ = 1.0f;
     bool bordered_ = true;
+    bool enabled_ = true;
     bool showLight_ = false;
     bool lightActive_ = false;
     bool hovered_ = false;
@@ -72,7 +74,6 @@ class RangeSlider : public visage::Frame {
 public:
     RangeSlider(float minVal = 0.0f, float maxVal = 1.0f, float step = 0.0f);
 
-    void setRange(float minVal, float maxVal, float step = 0.0f);
     void setValue(float value);
     float value() const noexcept { return value_; }
     void setScale(float scale) { scale_ = scale; }
@@ -127,6 +128,8 @@ private:
     float scale_ = 1.0f;
 };
 
+class ModalOverlay;
+
 class SelectBox : public visage::Frame {
 public:
     struct Option {
@@ -141,6 +144,7 @@ public:
     void setSelectedId(const std::string& id);
     const std::string& selectedId() const noexcept { return selectedId_; }
     void setScale(float scale) { scale_ = scale; }
+    void openMenuIn(ModalOverlay& overlay, std::function<void(const std::string&)> onPick);
 
     std::function<void(SelectBox&, const std::vector<Option>&)> onOpenMenu;
 
@@ -158,15 +162,39 @@ private:
     float scale_ = 1.0f;
 };
 
+class DialogFrame : public visage::Frame {
+public:
+    explicit DialogFrame(std::string title);
+
+    void setScale(float scale);
+    void setOnClose(std::function<void()> cb) { onClose_ = std::move(cb); }
+    virtual void refresh() { }
+    virtual void onDismiss() { }
+
+protected:
+    void draw(visage::Canvas& canvas) override;
+    void resized() override;
+    void mouseDown(const visage::MouseEvent&) override { } // consume clicks inside dialog
+
+    std::string title_;
+    float scale_ = 1.0f;
+    OutlineButton closeButton_;
+    std::function<void()> onClose_;
+};
+
 class ModalOverlay : public visage::Frame {
 public:
     ModalOverlay();
 
-    void showDialog(std::unique_ptr<visage::Frame> dialog, float dialogW, float dialogH);
+    void showDialog(std::unique_ptr<DialogFrame> dialog, float dialogW, float dialogH);
     void showMenu(const std::vector<SelectBox::Option>& items, const std::string& selectedId,
         float x, float y, float width, std::function<void(const std::string&)> onPick);
+    void closeMenu();
+    void closeDialog();
     void close();
-    bool isOpen() const noexcept { return content_ != nullptr; }
+    void refreshDialog();
+    void flushRetired();
+    bool isOpen() const noexcept { return dialog_ != nullptr || menu_ != nullptr; }
     void setScale(float scale) { scale_ = scale; }
 
     std::function<void()> onClosed;
@@ -178,34 +206,32 @@ protected:
     bool keyPress(const visage::KeyEvent& event) override;
 
 private:
-    void layoutContent();
+    class MenuBackdrop final : public visage::Frame {
+    public:
+        std::function<void()> onClick;
 
-    std::unique_ptr<visage::Frame> content_;
+    protected:
+        void mouseDown(const visage::MouseEvent&) override
+        {
+            if (onClick)
+                onClick();
+        }
+    };
+
+    void layoutContent();
+    void updateVisibility();
+
+    std::unique_ptr<DialogFrame> dialog_;
+    MenuBackdrop menuBackdrop_;
+    std::unique_ptr<visage::Frame> menu_;
     std::vector<std::unique_ptr<visage::Frame>> retired_;
-    float contentW_ = 0.0f;
-    float contentH_ = 0.0f;
+    float dialogW_ = 0.0f;
+    float dialogH_ = 0.0f;
     float menuX_ = 0.0f;
     float menuY_ = 0.0f;
-    bool isMenu_ = false;
+    float menuW_ = 0.0f;
+    float menuH_ = 0.0f;
     float scale_ = 1.0f;
-};
-
-class DialogFrame : public visage::Frame {
-public:
-    explicit DialogFrame(std::string title);
-
-    void setScale(float scale);
-    void setOnClose(std::function<void()> cb) { onClose_ = std::move(cb); }
-
-protected:
-    void draw(visage::Canvas& canvas) override;
-    void resized() override;
-    void mouseDown(const visage::MouseEvent&) override { } // consume clicks inside dialog
-
-    std::string title_;
-    float scale_ = 1.0f;
-    OutlineButton closeButton_;
-    std::function<void()> onClose_;
 };
 
 } // namespace batteur::ui

@@ -93,6 +93,7 @@ namespace {
                 state_.zoom = platform::defaultUiZoom();
 
             scale_ = static_cast<float>(state_.zoom) / 100.0f;
+            setAcceptsKeystrokes(true);
 
             addChild(header_);
             addChild(nowPanel_);
@@ -170,6 +171,12 @@ namespace {
             layout();
         }
 
+        void mouseDown(const visage::MouseEvent&) override
+        {
+            if (!overlay_.isOpen() && !nowPanel_.isEditingBpm())
+                requestKeyboardFocus();
+        }
+
         bool keyPress(const visage::KeyEvent& event) override
         {
             if (overlay_.isOpen())
@@ -190,19 +197,21 @@ namespace {
                 return true;
 
             if (code == visage::KeyCode::Space) {
-                handleMainSwitch(true);
+                handleSwitch(plugin::ParamId::MainSwitch, mainPressed_, true);
                 return true;
             }
             if (code == visage::KeyCode::A) {
-                handleAccentSwitch(true);
+                handleSwitch(plugin::ParamId::AccentSwitch, accentPressed_, true);
                 return true;
             }
             if (code == visage::KeyCode::B && beatInfo_ && beatInfo_->hasBreak) {
-                handleBreakSwitch(true);
+                handleSwitch(plugin::ParamId::BreakSwitch, breakPressed_, true);
                 return true;
             }
             if (code == visage::KeyCode::T) {
-                tapPressed_ = true;
+                if (host_.paramValue(plugin::ParamId::TempoSync) >= 0.5f)
+                    return true;
+
                 nowPanel_.setTapPressedVisual(true);
                 handleTap();
                 return true;
@@ -214,19 +223,18 @@ namespace {
         {
             const auto code = event.keyCode();
             if (code == visage::KeyCode::Space) {
-                handleMainSwitch(false);
+                handleSwitch(plugin::ParamId::MainSwitch, mainPressed_, false);
                 return true;
             }
             if (code == visage::KeyCode::A) {
-                handleAccentSwitch(false);
+                handleSwitch(plugin::ParamId::AccentSwitch, accentPressed_, false);
                 return true;
             }
             if (code == visage::KeyCode::B) {
-                handleBreakSwitch(false);
+                handleSwitch(plugin::ParamId::BreakSwitch, breakPressed_, false);
                 return true;
             }
             if (code == visage::KeyCode::T) {
-                tapPressed_ = false;
                 nowPanel_.setTapPressedVisual(false);
                 return true;
             }
@@ -301,74 +309,61 @@ namespace {
                 openBeatFileDialog();
             };
 
-            soundOrSync_.onOpenMenu = [this](SelectBox& box, const std::vector<SelectBox::Option>& opts) {
-                const auto p = box.positionInWindow();
-                overlay_.showMenu(opts, box.selectedId(), p.x, p.y + box.height() + 4.0f * scale_, box.width(),
-                    [this](const std::string& id) {
-                        if (!standalone_)
-                            return;
+            soundOrSync_.onOpenMenu = [this](SelectBox& box, const std::vector<SelectBox::Option>&) {
+                box.openMenuIn(overlay_, [this](const std::string& id) {
+                    if (!standalone_)
+                        return;
 
-                        if (id == "__load_sfz__")
-                            openSfzFileDialog();
-                        else
-                            standalone_->selectKit(id);
-                    });
+                    if (id == "__load_sfz__")
+                        openSfzFileDialog();
+                    else
+                        standalone_->selectKit(id);
+                });
             };
 
-            switchBar_.onMain = [this](bool down) { handleMainSwitch(down); };
-            switchBar_.onAccent = [this](bool down) { handleAccentSwitch(down); };
-            switchBar_.onBreak = [this](bool down) { handleBreakSwitch(down); };
+            overlay_.onClosed = [this] { requestKeyboardFocus(); };
+
+            switchBar_.onMain = [this](bool down) { handleSwitch(plugin::ParamId::MainSwitch, mainPressed_, down); };
+            switchBar_.onAccent = [this](bool down) { handleSwitch(plugin::ParamId::AccentSwitch, accentPressed_, down); };
+            switchBar_.onBreak = [this](bool down) { handleSwitch(plugin::ParamId::BreakSwitch, breakPressed_, down); };
         }
 
-        void handleMainSwitch(bool down)
+        void handleSwitch(plugin::ParamId id, bool& state, bool down)
         {
-            if (mainPressed_ == down)
+            if (state == down)
                 return;
 
-            mainPressed_ = down;
-            mainDownTime_ = down ? nowSeconds() : 0.0;
-            host_.beginEdit(plugin::ParamId::MainSwitch);
-            host_.setParam(plugin::ParamId::MainSwitch, down ? 1.0f : 0.0f);
-            host_.endEdit(plugin::ParamId::MainSwitch);
-        }
+            state = down;
+            if (id == plugin::ParamId::MainSwitch)
+                mainDownTime_ = down ? nowSeconds() : 0.0;
 
-        void handleAccentSwitch(bool down)
-        {
-            if (accentPressed_ == down)
-                return;
-
-            accentPressed_ = down;
-            host_.beginEdit(plugin::ParamId::AccentSwitch);
-            host_.setParam(plugin::ParamId::AccentSwitch, down ? 1.0f : 0.0f);
-            host_.endEdit(plugin::ParamId::AccentSwitch);
-        }
-
-        void handleBreakSwitch(bool down)
-        {
-            if (breakPressed_ == down)
-                return;
-
-            breakPressed_ = down;
-            host_.beginEdit(plugin::ParamId::BreakSwitch);
-            host_.setParam(plugin::ParamId::BreakSwitch, down ? 1.0f : 0.0f);
-            host_.endEdit(plugin::ParamId::BreakSwitch);
+            plugin::editParam(host_, id, down ? 1.0f : 0.0f);
         }
 
         void handleTap()
         {
-            if (!beatInfo_)
+            if (!beatInfo_ || host_.paramValue(plugin::ParamId::TempoSync) >= 0.5f)
                 return;
 
             const int bpm = tapTempo_.tap(nowMs(), beatInfo_->timeDenom);
-            if (bpm > 0) {
-                host_.beginEdit(plugin::ParamId::Tempo);
-                host_.setParam(plugin::ParamId::Tempo, static_cast<float>(bpm));
-                host_.endEdit(plugin::ParamId::Tempo);
+            if (bpm > 0)
+                plugin::editParam(host_, plugin::ParamId::Tempo, static_cast<float>(bpm));
+        }
+
+        void updateErrorBanner()
+        {
+            const std::string nextErr = !beatError_.empty() ? beatError_ : uiError_;
+            if (nextErr != errorText_) {
+                errorText_ = nextErr;
+                layout();
+                redraw();
             }
         }
 
         void openBeatFileDialog()
         {
+            uiError_.clear();
+            updateErrorBanner();
             platform::FileDialog::Request req;
             req.kind = platform::FileDialog::Kind::Open;
             req.title = "Open beat file";
@@ -385,6 +380,8 @@ namespace {
             if (!standalone_)
                 return;
 
+            uiError_.clear();
+            updateErrorBanner();
             platform::FileDialog::Request req;
             req.kind = platform::FileDialog::Kind::Open;
             req.title = "Open SFZ drum kit";
@@ -452,9 +449,20 @@ namespace {
 
         void timerCallback() override
         {
+            overlay_.flushRetired();
             if (fileDialog_) {
-                if (!fileDialog_->update())
+                const std::weak_ptr<bool> alive = alive_;
+                const bool open = fileDialog_->update();
+                if (alive.expired())
+                    return;
+
+                if (!open) {
+                    if (fileDialog_->unavailable()) {
+                        uiError_ = "No file dialog available (install xdg-desktop-portal, zenity, or kdialog, or drag and drop a file).";
+                        updateErrorBanner();
+                    }
                     fileDialog_.reset();
+                }
             }
             if (onTimer)
                 onTimer();
@@ -489,12 +497,11 @@ namespace {
                     dial_.setBeat(beatInfo_->timeNum, beatInfo_->timeDenom, std::move(preview));
                 }
                 nowPanel_.setBeat(beatInfo_, beatStatus_);
-                const std::string newErr = status.failed ? status.error : std::string();
-                if (newErr != errorText_) {
-                    errorText_ = newErr;
-                    layout();
-                    redraw();
-                }
+                beatError_ = status.failed ? status.error : std::string();
+                if (!status.failed)
+                    uiError_.clear();
+
+                updateErrorBanner();
             }
 
             // Drain live hits for dial
@@ -532,6 +539,9 @@ namespace {
             switchBar_.updateState(pb.status, pb.partIndex, parts,
                 beatInfo_ && beatInfo_->hasBreak, mainPressed_, accentPressed_, breakPressed_, heldSec);
 
+            if (overlay_.isOpen())
+                overlay_.refreshDialog();
+
             if (standalone_) {
                 const size_t act = standalone_->midiActivityCount();
                 if (act != lastMidiActivity_) {
@@ -563,6 +573,8 @@ namespace {
         plugin::BeatStatus beatStatus_;
         plugin::PlaybackState lastPlayback_;
         TapTempo tapTempo_;
+        std::string beatError_;
+        std::string uiError_;
         std::string errorText_;
         visage::Bounds errorBounds_;
 
@@ -570,12 +582,12 @@ namespace {
         double mainDownTime_ = 0.0;
         bool accentPressed_ = false;
         bool breakPressed_ = false;
-        bool tapPressed_ = false;
 
         size_t lastMidiActivity_ = 0;
         double midiFlashUntil_ = 0.0;
 
         std::unique_ptr<platform::FileDialog> fileDialog_;
+        std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
     };
 
 } // namespace
@@ -659,14 +671,36 @@ Editor::~Editor()
 bool Editor::attach(void* parent)
 {
     impl_->window.show(parent);
-    return impl_->window.window() != nullptr;
+    if (impl_->window.window() != nullptr) {
+        impl_->root.requestKeyboardFocus();
+        return true;
+    }
+    return false;
+}
+
+void Editor::show()
+{
+    if (impl_->window.window()) {
+        impl_->window.window()->show();
+        impl_->root.requestKeyboardFocus();
+    }
+}
+
+void Editor::hide()
+{
+    if (impl_->window.window())
+        impl_->window.window()->hide();
 }
 
 bool Editor::open(const std::string& title)
 {
     impl_->window.setTitle(title);
     impl_->window.show();
-    return impl_->window.window() != nullptr;
+    if (impl_->window.window() != nullptr) {
+        impl_->root.requestKeyboardFocus();
+        return true;
+    }
+    return false;
 }
 
 void Editor::run()

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../core/RetireQueue.h"
 #include "../ui/StandaloneSettings.h"
 #include <array>
 #include <atomic>
@@ -63,8 +64,6 @@ public:
 private:
     struct SynthSlot {
         std::unique_ptr<sfz::Sfizz> synth;
-        std::string path;
-        std::string kitId;
     };
 
     struct LoadReq {
@@ -75,7 +74,6 @@ private:
     };
 
     void workerLoop();
-    void retireSlot(SynthSlot* slot) noexcept;
     void applyPendingSwap() noexcept;
     static std::string findKitsDir();
 
@@ -97,11 +95,7 @@ private:
     std::atomic<SynthSlot*> ready_ { nullptr };
 
     // Retired ring (audio -> worker/UI)
-    static constexpr size_t kRetiredCap = 8;
-    std::array<SynthSlot*, kRetiredCap> retired_ {};
-    std::atomic<size_t> retireWrite_ { 0 };
-    std::atomic<size_t> retireRead_ { 0 };
-    std::mutex retireMutex_;
+    plugin::RetireQueue<SynthSlot, 8> retired_;
 
     // Worker coordination
     std::mutex reqMutex_;

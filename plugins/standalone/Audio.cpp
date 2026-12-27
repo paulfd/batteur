@@ -127,7 +127,7 @@ bool AudioOutput::openDevice(const Settings& settings)
     ma_device_config config = ma_device_config_init(ma_device_type_playback);
     config.playback.format = ma_format_f32;
     config.playback.channels = 2;
-    config.sampleRate = 0;
+    config.sampleRate = settings.sampleRate;
     config.periodSizeInFrames = settings.bufferSize;
     if (settings.bufferSize == 0 && impl_->context.backend == ma_backend_pulseaudio)
         config.periodSizeInMilliseconds = 10;

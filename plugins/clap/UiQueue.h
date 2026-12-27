@@ -13,7 +13,6 @@ struct UiEvent {
         Value,
         EndEdit,
         Action,
-        CancelPendingBeat,
         ResetTempo,
     };
 

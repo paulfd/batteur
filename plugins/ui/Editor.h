@@ -29,6 +29,8 @@ public:
     ~Editor();
 
     bool attach(void* parent);
+    void show();
+    void hide();
     void setSize(uint32_t width, uint32_t height);
     void adjustSize(uint32_t& width, uint32_t& height) const;
     uint32_t width() const;

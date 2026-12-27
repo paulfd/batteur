@@ -2,42 +2,33 @@
 #include "Filesystem.h"
 #include <algorithm>
 #include <fstream>
+#include <mutex>
 #include <system_error>
 
 namespace batteur::platform {
 
-Settings::Settings(std::string path)
-    : path_(path.empty() ? settingsPath() : std::move(path))
-{
-    load();
-}
+namespace {
+    std::mutex& settingsFileMutex()
+    {
+        static std::mutex mutex;
+        return mutex;
+    }
+} // namespace
 
-void Settings::load()
+bool writeFileAtomically(const fs::path& target, std::string_view content)
 {
-    data_ = nlohmann::json::object();
-    std::ifstream in(utf8ToPath(path_), std::ios::binary);
-    if (!in)
-        return;
-
-    const auto parsed = nlohmann::json::parse(in, nullptr, false);
-    if (parsed.is_object())
-        data_ = parsed;
-}
-
-bool Settings::save() const
-{
-    const fs::path target = utf8ToPath(path_);
     std::error_code ec;
     if (target.has_parent_path())
         fs::create_directories(target.parent_path(), ec);
 
-    const fs::path temp = target.string() + ".tmp";
+    fs::path temp = target;
+    temp += ".tmp";
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         if (!out)
             return false;
 
-        out << data_.dump(2);
+        out.write(content.data(), static_cast<std::streamsize>(content.size()));
         out.flush();
         if (!out)
             return false;
@@ -50,6 +41,31 @@ bool Settings::save() const
         fs::rename(temp, target, ec);
     }
     return !ec;
+}
+
+Settings::Settings(std::string path)
+    : path_(path.empty() ? settingsPath() : std::move(path))
+{
+    load();
+}
+
+void Settings::load()
+{
+    std::lock_guard<std::mutex> lock(settingsFileMutex());
+    data_ = nlohmann::json::object();
+    std::ifstream in(utf8ToPath(path_), std::ios::binary);
+    if (!in)
+        return;
+
+    const auto parsed = nlohmann::json::parse(in, nullptr, false);
+    if (parsed.is_object())
+        data_ = parsed;
+}
+
+bool Settings::save() const
+{
+    std::lock_guard<std::mutex> lock(settingsFileMutex());
+    return writeFileAtomically(utf8ToPath(path_), data_.dump(2));
 }
 
 std::string Settings::loadString(const std::string& key, const std::string& fallback) const

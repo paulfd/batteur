@@ -41,4 +41,11 @@ public:
     virtual void cancelPendingBeat() = 0;
 };
 
+inline void editParam(EditorHost& host, ParamId id, float value)
+{
+    host.beginEdit(id);
+    host.setParam(id, value);
+    host.endEdit(id);
+}
+
 } // namespace batteur::plugin

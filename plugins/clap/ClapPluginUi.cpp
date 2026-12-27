@@ -46,7 +46,6 @@ public:
             editor_->onResizeRequest = [this] {
                 return !_host.canUseGui() || _host.guiRequestResize(editor_->width(), editor_->height());
             };
-            setUiActive(true);
             return true;
         } catch (...) {
             return false;
@@ -55,7 +54,6 @@ public:
 
     void guiDestroy() noexcept override
     {
-        setUiActive(false);
 #ifdef __linux__
         if (editorFd_ >= 0 && _host.canUsePosixFdSupport())
             _host.posixFdSupportUnregister(editorFd_);
@@ -85,6 +83,26 @@ public:
 #endif
         return true;
     }
+
+    bool guiShow() noexcept override
+    {
+        if (!editor_)
+            return false;
+
+        editor_->show();
+        return true;
+    }
+
+    bool guiHide() noexcept override
+    {
+        if (!editor_)
+            return false;
+
+        editor_->hide();
+        return true;
+    }
+
+    bool guiCanResize() const noexcept override { return true; }
 
     bool guiGetResizeHints(clap_gui_resize_hints_t* hints) noexcept override
     {

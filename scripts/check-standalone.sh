@@ -21,9 +21,9 @@ if [ -e "$session" ]; then
 fi
 
 tmp_dir="$(mktemp -d)"
-tmp_sfz="$tmp_dir/check-standalone.sfz"
-echo "<region> sample=*sine" > "$tmp_sfz"
-"$app" "$tmp_sfz" &
+tmp_beat="$tmp_dir/check-standalone.json"
+echo '{"name":"Smoke","bpm":120,"signature":[4,4],"parts":[{"name":"Main","sequence":{"bars":1,"notes":[[0,0.25,36,0.8]]}}]}' > "$tmp_beat"
+"$app" "$tmp_beat" &
 pid=$!
 trap 'kill $pid 2> /dev/null || true; rm -rf "$tmp_dir" "$session"' EXIT
 
@@ -33,7 +33,7 @@ for _ in $(seq 30); do
     echo "The application quit" >&2
     exit 1
   fi
-  if grep -q "$(basename "$tmp_sfz")" "$session" 2> /dev/null; then
+  if grep -q "$(basename "$tmp_beat")" "$session" 2> /dev/null; then
     sleep 3 # drawing the window
     kill -0 $pid
     echo "The application works"

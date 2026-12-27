@@ -1,9 +1,13 @@
 #pragma once
 
+#include <filesystem>
 #include <nlohmann/json.hpp>
 #include <string>
+#include <string_view>
 
 namespace batteur::platform {
+
+bool writeFileAtomically(const std::filesystem::path& target, std::string_view content);
 
 class Settings {
 public:

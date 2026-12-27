@@ -1,6 +1,7 @@
 #include "App.h"
 #include "../clap/Ids.h"
 #include "../platform/Filesystem.h"
+#include "../platform/Settings.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -146,6 +147,7 @@ App::App(Settings settings, std::string sessionFile)
     plugin_ = std::make_unique<clap::ClapPlugin>(&kStandaloneDescriptor, &host_);
     const clap_plugin* cp = plugin_->clapPlugin();
     cp->init(cp);
+    plugin_->disableHostSync();
 }
 
 App::~App()
@@ -162,20 +164,25 @@ App::~App()
 
 void App::start(const std::string& initialBeatPath, const std::string& initialSfzPath, double preferredSampleRate)
 {
-    if (preferredSampleRate > 0.0)
+    if (preferredSampleRate > 0.0) {
         sampleRate_ = preferredSampleRate;
+        settings_.audio.sampleRate = static_cast<uint32_t>(std::lround(preferredSampleRate));
+    }
 
     loadSession();
 
     if (!initialBeatPath.empty())
         plugin_->loadBeatFile(initialBeatPath);
 
+    std::error_code ec;
     if (!initialSfzPath.empty())
         kits_.requestSfzFile(initialSfzPath);
-    else if (!settings_.sfzPath.empty())
+    else if (!settings_.kitId.empty())
+        kits_.requestKit(settings_.kitId);
+    else if (!settings_.sfzPath.empty() && platform::fs::exists(platform::utf8ToPath(settings_.sfzPath), ec))
         kits_.requestSfzFile(settings_.sfzPath);
     else
-        kits_.requestKit(settings_.kitId.empty() ? "Tiny_Black_Pearl" : settings_.kitId);
+        kits_.requestKit("Tiny_Black_Pearl");
 
     kits_.prepare(sampleRate_);
     audio_.open(settings_.audio);
@@ -196,6 +203,9 @@ void App::update()
 {
     plugin_->onMainThread();
     kits_.flushRetired();
+
+    if (midiMappingsDirty_.exchange(false, std::memory_order_acq_rel))
+        notifySettingsChanged();
 
     const auto now = Clock::now();
     if (now >= nextMidiUpdate_) {
@@ -230,20 +240,11 @@ void App::loadSession()
     if (!json.is_object())
         return;
 
-    if (json.contains("volume") && json["volume"].is_number()) {
-        settings_.volume = std::clamp(json["volume"].get<float>(), 0.0f, 1.0f);
-        kits_.setVolume(settings_.volume);
-    }
-    if (json.contains("kitId") && json["kitId"].is_string())
-        settings_.kitId = json["kitId"].get<std::string>();
-
-    if (json.contains("sfzPath") && json["sfzPath"].is_string())
-        settings_.sfzPath = json["sfzPath"].get<std::string>();
-
     if (json.contains("pluginState") && json["pluginState"].is_string()) {
         const std::string stateStr = json["pluginState"].get<std::string>();
         StringIStream is(stateStr);
         plugin_->stateLoad(&is.stream);
+        plugin_->disableHostSync();
     }
 }
 
@@ -257,37 +258,12 @@ void App::saveSession()
 
     nlohmann::json json;
     json["version"] = 1;
-    json["volume"] = kits_.volume();
-    json["kitId"] = kits_.currentKitId();
-    json["sfzPath"] = kits_.sfzPath();
     json["pluginState"] = os.data;
     const std::string serialized = json.dump(2);
     if (serialized == lastSavedSession_)
         return;
 
-    const auto path = platform::utf8ToPath(sessionFile_);
-    std::error_code ec;
-    if (path.has_parent_path())
-        platform::fs::create_directories(path.parent_path(), ec);
-
-    const auto tmp = path.string() + ".tmp";
-    {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        if (!out)
-            return;
-
-        out << serialized;
-        out.flush();
-        if (!out)
-            return;
-    }
-    platform::fs::rename(tmp, path, ec);
-    if (ec) {
-        platform::fs::remove(path, ec);
-        ec.clear();
-        platform::fs::rename(tmp, path, ec);
-    }
-    if (!ec)
+    if (platform::writeFileAtomically(platform::utf8ToPath(sessionFile_), serialized))
         lastSavedSession_ = serialized;
 }
 
@@ -339,53 +315,39 @@ void App::finishAudio()
 void App::drainMidiForAudio(uint32_t frames, std::vector<clap_event_midi>& outMidi)
 {
     outMidi.clear();
+    std::unique_lock<std::mutex> lock(mapperMutex_, std::try_to_lock);
+    if (!lock)
+        return;
+
     MidiMessage msg;
     const auto now = MidiMessage::Clock::now();
     while (outMidi.size() < 256 && midiQueue_.pop(msg)) {
         std::array<MidiMapper::Trigger, 4> triggers {};
         size_t numTriggers = 0;
-        bool handled = false;
-        {
-            std::unique_lock<std::mutex> lock(mapperMutex_, std::try_to_lock);
-            if (lock)
-                handled = mapper_.handleMessage(msg.data.data(), triggers, numTriggers);
-        }
+        const auto res = mapper_.handleMessage(msg.data.data(), triggers, numTriggers);
+        if (res.learned)
+            midiMappingsDirty_.store(true, std::memory_order_release);
 
         if (numTriggers > 0) {
             for (size_t i = 0; i < numTriggers; ++i) {
                 const auto& trig = triggers[i];
                 switch (trig.control) {
                 case MidiMapper::Control::Main:
-                    plugin_->triggerAction(trig.pressed ? plugin::Action::MainPress : plugin::Action::MainRelease);
+                    plugin_->triggerActionRt(trig.pressed ? plugin::Action::MainPress : plugin::Action::MainRelease);
                     break;
                 case MidiMapper::Control::Accent:
-                    plugin_->triggerAction(trig.pressed ? plugin::Action::AccentOn : plugin::Action::AccentOff);
+                    plugin_->triggerActionRt(trig.pressed ? plugin::Action::AccentOn : plugin::Action::AccentOff);
                     break;
                 case MidiMapper::Control::Break:
                     if (trig.pressed)
-                        plugin_->triggerAction(plugin::Action::Break);
+                        plugin_->triggerActionRt(plugin::Action::Break);
                     break;
                 case MidiMapper::Control::Tap:
                     if (trig.pressed) {
                         const double ms = std::chrono::duration<double, std::milli>(msg.time.time_since_epoch()).count();
-                        if (!midiTapsMs_.empty() && ms - midiTapsMs_.back() > 2000.0)
-                            midiTapsMs_.clear();
-
-                        midiTapsMs_.push_back(ms);
-                        if (midiTapsMs_.size() > 5)
-                            midiTapsMs_.erase(midiTapsMs_.begin());
-
-                        if (midiTapsMs_.size() >= 2) {
-                            const auto info = plugin_->beatInfo();
-                            const int denom = (info && info->timeDenom > 0) ? info->timeDenom : 4;
-                            const double span = ms - midiTapsMs_.front();
-                            if (span > 0.0) {
-                                const int bpm = std::clamp(
-                                    static_cast<int>(std::llround(60000.0 * (midiTapsMs_.size() - 1) / span * 4.0 / denom)),
-                                    20, 300);
-                                plugin_->setParam(plugin::ParamId::Tempo, static_cast<float>(bpm));
-                            }
-                        }
+                        const int bpm = midiTapTempo_.tap(ms, plugin_->activeBeatTimeDenomRt());
+                        if (bpm > 0)
+                            plugin_->setTempoRt(static_cast<float>(bpm));
                     }
                     break;
                 case MidiMapper::Control::kCount:
@@ -395,7 +357,7 @@ void App::drainMidiForAudio(uint32_t frames, std::vector<clap_event_midi>& outMi
             continue;
         }
 
-        if (handled && mapper_.learning())
+        if (res.matched)
             continue;
 
         const double age = std::chrono::duration<double>(now - msg.time).count() * sampleRate_;

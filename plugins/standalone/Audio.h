@@ -15,6 +15,7 @@ public:
         std::string system; // empty = automatic
         std::string device; // empty = system default
         uint32_t bufferSize = 0; // 0 = automatic
+        uint32_t sampleRate = 0; // 0 = device default
     };
 
     class Client {

@@ -67,25 +67,25 @@ private:
     ToggleButton transportSyncToggle_;
 };
 
-std::unique_ptr<visage::Frame> createAboutDialog(
+std::unique_ptr<DialogFrame> createAboutDialog(
     const std::shared_ptr<const plugin::BeatInfo>& beat,
     size_t numBundledBeats,
     float scale,
     std::function<void()> onClose);
 
-std::unique_ptr<visage::Frame> createMidiDialog(
+std::unique_ptr<DialogFrame> createMidiDialog(
     StandaloneSettings& standalone,
     ModalOverlay& overlay,
     float scale,
     std::function<void()> onClose);
 
-std::unique_ptr<visage::Frame> createAudioDialog(
+std::unique_ptr<DialogFrame> createAudioDialog(
     StandaloneSettings& standalone,
     ModalOverlay& overlay,
     float scale,
     std::function<void()> onClose);
 
-std::unique_ptr<visage::Frame> createPluginSettingsDialog(
+std::unique_ptr<DialogFrame> createPluginSettingsDialog(
     plugin::EditorHost& host,
     int currentZoom,
     ModalOverlay& overlay,

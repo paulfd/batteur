@@ -534,3 +534,104 @@ TEST_CASE("Single-part beat hold triggers a fill instead of advancing part", "[p
     REQUIRE(core.playbackState().status == Status::Fill);
 }
 
+TEST_CASE("Setting tempo immediately after resetTempoToBeat is preserved", "[plugin][core][regression]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Reggae.json"));
+
+    core.setParam(ParamId::Tempo, 140.0f);
+    core.process(128);
+    REQUIRE(core.playbackState().effectiveTempo == 140.0f);
+
+    // Request reset, then immediately set 105 before process() runs.
+    core.resetTempoToBeat();
+    core.setParam(ParamId::Tempo, 105.0f);
+    core.process(128);
+    REQUIRE(core.playbackState().effectiveTempo == 105.0f);
+    REQUIRE(core.playbackState().tempoCustomized);
+}
+
+TEST_CASE("Mid-block NextBarLine beat swap never emits note-offs before their note-ons", "[plugin][core][regression]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+
+    for (int blockSize : { 64, 128, 256, 512, 1024, 2048 }) {
+        host.notes.clear();
+        REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Driving.json"));
+        core.setParam(ParamId::Tempo, 240.0f);
+        core.triggerAction(Action::StartWithoutIntro);
+        core.process(512);
+        REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Punk.json", SwapMode::NextBarLine, false));
+
+        std::array<bool, 128> active {};
+        bool swapped = false;
+        for (int total = 0; total < 48000 * 3 && !swapped; total += blockSize) {
+            host.notes.clear();
+            core.process(blockSize);
+            // Sort by frame timestamp just like LV2/CLAP output flush does.
+            batteur::plugin::insertionSortByTime(host.notes, [](const RecordedNote& n) { return n.delay; });
+            for (const auto& n : host.notes) {
+                REQUIRE(n.delay >= 0);
+                REQUIRE(n.delay <= blockSize);
+                if (n.velocity > 0.0f) {
+                    active[n.note] = true;
+                } else {
+                    // Check for note-off before any matching note-on on the same note in this block.
+                    bool sawOnBeforeOff = false;
+                    for (const auto& other : host.notes) {
+                        if (other.note == n.note && other.velocity > 0.0f && other.delay <= n.delay)
+                            sawOnBeforeOff = true;
+                    }
+                    REQUIRE((active[n.note] || sawOnBeforeOff));
+                    active[n.note] = false;
+                }
+            }
+            if (core.activeBeatInfo()->idOrPath == "Punk.json")
+                swapped = true;
+        }
+        REQUIRE(swapped);
+    }
+}
+
+TEST_CASE("Core defers incoming beat safely when retire queue has only one free slot and both active and queued beats exist", "[plugin][core][regression]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Driving.json"));
+
+    // Fill 15 of 16 retire slots without flushing.
+    for (int i = 0; i < 15; ++i) {
+        const char* id = (i % 2 == 0) ? "Punk.json" : "Rock Driving.json";
+        REQUIRE(core.loadBeat(BeatOrigin::Bundled, id, SwapMode::Immediate, false));
+        core.process(64);
+    }
+
+    // Start playback so NextBarLine stays queued across process(64).
+    core.triggerAction(Action::StartWithoutIntro);
+    core.process(64);
+    REQUIRE(core.playbackState().status == Status::Playing);
+
+    // Stage a queued NextBarLine beat so both active_ and queuedBeat_ exist.
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Jazz Waltz.json", SwapMode::NextBarLine, false));
+    core.process(64);
+    REQUIRE(core.beatStatus().hasPending);
+
+    // Only 1 slot free, but swapping an Immediate beat needs 2 slots (active_ + queuedBeat_).
+    // Core must defer it cleanly without losing it, then apply after flushRetired().
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Reggae.json", SwapMode::Immediate, false));
+    core.process(64);
+    REQUIRE(core.activeBeatInfo()->idOrPath != "Reggae.json");
+
+    core.flushRetired();
+    core.process(64);
+    REQUIRE(core.activeBeatInfo()->idOrPath == "Reggae.json");
+}
+

@@ -40,11 +40,17 @@ NowPanel::NowPanel()
     bpmEditor_.onEscapeKey() += [this] { finishBpmEdit(false); };
 
     slowerBtn_.onClick = [this] {
+        if (tempoSynced_)
+            return;
+
         if (onBeginTempoEdit) onBeginTempoEdit();
         if (onTempoChange) onTempoChange(std::clamp(bpm_ - 1, 20, 300));
         if (onEndTempoEdit) onEndTempoEdit();
     };
     quickerBtn_.onClick = [this] {
+        if (tempoSynced_)
+            return;
+
         if (onBeginTempoEdit) onBeginTempoEdit();
         if (onTempoChange) onTempoChange(std::clamp(bpm_ + 1, 20, 300));
         if (onEndTempoEdit) onEndTempoEdit();
@@ -54,6 +60,9 @@ NowPanel::NowPanel()
             onResetTempo();
     };
     tapBtn_.onClick = [this] {
+        if (tempoSynced_)
+            return;
+
         if (onTap)
             onTap();
     };
@@ -125,8 +134,12 @@ void NowPanel::setPlayback(const plugin::PlaybackState& state, int comingPartInd
         comingPart_ = comingPartIndex;
         tempoCustomized_ = state.tempoCustomized;
         tempoSynced_ = tempoSynced;
+        const bool editable = !tempoSynced_;
         tempoSlider_.setValue(static_cast<float>(bpm_));
-        tempoSlider_.setEnabled(!tempoSynced_);
+        tempoSlider_.setEnabled(editable);
+        slowerBtn_.setEnabled(editable);
+        quickerBtn_.setEnabled(editable);
+        tapBtn_.setEnabled(editable);
         resetBtn_.setVisible(showReset);
         redraw();
     }
@@ -173,31 +186,36 @@ void NowPanel::finishBpmEdit(bool commit)
     redraw();
 }
 
+NowPanel::Layout NowPanel::computeLayout() const noexcept
+{
+    Layout l;
+    l.w = width();
+    l.h = height();
+    l.partRowH = 28.0f * scale_;
+    l.partsH = parts_.empty() ? 0.0f : static_cast<float>(parts_.size()) * l.partRowH + 8.0f * scale_;
+    l.sliderH = 28.0f * scale_;
+    l.bpmRowH = 38.0f * scale_;
+    l.tempoY = std::max(0.0f, l.h - l.partsH - l.sliderH - l.bpmRowH - 18.0f * scale_);
+    l.stepW = 32.0f * scale_;
+    l.numW = 54.0f * scale_;
+    l.bpmBoxW = l.stepW + 18.0f * scale_ + l.numW + l.stepW;
+    return l;
+}
+
 void NowPanel::resized()
 {
-    const float w = width();
-    const float h = height();
-    const float partRowH = 28.0f * scale_;
-    const float partsH = parts_.empty() ? 0.0f : static_cast<float>(parts_.size()) * partRowH + 8.0f * scale_;
-    const float sliderH = 28.0f * scale_;
-    const float bpmRowH = 38.0f * scale_;
-    const float tempoY = std::max(0.0f, h - partsH - sliderH - bpmRowH - 18.0f * scale_);
-
-    // BPM box on left, Reset in middle, Tap on right
-    const float stepW = 32.0f * scale_;
-    const float numW = 54.0f * scale_;
-    const float bpmBoxW = stepW + 18.0f * scale_ + numW + stepW;
-    slowerBtn_.setBounds(0.0f, tempoY, stepW, bpmRowH);
-    bpmClickArea_ = visage::Bounds(stepW + 12.0f * scale_, tempoY + 2.0f * scale_, numW + 6.0f * scale_, bpmRowH - 4.0f * scale_);
+    const Layout l = computeLayout();
+    slowerBtn_.setBounds(0.0f, l.tempoY, l.stepW, l.bpmRowH);
+    bpmClickArea_ = visage::Bounds(l.stepW + 12.0f * scale_, l.tempoY + 2.0f * scale_, l.numW + 6.0f * scale_, l.bpmRowH - 4.0f * scale_);
     bpmEditor_.setBounds(bpmClickArea_.x(), bpmClickArea_.y(), bpmClickArea_.width(), bpmClickArea_.height());
-    quickerBtn_.setBounds(bpmBoxW - stepW, tempoY, stepW, bpmRowH);
+    quickerBtn_.setBounds(l.bpmBoxW - l.stepW, l.tempoY, l.stepW, l.bpmRowH);
 
     const float resetSize = 32.0f * scale_;
-    resetBtn_.setBounds(bpmBoxW + 6.0f * scale_, tempoY + (bpmRowH - resetSize) * 0.5f, resetSize, resetSize);
+    resetBtn_.setBounds(l.bpmBoxW + 6.0f * scale_, l.tempoY + (l.bpmRowH - resetSize) * 0.5f, resetSize, resetSize);
 
-    const float tapW = std::min(78.0f * scale_, std::max(60.0f * scale_, w - bpmBoxW - resetSize - 10.0f * scale_));
-    tapBtn_.setBounds(w - tapW, tempoY, tapW, bpmRowH);
-    tempoSlider_.setBounds(0.0f, tempoY + bpmRowH + 4.0f * scale_, w, sliderH);
+    const float tapW = std::min(78.0f * scale_, std::max(60.0f * scale_, l.w - l.bpmBoxW - resetSize - 10.0f * scale_));
+    tapBtn_.setBounds(l.w - tapW, l.tempoY, tapW, l.bpmRowH);
+    tempoSlider_.setBounds(0.0f, l.tempoY + l.bpmRowH + 4.0f * scale_, l.w, l.sliderH);
 }
 
 void NowPanel::mouseDown(const visage::MouseEvent& event)
@@ -212,42 +230,33 @@ void NowPanel::mouseDown(const visage::MouseEvent& event)
 
 void NowPanel::draw(Canvas& canvas)
 {
-    const float w = width();
-    const float h = height();
-    const float partRowH = 28.0f * scale_;
-    const float partsH = parts_.empty() ? 0.0f : static_cast<float>(parts_.size()) * partRowH + 8.0f * scale_;
-    const float sliderH = 28.0f * scale_;
-    const float bpmRowH = 38.0f * scale_;
-    const float tempoY = std::max(0.0f, h - partsH - sliderH - bpmRowH - 18.0f * scale_);
+    const Layout l = computeLayout();
 
     // Beat title + optional "Next: <beat>" positioned directly above tempo block
-    float titleBottom = tempoY - 14.0f * scale_;
+    float titleBottom = l.tempoY - 14.0f * scale_;
     if (!nextBeatText_.empty()) {
         const Font nf = makeFont(Weight::SemiBold, 14.0f * scale_, canvas.dpiScale());
         canvas.setColor(theme::kCymbals);
-        canvas.text(elideText(nextBeatText_, nf, w), nf, Font::kLeft, 0.0f, titleBottom - 20.0f * scale_, w, 20.0f * scale_);
+        canvas.text(elideText(nextBeatText_, nf, l.w), nf, Font::kLeft, 0.0f, titleBottom - 20.0f * scale_, l.w, 20.0f * scale_);
         titleBottom -= 24.0f * scale_;
     }
 
     const Font tf = makeFont(Weight::SemiBold, 24.0f * scale_, canvas.dpiScale());
-    const auto lines = wrapText(beatTitle_, tf, w);
+    const auto lines = wrapText(beatTitle_, tf, l.w);
     const float lineH = 30.0f * scale_;
     float ty = titleBottom - static_cast<float>(lines.size()) * lineH;
     canvas.setColor(theme::kText);
     for (const auto& line : lines) {
-        canvas.text(line, tf, Font::kLeft, 0.0f, ty, w, lineH);
+        canvas.text(line, tf, Font::kLeft, 0.0f, ty, l.w, lineH);
         ty += lineH;
     }
 
     // BPM bordered box
-    const float stepW = 32.0f * scale_;
-    const float numW = 54.0f * scale_;
-    const float bpmBoxW = stepW + 18.0f * scale_ + numW + stepW;
-    paintOutlineBox(canvas, 0.0f, tempoY, bpmBoxW, bpmRowH, 8.0f * scale_, 0x00000000u, theme::kEdge, 1.0f * scale_);
+    paintOutlineBox(canvas, 0.0f, l.tempoY, l.bpmBoxW, l.bpmRowH, 8.0f * scale_, 0x00000000u, theme::kEdge, 1.0f * scale_);
 
     // Quarter-note glyph
-    const float qx = stepW + 5.0f * scale_;
-    const float qy = tempoY + bpmRowH * 0.5f;
+    const float qx = l.stepW + 5.0f * scale_;
+    const float qy = l.tempoY + l.bpmRowH * 0.5f;
     canvas.setColor(theme::kSoft);
     canvas.circle(qx - 3.5f * scale_, qy + 3.0f * scale_, 7.0f * scale_);
     canvas.segment(qx + 2.8f * scale_, qy + 5.5f * scale_, qx + 2.8f * scale_, qy - 8.5f * scale_, 1.5f * scale_, true);
@@ -256,27 +265,27 @@ void NowPanel::draw(Canvas& canvas)
         const Font bf = makeFont(Weight::SemiBold, 18.0f * scale_, canvas.dpiScale());
         canvas.setColor(tempoSynced_ ? theme::kSoft : theme::kText);
         canvas.text(std::to_string(bpm_), bf, Font::kLeft,
-            bpmClickArea_.x() + 2.0f * scale_, tempoY, numW, bpmRowH);
+            bpmClickArea_.x() + 2.0f * scale_, l.tempoY, l.numW, l.bpmRowH);
     }
 
     // Parts list at bottom
-    float py = h - partsH + 8.0f * scale_;
+    float py = l.h - l.partsH + 8.0f * scale_;
     const Font pf = makeFont(Weight::Regular, 15.0f * scale_, canvas.dpiScale());
     const Font pfb = makeFont(Weight::SemiBold, 15.0f * scale_, canvas.dpiScale());
     for (size_t i = 0; i < parts_.size(); ++i) {
         const bool isCurrent = (static_cast<int>(i) == currentPart_);
         const bool isComing = (static_cast<int>(i) == comingPart_);
         if (isCurrent)
-            paintOutlineBox(canvas, 0.0f, py, w, partRowH - 2.0f * scale_, 6.0f * scale_, theme::kRaised, 0u, 0.0f);
+            paintOutlineBox(canvas, 0.0f, py, l.w, l.partRowH - 2.0f * scale_, 6.0f * scale_, theme::kRaised, 0u, 0.0f);
 
         if (isComing)
-            paintOutlineBox(canvas, 0.0f, py, w, partRowH - 2.0f * scale_, 6.0f * scale_, 0u, theme::kCymbals, 1.5f * scale_);
+            paintOutlineBox(canvas, 0.0f, py, l.w, l.partRowH - 2.0f * scale_, 6.0f * scale_, 0u, theme::kCymbals, 1.5f * scale_);
 
         canvas.setColor((isCurrent || isComing) ? theme::kText : theme::kSoft);
         const Font& f = isCurrent ? pfb : pf;
-        canvas.text(elideText(parts_[i].name, f, w - 20.0f * scale_), f, Font::kLeft,
-            10.0f * scale_, py, w - 20.0f * scale_, partRowH - 2.0f * scale_);
-        py += partRowH;
+        canvas.text(elideText(parts_[i].name, f, l.w - 20.0f * scale_), f, Font::kLeft,
+            10.0f * scale_, py, l.w - 20.0f * scale_, l.partRowH - 2.0f * scale_);
+        py += l.partRowH;
     }
 }
 

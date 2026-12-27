@@ -5,8 +5,8 @@
 #include <string>
 
 #if defined(_WIN32)
-#include <shlobj.h>
 #include <windows.h>
+#include <shlobj.h>
 #endif
 
 namespace batteur::platform {
@@ -26,14 +26,6 @@ inline std::string pathToUtf8(const fs::path& path)
 {
     const auto u8 = path.u8string();
     return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
-}
-
-inline fs::path folderOf(const std::string& utf8Path)
-{
-    if (utf8Path.empty())
-        return {};
-
-    return utf8ToPath(utf8Path).parent_path();
 }
 
 inline fs::path configDir()

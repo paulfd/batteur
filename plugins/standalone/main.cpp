@@ -31,15 +31,6 @@ std::string lowercaseExtension(const std::string& path)
     return ext;
 }
 
-std::string sessionPath()
-{
-    const auto dir = batteur::platform::configDir();
-    if (dir.empty())
-        return {};
-
-    return (dir / "standalone.session").string();
-}
-
 App::Settings loadSettings(batteur::platform::Settings& store)
 {
     App::Settings settings;
@@ -54,8 +45,9 @@ App::Settings loadSettings(batteur::platform::Settings& store)
     return settings;
 }
 
-void saveSettings(batteur::platform::Settings& store, const App::Settings& settings)
+void saveSettings(const App::Settings& settings)
 {
+    batteur::platform::Settings store;
     store.setString("audio.system", settings.audio.system);
     store.setString("audio.device", settings.audio.device);
     store.setInt("audio.bufferSize", static_cast<int>(settings.audio.bufferSize));
@@ -128,12 +120,11 @@ int main(int argc, char* argv[])
     }
 
     batteur::platform::Settings store;
-    store.load();
     App::Settings settings = loadSettings(store);
 
-    App app(settings, sessionPath());
-    app.onSettingsChanged = [&store](const App::Settings& updated) {
-        saveSettings(store, updated);
+    App app(settings, batteur::platform::sessionPath());
+    app.onSettingsChanged = [](const App::Settings& updated) {
+        saveSettings(updated);
     };
     app.start(beatPath, sfzPath, sampleRate);
 

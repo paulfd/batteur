@@ -185,6 +185,17 @@ void OutlineButton::setHoverBg(uint32_t color)
     hoverBg_ = color;
 }
 
+void OutlineButton::setEnabled(bool enabled)
+{
+    if (enabled_ != enabled) {
+        enabled_ = enabled;
+        if (!enabled_)
+            pressed_ = false;
+
+        redraw();
+    }
+}
+
 float OutlineButton::preferredWidth() const
 {
     const Font f = makeFont(Weight::SemiBold, fontSize_ * scale_);
@@ -203,8 +214,9 @@ void OutlineButton::draw(Canvas& canvas)
 {
     const float w = width();
     const float h = height();
-    const uint32_t bg = (pressed_ || visualPressed_) ? theme::kEdge : (hovered_ ? hoverBg_ : 0x00000000u);
-    const uint32_t border = bordered_ ? theme::kEdge : 0x00000000u;
+    const float alpha = enabled_ ? 1.0f : 0.45f;
+    const uint32_t bg = (enabled_ && (pressed_ || visualPressed_)) ? theme::kEdge : ((enabled_ && hovered_) ? hoverBg_ : 0x00000000u);
+    const uint32_t border = bordered_ ? theme::withAlpha(theme::kEdge, alpha) : 0x00000000u;
     paintOutlineBox(canvas, 0.0f, 0.0f, w, h, 8.0f * scale_, bg, border, 1.0f * scale_);
 
     const Font f = makeFont(Weight::SemiBold, fontSize_ * scale_, canvas.dpiScale());
@@ -218,12 +230,12 @@ void OutlineButton::draw(Canvas& canvas)
 
     float rightLimit = w - 12.0f * scale_;
     if (!keyCap_.empty()) {
-        paintKeyCap(canvas, keyCap_, w - 10.0f * scale_, (h - 20.0f * scale_) * 0.5f, scale_, textColor_, 0.75f);
+        paintKeyCap(canvas, keyCap_, w - 10.0f * scale_, (h - 20.0f * scale_) * 0.5f, scale_, textColor_, 0.75f * alpha);
         const Font kf = makeFont(Weight::Regular, 12.0f * scale_, canvas.dpiScale());
         rightLimit -= std::max(20.0f * scale_, textWidth(keyCap_, kf) + 12.0f * scale_) + 6.0f * scale_;
     }
 
-    canvas.setColor(textColor_);
+    canvas.setColor(theme::withAlpha(textColor_, alpha));
     const float avail = std::max(0.0f, rightLimit - x);
     const auto align = (showLight_ || !keyCap_.empty()) ? Font::kLeft : Font::kCenter;
     canvas.text(elideText(label_, f, avail), f, align, x, 0.0f, avail, h);
@@ -243,7 +255,7 @@ void OutlineButton::mouseExit(const visage::MouseEvent&)
 
 void OutlineButton::mouseDown(const visage::MouseEvent& event)
 {
-    if (!event.isLeftButton())
+    if (!enabled_ || !event.isLeftButton())
         return;
 
     pressed_ = true;
@@ -254,7 +266,7 @@ void OutlineButton::mouseDown(const visage::MouseEvent& event)
 
 void OutlineButton::mouseUp(const visage::MouseEvent& event)
 {
-    if (!pressed_)
+    if (!enabled_ || !pressed_)
         return;
 
     pressed_ = false;
@@ -276,15 +288,6 @@ RangeSlider::RangeSlider(float minVal, float maxVal, float step)
     , value_(minVal)
 {
     setCursorStyle(visage::MouseCursor::Pointing);
-}
-
-void RangeSlider::setRange(float minVal, float maxVal, float step)
-{
-    min_ = minVal;
-    max_ = maxVal;
-    step_ = step;
-    value_ = std::clamp(value_, min_, max_);
-    redraw();
 }
 
 void RangeSlider::setValue(float value)
@@ -523,6 +526,12 @@ void SelectBox::mouseExit(const visage::MouseEvent&)
     redraw();
 }
 
+void SelectBox::openMenuIn(ModalOverlay& overlay, std::function<void(const std::string&)> onPick)
+{
+    const auto p = positionInWindow();
+    overlay.showMenu(options_, selectedId_, p.x, p.y + height() + 4.0f * scale_, width(), std::move(onPick));
+}
+
 void SelectBox::mouseDown(const visage::MouseEvent& event)
 {
     if (!event.isLeftButton())
@@ -634,75 +643,131 @@ ModalOverlay::ModalOverlay()
 {
     setOnTop(true);
     setAcceptsKeystrokes(true);
+    menuBackdrop_.onClick = [this] { closeMenu(); };
+    addChild(menuBackdrop_, false);
 }
 
-void ModalOverlay::showDialog(std::unique_ptr<visage::Frame> dialog, float dialogW, float dialogH)
+void ModalOverlay::showDialog(std::unique_ptr<DialogFrame> dialog, float dialogW, float dialogH)
 {
-    close();
-    isMenu_ = false;
-    contentW_ = dialogW;
-    contentH_ = dialogH;
-    content_ = std::move(dialog);
-    addChild(*content_);
+    closeMenu();
+    if (dialog_) {
+        dialog_->onDismiss();
+        removeChild(*dialog_);
+        retired_.push_back(std::move(dialog_));
+    }
+    dialogW_ = dialogW;
+    dialogH_ = dialogH;
+    dialog_ = std::move(dialog);
+    if (dialog_)
+        addChild(*dialog_);
+
     layoutContent();
-    setVisible(true);
+    updateVisibility();
+    if (dialog_)
+        requestKeyboardFocus();
+
     redraw();
 }
 
 void ModalOverlay::showMenu(const std::vector<SelectBox::Option>& items, const std::string& selectedId,
     float x, float y, float width, std::function<void(const std::string&)> onPick)
 {
-    close();
-    isMenu_ = true;
+    closeMenu();
     menuX_ = x;
     menuY_ = y;
-    contentW_ = width;
-    contentH_ = MenuPopup::heightFor(items.size(), scale_);
-    content_ = std::make_unique<MenuPopup>(items, selectedId, scale_, [this, cb = std::move(onPick)](const std::string& id) {
+    menuW_ = width;
+    menuH_ = MenuPopup::heightFor(items.size(), scale_);
+    menu_ = std::make_unique<MenuPopup>(items, selectedId, scale_, [this, cb = std::move(onPick)](const std::string& id) {
         auto picked = cb;
-        close();
+        closeMenu();
         if (picked)
             picked(id);
     });
-    addChild(*content_);
+    // Ensure menuBackdrop_ and menu_ sit above dialog_.
+    removeChild(menuBackdrop_);
+    addChild(menuBackdrop_, true);
+    addChild(*menu_, true);
     layoutContent();
-    setVisible(true);
+    updateVisibility();
+    requestKeyboardFocus();
+    redraw();
+}
+
+void ModalOverlay::closeMenu()
+{
+    if (!menu_)
+        return;
+
+    const bool hadDialog = (dialog_ != nullptr);
+    removeChild(*menu_);
+    retired_.push_back(std::move(menu_));
+    menuBackdrop_.setVisible(false);
+    updateVisibility();
+    if (!hadDialog && onClosed)
+        onClosed();
+
+    redraw();
+}
+
+void ModalOverlay::closeDialog()
+{
+    closeMenu();
+    if (!dialog_)
+        return;
+
+    dialog_->onDismiss();
+    removeChild(*dialog_);
+    retired_.push_back(std::move(dialog_));
+    updateVisibility();
+    if (onClosed)
+        onClosed();
+
     redraw();
 }
 
 void ModalOverlay::close()
 {
-    if (!content_)
-        return;
+    if (dialog_)
+        closeDialog();
+    else if (menu_)
+        closeMenu();
+}
 
-    removeChild(*content_);
-    retired_.push_back(std::move(content_));
-    if (retired_.size() > 4)
-        retired_.erase(retired_.begin());
+void ModalOverlay::refreshDialog()
+{
+    if (dialog_)
+        dialog_->refresh();
+}
 
-    setVisible(false);
-    if (onClosed)
-        onClosed();
+void ModalOverlay::flushRetired()
+{
+    retired_.clear();
+}
+
+void ModalOverlay::updateVisibility()
+{
+    setVisible(dialog_ != nullptr || menu_ != nullptr);
 }
 
 void ModalOverlay::layoutContent()
 {
-    if (!content_)
-        return;
-
     const float maxW = std::max(100.0f, width() - 32.0f * scale_);
     const float maxH = std::max(100.0f, height() - 32.0f * scale_);
-    const float cw = std::min(contentW_, maxW);
-    const float ch = std::min(contentH_, maxH);
-    if (isMenu_) {
+    if (dialog_) {
+        const float cw = std::min(dialogW_, maxW);
+        const float ch = std::min(dialogH_, maxH);
+        dialog_->setBounds(std::round((width() - cw) * 0.5f), std::round((height() - ch) * 0.5f), cw, ch);
+    }
+    menuBackdrop_.setBounds(0.0f, 0.0f, width(), height());
+    if (menu_) {
+        const float cw = std::min(menuW_, maxW);
+        const float ch = std::min(menuH_, maxH);
         const float x = std::clamp(menuX_, 8.0f * scale_, std::max(8.0f * scale_, width() - cw - 8.0f * scale_));
         float y = menuY_;
         if (y + ch > height() - 8.0f * scale_)
             y = std::max(8.0f * scale_, menuY_ - ch - 38.0f * scale_);
 
-        content_->setBounds(x, y, cw, ch);
-    } else {
-        content_->setBounds(std::round((width() - cw) * 0.5f), std::round((height() - ch) * 0.5f), cw, ch);
+        menu_->setBounds(x, y, cw, ch);
     }
 }
 
@@ -713,7 +778,7 @@ void ModalOverlay::resized()
 
 void ModalOverlay::draw(Canvas& canvas)
 {
-    if (!isMenu_) {
+    if (dialog_) {
         canvas.setColor(theme::kBackdrop);
         canvas.fill(0.0f, 0.0f, width(), height());
     }
@@ -727,7 +792,11 @@ void ModalOverlay::mouseDown(const visage::MouseEvent&)
 bool ModalOverlay::keyPress(const visage::KeyEvent& event)
 {
     if (event.keyCode() == visage::KeyCode::Escape) {
-        close();
+        if (menu_)
+            closeMenu();
+        else if (dialog_)
+            closeDialog();
+
         return true;
     }
     return false;

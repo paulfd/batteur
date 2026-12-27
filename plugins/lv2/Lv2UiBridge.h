@@ -45,11 +45,9 @@ public:
 
 private:
     int portOfParam(plugin::ParamId id) const noexcept;
+    template <size_t BufferSize, typename WriteBody>
+    void sendObjectAtom(LV2_URID otype, WriteBody&& writeBody);
     void sendPatchSetString(LV2_URID prop, std::string_view value, bool asPath);
-    void sendPatchGet();
-    void sendEmptyObject(LV2_URID otype);
-    void sendUiActiveAtom(bool active);
-    void sendActionAtom(plugin::Action action);
     void receiveAtom(const LV2_Atom& atom);
     void receiveBeatInfoChunk(const void* data, uint32_t size);
 

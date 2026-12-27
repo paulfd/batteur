@@ -292,6 +292,18 @@ if(BATTEUR_BUILD_EDITOR OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
         DOWNLOAD_ONLY YES
         DOWNLOAD_EXTRACT_TIMESTAMP YES
     )
+    CPMAddPackage(
+        NAME glslang-source
+        URL "https://github.com/KhronosGroup/glslang/archive/refs/tags/vulkan-sdk-1.4.341.0.tar.gz"
+        DOWNLOAD_ONLY YES
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
+    )
+    CPMAddPackage(
+        NAME spirv-cross-source
+        URL "https://github.com/KhronosGroup/SPIRV-Cross/archive/refs/tags/vulkan-sdk-1.4.341.0.tar.gz"
+        DOWNLOAD_ONLY YES
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
+    )
     batteur_add_patched_package(visage-source VitalAudio/visage
         c4b9f297693f1241c12312f4d3121c1c4b4017c5 # main, 2026-12-02 (same as sfizz-ui)
         "${PROJECT_SOURCE_DIR}/cmake/patches/visage-x11-event-loop.patch")
@@ -304,6 +316,14 @@ if(BATTEUR_BUILD_EDITOR OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
         )
         FetchContent_Declare(vulkan_headers
             SOURCE_DIR "${vulkan-headers-source_SOURCE_DIR}"
+            EXCLUDE_FROM_ALL
+        )
+        FetchContent_Declare(glslang
+            SOURCE_DIR "${glslang-source_SOURCE_DIR}"
+            EXCLUDE_FROM_ALL
+        )
+        FetchContent_Declare(spirv_cross
+            SOURCE_DIR "${spirv-cross-source_SOURCE_DIR}"
             EXCLUDE_FROM_ALL
         )
         CPMAddPackage(

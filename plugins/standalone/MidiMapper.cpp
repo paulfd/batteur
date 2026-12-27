@@ -44,7 +44,7 @@ std::optional<MidiMapper::Mapping> MidiMapper::mapping(Control control) const no
     return mappings_[idx];
 }
 
-void MidiMapper::setMapping(Control control, std::optional<Mapping> mapping)
+void MidiMapper::setMapping(Control control, std::optional<Mapping> mapping) noexcept
 {
     const auto idx = static_cast<size_t>(control);
     if (idx >= mappings_.size())
@@ -64,12 +64,18 @@ void MidiMapper::setMapping(Control control, std::optional<Mapping> mapping)
     learning_.reset();
 }
 
-void MidiMapper::clearMapping(Control control)
+void MidiMapper::clearMapping(Control control) noexcept
 {
     setMapping(control, std::nullopt);
 }
 
-bool MidiMapper::handleMessage(const uint8_t data[3], std::array<Trigger, 4>& outTriggers, size_t& outCount)
+std::string MidiMapper::lastMessage() const
+{
+    return lastIncoming_ ? describe(lastIncoming_) : std::string();
+}
+
+MidiMapper::HandleResult MidiMapper::handleMessage(
+    const uint8_t data[3], std::array<Trigger, 4>& outTriggers, size_t& outCount) noexcept
 {
     outCount = 0;
     const uint8_t kind = static_cast<uint8_t>(data[0] & 0xf0);
@@ -86,16 +92,16 @@ bool MidiMapper::handleMessage(const uint8_t data[3], std::array<Trigger, 4>& ou
         type = Type::CC;
         pressed = (value >= 64);
     } else {
-        return false;
+        return {};
     }
 
     ++activityCount_;
     if (pressed) {
         const Mapping incoming { type, number, channel };
-        lastMessage_ = describe(incoming);
+        lastIncoming_ = incoming;
         if (learning_) {
             setMapping(*learning_, incoming);
-            return true;
+            return { true, true };
         }
     }
 
@@ -104,7 +110,7 @@ bool MidiMapper::handleMessage(const uint8_t data[3], std::array<Trigger, 4>& ou
         if (m && m->type == type && m->number == number && (m->channel < 0 || m->channel == channel))
             outTriggers[outCount++] = { static_cast<Control>(i), pressed };
     }
-    return true;
+    return { outCount > 0, false };
 }
 
 nlohmann::json MidiMapper::toJson() const

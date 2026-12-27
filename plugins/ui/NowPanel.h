@@ -34,6 +34,20 @@ protected:
     void mouseDown(const visage::MouseEvent& event) override;
 
 private:
+    struct Layout {
+        float w = 0.0f;
+        float h = 0.0f;
+        float partRowH = 0.0f;
+        float partsH = 0.0f;
+        float bpmRowH = 0.0f;
+        float tempoY = 0.0f;
+        float stepW = 0.0f;
+        float numW = 0.0f;
+        float bpmBoxW = 0.0f;
+        float sliderH = 0.0f;
+    };
+
+    Layout computeLayout() const noexcept;
     void beginBpmEdit();
 
     float scale_ = 1.0f;

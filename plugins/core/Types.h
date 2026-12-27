@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -108,6 +110,19 @@ struct BeatInfo {
     std::vector<PreviewHit> preview;
     std::array<bool, 128> usedNotes {};
 };
+
+inline float clampTempo(double bpm) noexcept
+{
+    if (!std::isfinite(bpm) || bpm <= 0.0)
+        return kDefaultTempo;
+
+    return static_cast<float>(std::clamp(bpm, static_cast<double>(kMinTempo), static_cast<double>(kMaxTempo)));
+}
+
+inline float beatTempo(const BeatInfo& info) noexcept
+{
+    return clampTempo(std::round(static_cast<double>(info.bpm)));
+}
 
 enum class SwapMode : uint8_t {
     Immediate = 0,

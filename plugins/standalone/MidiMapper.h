@@ -44,23 +44,27 @@ public:
         bool pressed = false;
     };
 
+    struct HandleResult {
+        bool matched = false; // consumed by learn or a trigger mapping
+        bool learned = false; // MIDI learn just completed
+    };
+
     MidiMapper();
 
     static std::string describe(const std::optional<Mapping>& mapping);
 
     std::optional<Mapping> mapping(Control control) const noexcept;
-    void setMapping(Control control, std::optional<Mapping> mapping);
-    void clearMapping(Control control);
+    void setMapping(Control control, std::optional<Mapping> mapping) noexcept;
+    void clearMapping(Control control) noexcept;
 
     void beginLearn(Control control) noexcept { learning_ = control; }
     void cancelLearn() noexcept { learning_.reset(); }
     std::optional<Control> learning() const noexcept { return learning_; }
 
-    /// Processes a raw MIDI message. Returns true if the message was a note/CC
-    /// event relevant to mappings (filling `outTriggers` if any switch matched).
-    bool handleMessage(const uint8_t data[3], std::array<Trigger, 4>& outTriggers, size_t& outCount);
+    /// Processes a raw MIDI message without allocating or formatting strings.
+    HandleResult handleMessage(const uint8_t data[3], std::array<Trigger, 4>& outTriggers, size_t& outCount) noexcept;
 
-    const std::string& lastMessage() const noexcept { return lastMessage_; }
+    std::string lastMessage() const;
     size_t activityCount() const noexcept { return activityCount_; }
 
     nlohmann::json toJson() const;
@@ -69,7 +73,7 @@ public:
 private:
     std::array<std::optional<Mapping>, static_cast<size_t>(Control::kCount)> mappings_ {};
     std::optional<Control> learning_;
-    std::string lastMessage_;
+    std::optional<Mapping> lastIncoming_;
     size_t activityCount_ = 0;
 };
 

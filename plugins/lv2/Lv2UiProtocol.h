@@ -18,6 +18,7 @@ inline constexpr const char* kUiActionUri = "https://github.com/paulfd/batteur:u
 inline constexpr const char* kUiStateUri = "https://github.com/paulfd/batteur:uiState";
 inline constexpr const char* kUiHitsUri = "https://github.com/paulfd/batteur:uiHits";
 inline constexpr const char* kUiBeatInfoUri = "https://github.com/paulfd/batteur:uiBeatInfo";
+inline constexpr const char* kUiTempoUri = "https://github.com/paulfd/batteur:uiTempo";
 
 struct UiStatePacket {
     int32_t status = 0;
@@ -26,13 +27,13 @@ struct UiStatePacket {
     float barPosition = 0.0f;
     float effectiveTempo = 120.0f;
     float mainHoldProgress = 0.0f;
-    uint32_t flags = 0; // bit0=mainHeld, bit1=transportPlaying, bit2=tempoCustomized, bit3=hasPending
+    uint32_t flags = 0; // bit0=mainHeld, bit1=transportPlaying, bit2=tempoCustomized, bit3=syncTempo
 };
 
 inline constexpr uint32_t kUiFlagMainHeld = 1u << 0;
 inline constexpr uint32_t kUiFlagTransportPlaying = 1u << 1;
 inline constexpr uint32_t kUiFlagTempoCustomized = 1u << 2;
-inline constexpr uint32_t kUiFlagHasPending = 1u << 3;
+inline constexpr uint32_t kUiFlagSyncTempo = 1u << 3;
 
 struct UiHitWire {
     uint8_t note = 0;

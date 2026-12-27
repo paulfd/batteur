@@ -3,6 +3,7 @@
 #include "KitManager.h"
 #include "MidiMapper.h"
 #include "../platform/Filesystem.h"
+#include "../platform/Settings.h"
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <cmath>
@@ -171,6 +172,117 @@ TEST_CASE("Standalone App plays via Null audio, handles MIDI CC 64, learn, bar-l
         waitForKit(app.kitManager());
         REQUIRE(app.kitError().empty());
         app.saveSessionNow();
+    }
+
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+}
+
+TEST_CASE("Standalone disables host sync, persists learned MIDI, uses kitId for bundled kits, and respects volume on silence", "[standalone][regression]")
+{
+    const std::string dir = makeTempDir("standalone_regressions");
+    const std::string sessionFile = (fs::path(dir) / "standalone.session").string();
+
+    // Bug #21: preferred sampleRate is forwarded to AudioOutput
+    {
+        struct RateClient final : AudioOutput::Client {
+            uint32_t rate = 0;
+            void prepareAudio(uint32_t sr) override { rate = sr; }
+            void renderAudio(float* out, uint32_t frames) override { std::fill(out, out + frames * 2, 0.0f); }
+            void finishAudio() override {}
+        } client;
+        AudioOutput audio(client);
+        AudioOutput::Settings s;
+        s.system = "Null";
+        s.sampleRate = 44100;
+        if (audio.open(s)) {
+            REQUIRE(client.rate == 44100u);
+            audio.close();
+        }
+    }
+
+    // Bug #13 & #20: silence fade respects volume, and bundled kit clears sfzPath
+    {
+        KitManager kits;
+        kits.prepare(48000.0);
+        kits.setVolume(0.1f);
+        kits.requestKit("Tiny_Black_Pearl");
+        waitForKit(kits);
+        REQUIRE(kits.currentKitId() == "Tiny_Black_Pearl");
+        REQUIRE(kits.sfzPath().empty());
+
+        renderPeak(kits, 2); // promote kit & settle volume
+        kits.noteOn(0, 36, 1.0f);
+        const float normalPeak = renderPeak(kits, 4);
+        REQUIRE(normalPeak > 0.005f);
+
+        kits.noteOn(0, 36, 1.0f);
+        kits.requestSilence();
+        const float fadePeak = renderPeak(kits, 1);
+        REQUIRE(fadePeak < 0.25f);
+    }
+
+    // Bug #5 & #17c: host sync stays off and learned MIDI triggers onSettingsChanged
+    {
+        App::Settings settings;
+        settings.audio.system = "Null";
+        settings.kitId = "Tiny_Black_Pearl";
+        App app(settings, sessionFile);
+        bool settingsSaved = false;
+        nlohmann::json savedMappings;
+        app.onSettingsChanged = [&](const App::Settings& updated) {
+            settingsSaved = true;
+            savedMappings = updated.midiMappings;
+        };
+        app.start({}, {}, 48000.0);
+        waitForKit(app.kitManager());
+
+        REQUIRE(app.editorHost().paramValue(batteur::plugin::ParamId::TempoSync) == 0.0f);
+        REQUIRE(app.editorHost().paramValue(batteur::plugin::ParamId::TransportSync) == 0.0f);
+
+        app.editorHost().loadBundledBeat("Reggae.json");
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        app.update();
+        REQUIRE(app.editorHost().playbackState().effectiveTempo == 78.0f);
+
+        // Learn Accent via MIDI note 60 and ensure onSettingsChanged fires
+        app.beginMidiLearn(batteur::ui::StandaloneSettings::MidiControl::Accent);
+        app.injectMidi(0x90, 60, 100);
+        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+        app.update();
+        REQUIRE(settingsSaved);
+        REQUIRE(savedMappings.contains("accent"));
+        REQUIRE(!savedMappings["accent"].is_null());
+
+        app.saveSessionNow();
+    }
+
+    // Reloading session keeps TempoSync off and Reggae at 78 BPM
+    {
+        App::Settings settings;
+        settings.audio.system = "Null";
+        App app(settings, sessionFile);
+        app.start({}, {}, 48000.0);
+        waitForKit(app.kitManager());
+        REQUIRE(app.editorHost().paramValue(batteur::plugin::ParamId::TempoSync) == 0.0f);
+        REQUIRE(app.editorHost().paramValue(batteur::plugin::ParamId::TransportSync) == 0.0f);
+        REQUIRE(app.editorHost().playbackState().effectiveTempo == 78.0f);
+    }
+
+    // Bug #18: reloading Settings before writing preserves ui_zoom
+    {
+        const std::string settingsFile = (fs::path(dir) / "settings.json").string();
+        batteur::platform::Settings first(settingsFile);
+        first.setInt("ui_zoom", 125);
+        REQUIRE(first.save());
+
+        batteur::platform::Settings second(settingsFile);
+        second.setDouble("volume", 0.5);
+        REQUIRE(second.save());
+
+        batteur::platform::Settings verify(settingsFile);
+        REQUIRE(verify.loadInt("ui_zoom", 100) == 125);
+        REQUIRE(verify.loadDouble("volume", 0.0) == 0.5);
     }
 
     std::error_code ec;

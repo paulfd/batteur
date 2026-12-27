@@ -2,6 +2,7 @@
 
 #include "../clap/ClapPlugin.h"
 #include "../ui/StandaloneSettings.h"
+#include "../ui/TapTempo.h"
 #include "Audio.h"
 #include "KitManager.h"
 #include "Midi.h"
@@ -112,6 +113,7 @@ private:
     AudioOutput audio_;
     std::atomic<bool> stopWanted_ { false };
     std::atomic<bool> audioPrepared_ { false };
+    std::atomic<bool> midiMappingsDirty_ { false };
 
     // Audio-thread buffers (pre-allocated)
     std::array<float, KitManager::kMaxBlockFrames> left_ {};
@@ -126,7 +128,7 @@ private:
     std::string lastSavedSession_;
 
     // Tap tempo state for MIDI-mapped Tap
-    std::vector<double> midiTapsMs_;
+    ui::TapTempo midiTapTempo_;
 };
 
 } // namespace batteur::standalone

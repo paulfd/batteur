@@ -52,6 +52,7 @@ struct Uris {
     LV2_URID uiState = 0;
     LV2_URID uiHits = 0;
     LV2_URID uiBeatInfo = 0;
+    LV2_URID uiTempo = 0;
 
     explicit Uris(LV2_URID_Map* map)
     {
@@ -90,6 +91,7 @@ struct Uris {
         uiState = m(kUiStateUri);
         uiHits = m(kUiHitsUri);
         uiBeatInfo = m(kUiBeatInfoUri);
+        uiTempo = m(kUiTempoUri);
     }
 };
 

@@ -85,12 +85,15 @@ public:
     void loadBeatFile(std::string_view path) override;
     void cancelPendingBeat() override;
 
-    /// Optional helper for standalone/tests to apply beat selection immediately.
-    void flushMainThreadPending();
-
-protected:
-    void setUiActive(bool active) noexcept { uiActive_.store(active, std::memory_order_release); }
-    bool isUiActive() const noexcept { return uiActive_.load(std::memory_order_acquire); }
+    // --- Audio-thread / inactive helpers for standalone host ---
+    void disableHostSync() noexcept;
+    void triggerActionRt(plugin::Action action) noexcept { core_->triggerAction(action); }
+    void setTempoRt(float bpm) noexcept { applyClapParam(kParamTempo, static_cast<double>(bpm)); }
+    int activeBeatTimeDenomRt() const noexcept
+    {
+        const auto* info = core_->activeBeatInfo();
+        return (info && info->timeDenom > 0) ? info->timeDenom : 4;
+    }
 
 private:
     enum class OutputKind : uint8_t {
@@ -129,6 +132,7 @@ private:
 
     void applyClapParam(clap_id id, double value);
     void applyRestoredParams() noexcept;
+    void syncAdoptedTempo(const clap_output_events* out) noexcept;
     void handleEvent(const clap_event_header* event);
     void handleUiEvents(const clap_output_events* out);
     void requestUiFlush();
@@ -142,7 +146,6 @@ private:
     std::array<std::atomic<double>, kClapParamCount> paramValues_ {};
     std::array<bool, 5> triggerPrev_ {}; // TriggerStart .. TriggerStopNow (audio thread)
     std::atomic<bool> paramsRestored_ { false };
-    std::atomic<bool> uiActive_ { false };
     uint32_t blockOffset_ = 0; // audio thread
 
     UiQueue uiQueue_;

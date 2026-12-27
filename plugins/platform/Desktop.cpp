@@ -2,6 +2,9 @@
 #include <utility>
 
 #if defined(_WIN32)
+#include <atomic>
+#include <mutex>
+#include <thread>
 #include <windows.h>
 #include <shellapi.h>
 #include <shobjidl.h>
@@ -56,13 +59,91 @@ namespace {
         return utf8;
     }
 
-    std::string runDialog(const FileDialog::Request& request)
+    struct DialogShared {
+        std::atomic<bool> done { false };
+        std::atomic<bool> cancelled { false };
+        std::atomic<HWND> hwnd { nullptr };
+        std::mutex mutex;
+        std::string path;
+    };
+
+    class DialogEvents final : public IFileDialogEvents {
+    public:
+        explicit DialogEvents(std::shared_ptr<DialogShared> shared)
+            : shared_(std::move(shared))
+        {
+        }
+
+        IFACEMETHODIMP QueryInterface(REFIID riid, void** ppv) override
+        {
+            if (!ppv)
+                return E_POINTER;
+
+            if (riid == IID_IUnknown || riid == IID_IFileDialogEvents) {
+                *ppv = static_cast<IFileDialogEvents*>(this);
+                AddRef();
+                return S_OK;
+            }
+            *ppv = nullptr;
+            return E_NOINTERFACE;
+        }
+
+        IFACEMETHODIMP_(ULONG) AddRef() override { return static_cast<ULONG>(refs_.fetch_add(1) + 1); }
+        IFACEMETHODIMP_(ULONG) Release() override
+        {
+            const ULONG left = static_cast<ULONG>(refs_.fetch_sub(1) - 1);
+            if (left == 0)
+                delete this;
+
+            return left;
+        }
+
+        IFACEMETHODIMP OnFileOk(IFileDialog*) override { return S_OK; }
+        IFACEMETHODIMP OnFolderChanging(IFileDialog*, IShellItem*) override { return S_OK; }
+        IFACEMETHODIMP OnFolderChange(IFileDialog* dialog) override
+        {
+            captureHwnd(dialog);
+            return S_OK;
+        }
+        IFACEMETHODIMP OnSelectionChange(IFileDialog* dialog) override
+        {
+            captureHwnd(dialog);
+            return S_OK;
+        }
+        IFACEMETHODIMP OnShareViolation(IFileDialog*, IShellItem*, FDE_SHAREVIOLATION_RESPONSE*) override { return S_OK; }
+        IFACEMETHODIMP OnTypeChange(IFileDialog*) override { return S_OK; }
+        IFACEMETHODIMP OnOverwrite(IFileDialog*, IShellItem*, FDE_OVERWRITE_RESPONSE*) override { return S_OK; }
+
+    private:
+        void captureHwnd(IFileDialog* dialog)
+        {
+            IOleWindow* ole = nullptr;
+            if (SUCCEEDED(dialog->QueryInterface(IID_PPV_ARGS(&ole))) && ole) {
+                HWND hwnd = nullptr;
+                if (SUCCEEDED(ole->GetWindow(&hwnd)) && hwnd) {
+                    shared_->hwnd.store(hwnd, std::memory_order_release);
+                    if (shared_->cancelled.load(std::memory_order_acquire))
+                        PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                }
+                ole->Release();
+            }
+        }
+
+        std::atomic<LONG> refs_ { 1 };
+        std::shared_ptr<DialogShared> shared_;
+    };
+
+    std::string runDialog(const FileDialog::Request& request, const std::shared_ptr<DialogShared>& shared)
     {
         const bool save = request.kind == FileDialog::Kind::Save;
         IFileDialog* dialog = nullptr;
         if (FAILED(CoCreateInstance(save ? CLSID_FileSaveDialog : CLSID_FileOpenDialog, nullptr,
                 CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog))))
             return {};
+
+        DWORD cookie = 0;
+        auto* events = new DialogEvents(shared);
+        const bool advised = SUCCEEDED(dialog->Advise(events, &cookie));
 
         dialog->SetTitle(utf8ToWide(request.title).c_str());
         DWORD options = 0;
@@ -100,8 +181,9 @@ namespace {
 
         std::string path;
         IShellItem* item = nullptr;
-        HWND owner = request.window ? GetAncestor(static_cast<HWND>(request.window), GA_ROOT) : nullptr;
-        if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResult(&item))) {
+        if (!shared->cancelled.load(std::memory_order_acquire)
+            && SUCCEEDED(dialog->Show(nullptr))
+            && SUCCEEDED(dialog->GetResult(&item))) {
             wchar_t* text = nullptr;
             if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &text))) {
                 path = wideToUtf8(text);
@@ -109,6 +191,11 @@ namespace {
             }
             item->Release();
         }
+        shared->hwnd.store(nullptr, std::memory_order_release);
+        if (advised)
+            dialog->Unadvise(cookie);
+
+        events->Release();
         dialog->Release();
         return path;
     }
@@ -116,32 +203,60 @@ namespace {
 } // namespace
 
 struct FileDialog::Impl {
-    Request request;
-    bool running = false;
+    std::shared_ptr<DialogShared> shared = std::make_shared<DialogShared>();
+    std::thread worker;
+
+    ~Impl()
+    {
+        shared->cancelled.store(true, std::memory_order_release);
+        if (HWND hwnd = shared->hwnd.load(std::memory_order_acquire))
+            PostMessageW(hwnd, WM_CLOSE, 0, 0);
+
+        if (worker.joinable()) {
+            if (shared->done.load(std::memory_order_acquire))
+                worker.join();
+            else
+                worker.detach();
+        }
+    }
 };
 
 FileDialog::FileDialog(const Request& request, std::function<void(const std::string&)> done)
-    : impl_(new Impl { request, false })
+    : impl_(std::make_unique<Impl>())
     , done_(std::move(done))
 {
+    auto shared = impl_->shared;
+    impl_->worker = std::thread([request, shared] {
+        const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        std::string path = runDialog(request, shared);
+        if (SUCCEEDED(initialized))
+            CoUninitialize();
+
+        if (!shared->cancelled.load(std::memory_order_acquire)) {
+            std::lock_guard<std::mutex> lock(shared->mutex);
+            shared->path = std::move(path);
+        }
+        shared->done.store(true, std::memory_order_release);
+    });
 }
 
 FileDialog::~FileDialog() = default;
 
 bool FileDialog::update()
 {
-    if (!impl_ || impl_->running)
-        return impl_ != nullptr;
+    if (!impl_)
+        return false;
 
-    impl_->running = true;
-    const Request request = impl_->request;
-    const std::weak_ptr<bool> alive = alive_;
-    const HRESULT initialized = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    const std::string path = runDialog(request);
-    if (SUCCEEDED(initialized))
-        CoUninitialize();
+    if (!impl_->shared->done.load(std::memory_order_acquire))
+        return true;
 
-    if (!alive.expired() && !path.empty())
+    std::string path;
+    {
+        std::lock_guard<std::mutex> lock(impl_->shared->mutex);
+        path = std::move(impl_->shared->path);
+    }
+    impl_.reset();
+    if (!path.empty() && done_)
         done_(path);
 
     return false;

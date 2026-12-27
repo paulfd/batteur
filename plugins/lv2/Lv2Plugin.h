@@ -118,8 +118,8 @@ private:
     void updateDisplays(uint32_t sampleCount);
     HmiSnapshot buildHmiSnapshot() const;
 
-    std::string savedPath() const;
-    void setSavedPath(const std::string& path);
+    std::pair<plugin::BeatOrigin, std::string> savedBeat() const;
+    void setSavedBeat(plugin::BeatOrigin origin, std::string idOrPath);
 
     const Features features_;
     const Uris uris_;
@@ -144,6 +144,7 @@ private:
 
     // UI telemetry (audio thread)
     bool uiActive_ = false;
+    bool pendingUiTempoSync_ = false;
     uint32_t framesSinceUiState_ = 0;
     int lastUiStatus_ = -1;
     int lastUiPart_ = -1;
@@ -156,14 +157,12 @@ private:
     BeatInfoBlob* activeBlob_ = nullptr;
     std::atomic<BeatInfoBlob*> readyBlob_ { nullptr };
     std::atomic<uint32_t> nextBlobSerial_ { 0 };
-    std::array<BeatInfoBlob*, kRetiredBlobCapacity> retiredBlobs_ {};
-    std::atomic<size_t> retireBlobWrite_ { 0 };
-    std::atomic<size_t> retireBlobRead_ { 0 };
-    std::mutex blobFlushMutex_;
+    plugin::RetireQueue<BeatInfoBlob, kRetiredBlobCapacity> retiredBlobs_;
 
     // Cross-thread state for save/restore
-    mutable std::mutex pathMutex_;
-    std::string savedPath_;
+    mutable std::mutex savedBeatMutex_;
+    plugin::BeatOrigin savedOrigin_ = plugin::BeatOrigin::None;
+    std::string savedBeat_;
     std::atomic<bool> sessionToLoad_ { false };
 
     // Inline display / MOD HMI throttling (audio thread)

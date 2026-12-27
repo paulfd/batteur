@@ -76,6 +76,18 @@ struct MainSwitchView {
     int comingPartIndex = -1;
     std::string label;
     std::string hint;
+
+    bool operator==(const MainSwitchView& other) const noexcept
+    {
+        return playing == other.playing
+            && canMove == other.canMove
+            && moves == other.moves
+            && showHoldLegend == other.showHoldLegend
+            && holdSweep == other.holdSweep
+            && comingPartIndex == other.comingPartIndex
+            && label == other.label
+            && hint == other.hint;
+    }
 };
 
 inline MainSwitchView computeMainSwitchView(

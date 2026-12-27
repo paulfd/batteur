@@ -26,13 +26,26 @@ void SwitchBar::updateState(plugin::Status status, int partIndex,
     bool hasBreak, bool mainPressed, bool accentPressed, bool breakPressed,
     double heldSeconds)
 {
+    const MainSwitchView newView = computeMainSwitchView(status, partIndex, parts, mainPressed, heldSeconds);
+    const bool breakChanged = (hasBreak != hasBreak_);
+    const bool changed = breakChanged
+        || (status != status_)
+        || (mainPressed != mainPressed_)
+        || (accentPressed != accentPressed_)
+        || (breakPressed != breakPressed_)
+        || !(newView == mainView_);
+    if (!changed)
+        return;
+
     status_ = status;
     hasBreak_ = hasBreak;
     mainPressed_ = mainPressed;
     accentPressed_ = accentPressed;
     breakPressed_ = breakPressed;
-    mainView_ = computeMainSwitchView(status, partIndex, parts, mainPressed, heldSeconds);
-    resized();
+    mainView_ = newView;
+    if (breakChanged)
+        resized();
+
     redraw();
 }
 

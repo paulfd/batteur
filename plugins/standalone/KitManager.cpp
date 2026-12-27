@@ -128,15 +128,25 @@ std::string KitManager::kitIdForPath(const std::string& path) const
 void KitManager::prepare(double sampleRate)
 {
     if (sampleRate > 0.0 && std::isfinite(sampleRate))
-        sampleRate_.store(sampleRate, std::memory_order_relaxed);
+        sampleRate_.store(sampleRate, std::memory_order_release);
 
+    const float rate = static_cast<float>(sampleRate_.load(std::memory_order_relaxed));
     if (active_ && active_->synth) {
-        active_->synth->setSampleRate(static_cast<float>(sampleRate_.load(std::memory_order_relaxed)));
+        active_->synth->setSampleRate(rate);
         active_->synth->setSamplesPerBlock(kMaxBlockFrames);
     }
     if (previous_ && previous_->synth) {
-        previous_->synth->setSampleRate(static_cast<float>(sampleRate_.load(std::memory_order_relaxed)));
+        previous_->synth->setSampleRate(rate);
         previous_->synth->setSamplesPerBlock(kMaxBlockFrames);
+    }
+    if (SynthSlot* staged = ready_.exchange(nullptr, std::memory_order_acq_rel)) {
+        if (staged->synth) {
+            staged->synth->setSampleRate(rate);
+            staged->synth->setSamplesPerBlock(kMaxBlockFrames);
+        }
+        SynthSlot* expected = nullptr;
+        if (!ready_.compare_exchange_strong(expected, staged, std::memory_order_acq_rel))
+            delete staged; // worker staged a newer kit concurrently
     }
 }
 
@@ -151,13 +161,13 @@ void KitManager::requestKit(const std::string& kitId)
     {
         std::lock_guard<std::mutex> lock(metaMutex_);
         currentKitId_ = kitId;
-        currentPath_ = path;
+        currentPath_.clear();
         lastError_.clear();
     }
     loading_.store(true, std::memory_order_release);
     {
         std::lock_guard<std::mutex> lock(reqMutex_);
-        pendingReq_ = { path, kitId, sampleRate_.load(std::memory_order_relaxed), true };
+        pendingReq_ = { path, kitId, sampleRate_.load(std::memory_order_acquire), true };
         reqCv_.notify_one();
     }
 }
@@ -168,16 +178,22 @@ void KitManager::requestSfzFile(const std::string& path)
         return;
 
     const std::string matchedId = kitIdForPath(path);
+    const bool isBundled = !matchedId.empty() && path == kitPathForId(matchedId);
     {
         std::lock_guard<std::mutex> lock(metaMutex_);
-        currentKitId_ = matchedId;
-        currentPath_ = path;
+        if (isBundled) {
+            currentKitId_ = matchedId;
+            currentPath_.clear();
+        } else {
+            currentKitId_.clear();
+            currentPath_ = path;
+        }
         lastError_.clear();
     }
     loading_.store(true, std::memory_order_release);
     {
         std::lock_guard<std::mutex> lock(reqMutex_);
-        pendingReq_ = { path, matchedId, sampleRate_.load(std::memory_order_relaxed), true };
+        pendingReq_ = { path, isBundled ? matchedId : std::string(), sampleRate_.load(std::memory_order_acquire), true };
         reqCv_.notify_one();
     }
 }
@@ -228,8 +244,6 @@ void KitManager::workerLoop()
         flushRetired();
 
         auto slot = std::make_unique<SynthSlot>();
-        slot->path = req.path;
-        slot->kitId = req.kitId;
         slot->synth = std::make_unique<sfz::Sfizz>();
         slot->synth->setSampleRate(static_cast<float>(req.sampleRate));
         slot->synth->setSamplesPerBlock(kMaxBlockFrames);
@@ -239,6 +253,10 @@ void KitManager::workerLoop()
             std::lock_guard<std::mutex> lock(metaMutex_);
             lastError_ = "Could not load " + platform::pathToUtf8(platform::utf8ToPath(req.path).filename());
         } else {
+            const double latestRate = sampleRate_.load(std::memory_order_acquire);
+            if (latestRate != req.sampleRate)
+                slot->synth->setSampleRate(static_cast<float>(latestRate));
+
             SynthSlot* old = ready_.exchange(slot.release(), std::memory_order_acq_rel);
             delete old;
             std::lock_guard<std::mutex> lock(metaMutex_);
@@ -255,40 +273,20 @@ void KitManager::workerLoop()
     }
 }
 
-void KitManager::retireSlot(SynthSlot* slot) noexcept
-{
-    if (!slot)
-        return;
-
-    const size_t w = retireWrite_.load(std::memory_order_relaxed);
-    const size_t r = retireRead_.load(std::memory_order_acquire);
-    if (w - r >= kRetiredCap)
-        return;
-
-    retired_[w % kRetiredCap] = slot;
-    retireWrite_.store(w + 1, std::memory_order_release);
-}
-
 void KitManager::applyPendingSwap() noexcept
 {
     if (!ready_.load(std::memory_order_acquire))
         return;
 
-    const size_t w = retireWrite_.load(std::memory_order_relaxed);
-    const size_t r = retireRead_.load(std::memory_order_acquire);
-    if (previous_ && (w - r >= kRetiredCap))
+    if (previous_ && retired_.freeSlots() == 0)
         return;
 
     SynthSlot* incoming = ready_.exchange(nullptr, std::memory_order_acq_rel);
     if (!incoming)
         return;
 
-    if (incoming->synth) {
-        incoming->synth->setSampleRate(static_cast<float>(sampleRate_.load(std::memory_order_relaxed)));
-        incoming->synth->setSamplesPerBlock(kMaxBlockFrames);
-    }
     if (previous_) {
-        retireSlot(previous_);
+        retired_.push(previous_);
         previous_ = nullptr;
     }
     previous_ = active_;
@@ -297,16 +295,7 @@ void KitManager::applyPendingSwap() noexcept
 
 void KitManager::flushRetired()
 {
-    std::lock_guard<std::mutex> lock(retireMutex_);
-    size_t r = retireRead_.load(std::memory_order_relaxed);
-    const size_t w = retireWrite_.load(std::memory_order_acquire);
-    while (r != w) {
-        SynthSlot* slot = retired_[r % kRetiredCap];
-        retired_[r % kRetiredCap] = nullptr;
-        ++r;
-        retireRead_.store(r, std::memory_order_release);
-        delete slot;
-    }
+    retired_.flush();
 }
 
 void KitManager::noteOn(int delay, uint8_t key, float velocity) noexcept
@@ -341,21 +330,16 @@ void KitManager::renderBlock(float* left, float* right, int frames) noexcept
             left[i] += tailL_[static_cast<size_t>(i)];
             right[i] += tailR_[static_cast<size_t>(i)];
         }
-        if (previous_->synth->getNumActiveVoices() == 0) {
-            const size_t w = retireWrite_.load(std::memory_order_relaxed);
-            const size_t r = retireRead_.load(std::memory_order_acquire);
-            if (w - r < kRetiredCap) {
-                retireSlot(previous_);
-                previous_ = nullptr;
-            }
-        }
+        if (previous_->synth->getNumActiveVoices() == 0 && retired_.push(previous_))
+            previous_ = nullptr;
     }
 
     if (silence) {
+        const float denom = static_cast<float>(std::max(1, frames));
         for (int i = 0; i < frames; ++i) {
-            const float fade = 1.0f - static_cast<float>(i + 1) / static_cast<float>(frames);
-            left[i] *= fade;
-            right[i] *= fade;
+            const float gain = currentVolume_ * (1.0f - static_cast<float>(i + 1) / denom);
+            left[i] *= gain;
+            right[i] *= gain;
         }
         if (active_ && active_->synth)
             active_->synth->allSoundOff();

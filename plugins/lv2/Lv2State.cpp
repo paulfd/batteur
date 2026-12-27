@@ -47,20 +47,30 @@ LV2_State_Status Lv2Plugin::save(
     LV2_State_Handle handle,
     const LV2_Feature* const* features) const
 {
-    std::string path = savedPath();
-    if (path.empty())
+    auto [origin, beat] = savedBeat();
+    if (origin == plugin::BeatOrigin::None || beat.empty())
         return LV2_STATE_SUCCESS;
 
+    constexpr uint32_t flags = LV2_STATE_IS_POD | LV2_STATE_IS_PORTABLE;
+    if (origin == plugin::BeatOrigin::Bundled) {
+        return store(
+            handle,
+            uris_.bundledBeat,
+            beat.c_str(),
+            beat.size() + 1,
+            uris_.atomString,
+            flags);
+    }
+
     const PathMapper mapper(features);
-    if (!mapper.toSession(path))
+    if (!mapper.toSession(beat))
         return LV2_STATE_ERR_UNKNOWN;
 
-    constexpr uint32_t flags = LV2_STATE_IS_POD | LV2_STATE_IS_PORTABLE;
     return store(
         handle,
         uris_.beatDescription,
-        path.c_str(),
-        path.size() + 1,
+        beat.c_str(),
+        beat.size() + 1,
         uris_.atomPath,
         flags);
 }
@@ -73,6 +83,19 @@ LV2_State_Status Lv2Plugin::restore(
     size_t size = 0;
     uint32_t type = 0;
     uint32_t flags = 0;
+
+    if (const void* bundled = retrieve(handle, uris_.bundledBeat, &size, &type, &flags);
+        bundled && size > 0 && (type == uris_.atomString || type == uris_.atomPath)) {
+        const char* text = static_cast<const char*>(bundled);
+        std::string id(text, strnlen(text, size));
+        if (!id.empty()) {
+            setSavedBeat(plugin::BeatOrigin::Bundled, id);
+            core_->queueLoad(plugin::BeatOrigin::Bundled, id);
+            sessionToLoad_.store(true, std::memory_order_release);
+            return LV2_STATE_SUCCESS;
+        }
+    }
+
     const void* value = retrieve(handle, uris_.beatDescription, &size, &type, &flags);
     if (!value || size == 0)
         return LV2_STATE_SUCCESS;
@@ -89,8 +112,8 @@ LV2_State_Status Lv2Plugin::restore(
     if (!mapper.toMachine(path))
         return LV2_STATE_ERR_UNKNOWN;
 
-    setSavedPath(path);
-    core_->queueFileLoad(path);
+    setSavedBeat(plugin::BeatOrigin::File, path);
+    core_->queueLoad(plugin::BeatOrigin::File, path);
     sessionToLoad_.store(true, std::memory_order_release);
     return LV2_STATE_SUCCESS;
 }

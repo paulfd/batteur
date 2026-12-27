@@ -3,6 +3,7 @@
 #include "BeatDescription.h"
 #include "Host.h"
 #include "Player.h"
+#include "RetireQueue.h"
 #include "Types.h"
 #include <array>
 #include <atomic>
@@ -29,7 +30,7 @@ enum class WorkTag : uint8_t {
 /// - `loadBeat()` parses a beat on a non-RT thread (LV2 worker or CLAP main
 ///   thread) and stages it in the single-slot ready handoff. A newer load
 ///   always overwrites an older unconsumed one.
-/// - `queueFileLoad()` + `work()` let LV2 defer `state:restore` parsing to its
+/// - `queueLoad()` + `work()` let LV2 defer `state:restore` parsing to its
 ///   worker thread without calling `schedule_work()` outside `run()`.
 /// - `applyPendingReadyBeatInactive()` may only be called when audio processing
 ///   is inactive (e.g., during init or while deactivated).
@@ -71,8 +72,13 @@ public:
     void cancelPendingBeat();
     /// Clears any user tempo customization and returns to the active beat's tempo.
     void resetTempoToBeat();
-    /// Stores a pending file load request without calling Host::scheduleWork().
-    void queueFileLoad(std::string_view path, SwapMode mode = SwapMode::Immediate, bool adoptBeatTempo = false);
+    /// Stores a pending load request without calling Host::scheduleWork().
+    void queueLoad(BeatOrigin origin, std::string_view idOrPath, SwapMode mode = SwapMode::Immediate, bool adoptBeatTempo = false);
+    /// Convenience wrapper for file loads during LV2 state:restore.
+    void queueFileLoad(std::string_view path, SwapMode mode = SwapMode::Immediate, bool adoptBeatTempo = false)
+    {
+        queueLoad(BeatOrigin::File, path, mode, adoptBeatTempo);
+    }
     /// Runs inside the LV2 worker thread.
     void work(const void* data, uint32_t size);
     /// Frees any retired beat objects queued by the audio thread.
@@ -94,6 +100,7 @@ public:
     /// Consumes edge-triggered flags indicating what changed on the audio thread.
     bool takeBeatChanged() noexcept { return beatChanged_.exchange(false, std::memory_order_acq_rel); }
     bool takePartChanged() noexcept { return partChanged_.exchange(false, std::memory_order_acq_rel); }
+    bool takeTempoChanged() noexcept { return tempoChanged_.exchange(false, std::memory_order_acq_rel); }
     uint32_t beatLoadSerial() const noexcept { return beatLoadSerial_.load(std::memory_order_acquire); }
 
 private:
@@ -130,8 +137,11 @@ private:
     LoadResult executeLoad(const LoadRequest& request) const;
     bool publishLoadResult(LoadResult& result);
     bool applyPendingReadyBeat(bool scheduleRetire, bool allowNextBarLine);
+    void applyPendingResetTempo();
+    void advance(int frames);
     bool installBeat(ReadyBeat* incoming, bool scheduleRetire, bool startWithoutIntro);
     bool retireBeat(ReadyBeat* old, bool scheduleRetire);
+    void clearPendingStatusLocked() const;
     void promotePendingInfoLocked() const;
     int samplesToBarLine() noexcept;
     void flushActiveNotes();
@@ -142,7 +152,6 @@ private:
     void applyEffectiveTempo();
     void publishPlaybackState() noexcept;
     void scheduleTag(WorkTag tag);
-    void enqueueLoad(BeatOrigin origin, std::string_view idOrPath, SwapMode mode, bool adoptBeatTempo);
 
     Host& host_;
     Player player_;
@@ -170,11 +179,7 @@ private:
     std::atomic<ReadyBeat*> readyBeat_ { nullptr };
 
     // Retired objects (audio thread SPSC producer -> non-RT thread consumer).
-    static constexpr size_t kRetiredCapacity = 16;
-    std::array<ReadyBeat*, kRetiredCapacity> retired_ {};
-    std::atomic<size_t> retireWrite_ { 0 };
-    std::atomic<size_t> retireRead_ { 0 };
-    std::mutex retireFlushMutex_; // non-RT threads only
+    RetireQueue<ReadyBeat, 16> retireQueue_;
 
     // Live hit queue (audio thread -> UI).
     HitQueue hitQueue_;
@@ -227,6 +232,7 @@ private:
     // Notifications for plugin hosts.
     std::atomic<bool> beatChanged_ { false };
     std::atomic<bool> partChanged_ { false };
+    std::atomic<bool> tempoChanged_ { false };
     std::atomic<uint32_t> beatLoadSerial_ { 0 };
 };
 

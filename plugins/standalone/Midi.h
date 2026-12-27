@@ -41,8 +41,6 @@ public:
         return true;
     }
 
-    size_t received() const noexcept { return write_.load(std::memory_order_relaxed); }
-
 private:
     std::array<MidiMessage, 2048> messages_ {};
     std::mutex mutex_;

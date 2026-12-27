@@ -139,30 +139,35 @@ TEST_CASE("MidiMapper handles default CC 64, learn, stealing, channel filter, de
     size_t count = 0;
     const uint8_t sustainOn[3] = { 0xb0, 64, 127 };
     const uint8_t sustainOff[3] = { 0xb0, 64, 0 };
-    REQUIRE(mapper.handleMessage(sustainOn, trigs, count));
+    REQUIRE(mapper.handleMessage(sustainOn, trigs, count).matched);
     REQUIRE(count == 1);
     REQUIRE(trigs[0].control == MidiMapper::Control::Main);
     REQUIRE(trigs[0].pressed);
-    REQUIRE(mapper.handleMessage(sustainOff, trigs, count));
+    REQUIRE(mapper.handleMessage(sustainOff, trigs, count).matched);
     REQUIRE(count == 1);
     REQUIRE(!trigs[0].pressed);
 
     // Learn Note C2 on channel 10 (index 9)
     mapper.beginLearn(MidiMapper::Control::Main);
     const uint8_t c2Ch10[3] = { 0x99, 36, 100 };
-    REQUIRE(mapper.handleMessage(c2Ch10, trigs, count));
+    const auto learnRes = mapper.handleMessage(c2Ch10, trigs, count);
+    REQUIRE(learnRes.matched);
+    REQUIRE(learnRes.learned);
     REQUIRE(count == 0);
     REQUIRE(!mapper.learning().has_value());
+    REQUIRE(mapper.lastMessage() == "Note C2, channel 10");
     REQUIRE(MidiMapper::describe(mapper.mapping(MidiMapper::Control::Main)) == "Note C2, channel 10");
 
     // Wrong channel ignored
     const uint8_t c2Ch1[3] = { 0x90, 36, 100 };
-    REQUIRE(mapper.handleMessage(c2Ch1, trigs, count));
+    REQUIRE(!mapper.handleMessage(c2Ch1, trigs, count).matched);
     REQUIRE(count == 0);
 
     // Conflict stealing when learning same message for Accent
     mapper.beginLearn(MidiMapper::Control::Accent);
-    REQUIRE(mapper.handleMessage(c2Ch10, trigs, count));
+    const auto stealRes = mapper.handleMessage(c2Ch10, trigs, count);
+    REQUIRE(stealRes.matched);
+    REQUIRE(stealRes.learned);
     REQUIRE(!mapper.mapping(MidiMapper::Control::Main).has_value());
     REQUIRE(mapper.mapping(MidiMapper::Control::Accent).has_value());
 

@@ -188,6 +188,26 @@ void ClapPlugin::applyRestoredParams() noexcept
         triggerPrev_[i] = (loadParam(kParamTriggerStart + static_cast<clap_id>(i)) >= 0.5);
 }
 
+void ClapPlugin::disableHostSync() noexcept
+{
+    applyClapParam(kParamTempoSync, 0.0);
+    applyClapParam(kParamTransportSync, 0.0);
+}
+
+void ClapPlugin::syncAdoptedTempo(const clap_output_events* out) noexcept
+{
+    if (!core_->takeTempoChanged())
+        return;
+
+    const double bpm = static_cast<double>(core_->paramValue(plugin::ParamId::Tempo));
+    paramValues_[kParamTempo].store(bpm, std::memory_order_relaxed);
+    if (out)
+        tellHost({ UiEvent::Type::Value, plugin::ParamId::Tempo, plugin::Action::Start, static_cast<float>(bpm) }, out);
+
+    tempoRescanDirty_.store(true, std::memory_order_release);
+    _host.requestCallback();
+}
+
 void ClapPlugin::handleEvent(const clap_event_header* event)
 {
     if (!event || event->space_id != CLAP_CORE_EVENT_SPACE_ID)
@@ -338,6 +358,7 @@ clap_process_status ClapPlugin::process(const clap_process* process) noexcept
         _host.requestCallback();
     }
 
+    syncAdoptedTempo(process->out_events);
     flushOutputEvents(process->out_events);
     return CLAP_PROCESS_CONTINUE;
 }
@@ -363,6 +384,13 @@ void ClapPlugin::paramsFlush(const clap_input_events* in, const clap_output_even
     }
 
     blockOffset_ = 0;
+    core_->process(0);
+    if (core_->takeBeatChanged()) {
+        noteNameDirty_.store(true, std::memory_order_release);
+        _host.requestCallback();
+    }
+
+    syncAdoptedTempo(out);
     flushOutputEvents(out);
 }
 
@@ -753,11 +781,9 @@ void ClapPlugin::endEdit(plugin::ParamId id)
 void ClapPlugin::resetTempoToBeat()
 {
     const auto info = core_->beatInfo();
-    if (info) {
-        const float bpm = static_cast<float>(std::clamp(static_cast<double>(std::round(info->bpm)),
-            static_cast<double>(plugin::kMinTempo), static_cast<double>(plugin::kMaxTempo)));
-        paramValues_[kParamTempo].store(bpm, std::memory_order_relaxed);
-    }
+    if (info)
+        paramValues_[kParamTempo].store(plugin::beatTempo(*info), std::memory_order_relaxed);
+
     uiQueue_.send({ UiEvent::Type::ResetTempo, plugin::ParamId::Tempo, plugin::Action::Start, 0.0f });
     requestUiFlush();
 }
@@ -784,8 +810,7 @@ bool ClapPlugin::loadBeatFromUi(plugin::BeatOrigin origin, std::string_view idOr
         if (_host.canUseState())
             _host.stateMarkDirty();
 
-        const auto info = core_->beatInfo();
-        if (info && core_->paramValue(plugin::ParamId::TempoSync) < 0.5f) {
+        if (core_->takeTempoChanged()) {
             paramValues_[kParamTempo].store(core_->paramValue(plugin::ParamId::Tempo), std::memory_order_relaxed);
             if (_host.canUseParams())
                 _host.paramsRescan(CLAP_PARAM_RESCAN_VALUES);
@@ -814,11 +839,6 @@ void ClapPlugin::cancelPendingBeat()
     const auto info = core_->beatInfo();
     if (info)
         finishBeatSelection(info->origin, info->idOrPath);
-}
-
-void ClapPlugin::flushMainThreadPending()
-{
-    onMainThread();
 }
 
 void ClapPlugin::requestUiFlush()
@@ -870,23 +890,9 @@ void ClapPlugin::handleUiEvents(const clap_output_events* out)
         case UiEvent::Type::Action:
             core_->triggerAction(event.action);
             break;
-        case UiEvent::Type::CancelPendingBeat:
-            core_->cancelPendingBeat();
-            break;
-        case UiEvent::Type::ResetTempo: {
+        case UiEvent::Type::ResetTempo:
             core_->resetTempoToBeat();
-            const auto* info = core_->activeBeatInfo();
-            if (info) {
-                const float bpm = static_cast<float>(std::clamp(static_cast<double>(std::round(info->bpm)),
-                    static_cast<double>(plugin::kMinTempo), static_cast<double>(plugin::kMaxTempo)));
-                paramValues_[kParamTempo].store(bpm, std::memory_order_relaxed);
-                UiEvent ev = event;
-                ev.value = bpm;
-                tellHost(ev, out);
-                tempoRescanDirty_.store(true, std::memory_order_release);
-            }
             break;
-        }
         }
     });
 }

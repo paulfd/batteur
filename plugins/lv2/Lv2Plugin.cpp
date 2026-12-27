@@ -208,16 +208,17 @@ uint32_t Lv2Plugin::setOptions(const LV2_Options_Option* options)
     return LV2_OPTIONS_SUCCESS;
 }
 
-std::string Lv2Plugin::savedPath() const
+std::pair<plugin::BeatOrigin, std::string> Lv2Plugin::savedBeat() const
 {
-    std::lock_guard<std::mutex> lock(pathMutex_);
-    return savedPath_;
+    std::lock_guard<std::mutex> lock(savedBeatMutex_);
+    return { savedOrigin_, savedBeat_ };
 }
 
-void Lv2Plugin::setSavedPath(const std::string& path)
+void Lv2Plugin::setSavedBeat(plugin::BeatOrigin origin, std::string idOrPath)
 {
-    std::lock_guard<std::mutex> lock(pathMutex_);
-    savedPath_ = path;
+    std::lock_guard<std::mutex> lock(savedBeatMutex_);
+    savedOrigin_ = origin;
+    savedBeat_ = std::move(idOrPath);
 }
 
 bool Lv2Plugin::readNumber(const LV2_Atom* atom, double& value) const
@@ -409,6 +410,16 @@ void Lv2Plugin::handleInputEvent(const LV2_Atom_Event* ev, int64_t frame)
             scheduleWork(&tag, sizeof(tag));
         } else if (obj->body.otype == uris_.resetTempo) {
             core_->resetTempoToBeat();
+        } else if (obj->body.otype == uris_.uiTempo) {
+            const LV2_Atom* val = nullptr;
+            lv2_atom_object_get(obj, uris_.patchValue, &val, 0);
+            double bpm = 0.0;
+            if (readNumber(val, bpm)) {
+                const float clamped = plugin::clampTempo(bpm);
+                portSeen_[PORT_TEMPO] = true;
+                lastPortVal_[PORT_TEMPO] = clamped;
+                core_->setParam(plugin::ParamId::Tempo, clamped);
+            }
         }
     } else if (ev->body.type == uris_.midiEvent) {
         const uint8_t* msg = static_cast<const uint8_t*>(LV2_ATOM_BODY_CONST(&ev->body));
@@ -554,6 +565,9 @@ void Lv2Plugin::run(uint32_t sampleCount)
     if (core_->takePartChanged())
         sendPartNotify_ = true;
 
+    if (core_->takeTempoChanged() && uiActive_)
+        pendingUiTempoSync_ = true;
+
     if (sendBeatNotify_) {
         sendBeatNotify_ = false;
         sendPatchBeatPath();
@@ -580,14 +594,11 @@ void Lv2Plugin::sendUiUpdates(uint32_t sampleCount)
 
     // Pick up any newly serialized BeatInfo blob from the worker thread (lock-free).
     if (readyBlob_.load(std::memory_order_acquire) != nullptr) {
-        const size_t rWrite = retireBlobWrite_.load(std::memory_order_relaxed);
-        const size_t rRead = retireBlobRead_.load(std::memory_order_acquire);
-        if (!activeBlob_ || (rWrite - rRead < kRetiredBlobCapacity)) {
+        if (!activeBlob_ || retiredBlobs_.freeSlots() > 0) {
             BeatInfoBlob* swapped = readyBlob_.exchange(nullptr, std::memory_order_acq_rel);
             if (swapped) {
                 if (activeBlob_) {
-                    retiredBlobs_[rWrite % kRetiredBlobCapacity] = activeBlob_;
-                    retireBlobWrite_.store(rWrite + 1, std::memory_order_release);
+                    retiredBlobs_.push(activeBlob_);
                     const uint8_t tag = kRetireBlobWorkTag;
                     scheduleWork(&tag, sizeof(tag));
                 }
@@ -656,7 +667,8 @@ void Lv2Plugin::sendUiUpdates(uint32_t sampleCount)
         || (state.fillIndex != lastUiFill_)
         || (state.effectiveTempo != lastUiTempo_)
         || (state.tempoCustomized != lastUiCustomTempo_)
-        || (state.mainHeld != lastUiHeld_);
+        || (state.mainHeld != lastUiHeld_)
+        || pendingUiTempoSync_;
     if (changed || (playing && framesSinceUiState_ >= interval)) {
         lastUiStatus_ = stInt;
         lastUiPart_ = state.partIndex;
@@ -675,27 +687,21 @@ void Lv2Plugin::sendUiUpdates(uint32_t sampleCount)
         pkt.mainHoldProgress = state.mainHoldProgress;
         pkt.flags = (state.mainHeld ? kUiFlagMainHeld : 0u)
             | (state.transportPlaying ? kUiFlagTransportPlaying : 0u)
-            | (state.tempoCustomized ? kUiFlagTempoCustomized : 0u);
+            | (state.tempoCustomized ? kUiFlagTempoCustomized : 0u)
+            | (pendingUiTempoSync_ ? kUiFlagSyncTempo : 0u);
 
         if (lv2_atom_forge_frame_time(&forge_, 0)) {
-            if (lv2_atom_forge_atom(&forge_, sizeof(pkt), uris_.uiState))
+            if (lv2_atom_forge_atom(&forge_, sizeof(pkt), uris_.uiState)) {
                 lv2_atom_forge_write(&forge_, &pkt, sizeof(pkt));
+                pendingUiTempoSync_ = false;
+            }
         }
     }
 }
 
 void Lv2Plugin::flushRetiredBlobs()
 {
-    std::lock_guard<std::mutex> lock(blobFlushMutex_);
-    size_t rRead = retireBlobRead_.load(std::memory_order_relaxed);
-    const size_t rWrite = retireBlobWrite_.load(std::memory_order_acquire);
-    while (rRead != rWrite) {
-        BeatInfoBlob* old = retiredBlobs_[rRead % kRetiredBlobCapacity];
-        retiredBlobs_[rRead % kRetiredBlobCapacity] = nullptr;
-        ++rRead;
-        retireBlobRead_.store(rRead, std::memory_order_release);
-        delete old;
-    }
+    retiredBlobs_.flush();
 }
 
 void Lv2Plugin::publishBeatInfoSnapshot()
@@ -852,10 +858,10 @@ LV2_Worker_Status Lv2Plugin::work(uint32_t size, const void* data)
     if (tag == kCancelBeatWorkTag) {
         core_->cancelPendingBeat();
         const auto info = core_->beatInfo();
-        if (info && info->origin == plugin::BeatOrigin::File)
-            setSavedPath(info->idOrPath);
+        if (info)
+            setSavedBeat(info->origin, info->idOrPath);
         else
-            setSavedPath(std::string());
+            setSavedBeat(plugin::BeatOrigin::None, {});
 
         publishBeatInfoSnapshot();
         return LV2_WORKER_SUCCESS;
@@ -869,7 +875,7 @@ LV2_Worker_Status Lv2Plugin::work(uint32_t size, const void* data)
         const std::string_view path(static_cast<const char*>(data) + 1, size - 1);
         if (core_->loadBeat(plugin::BeatOrigin::File, path,
                 fromUi ? plugin::SwapMode::NextBarLine : plugin::SwapMode::Immediate, fromUi))
-            setSavedPath(std::string(path));
+            setSavedBeat(plugin::BeatOrigin::File, std::string(path));
 
         publishBeatInfoSnapshot();
         if (hmi_)
@@ -884,7 +890,7 @@ LV2_Worker_Status Lv2Plugin::work(uint32_t size, const void* data)
 
         const std::string_view id(static_cast<const char*>(data) + 1, size - 1);
         if (core_->loadBeat(plugin::BeatOrigin::Bundled, id, plugin::SwapMode::NextBarLine, true))
-            setSavedPath(std::string());
+            setSavedBeat(plugin::BeatOrigin::Bundled, std::string(id));
 
         publishBeatInfoSnapshot();
         if (hmi_)
