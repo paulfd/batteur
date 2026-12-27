@@ -304,28 +304,20 @@ void Lv2Plugin::handlePatchSet(const LV2_Atom_Object* obj)
 {
     const LV2_Atom* property = nullptr;
     lv2_atom_object_get(obj, uris_.patchProperty, &property, 0);
-    if (!property || property->type != uris_.atomUrid) {
-        lv2_log_error(&logger_, "Patch set missing URID property\n");
+    if (!property || property->type != uris_.atomUrid)
         return;
-    }
 
     const LV2_URID key = reinterpret_cast<const LV2_Atom_URID*>(property)->body;
     const LV2_Atom* value = nullptr;
     lv2_atom_object_get(obj, uris_.patchValue, &value, 0);
-    if (!value) {
-        lv2_log_error(&logger_, "Patch set missing value atom\n");
+    if (!value)
         return;
-    }
 
-    if (key != uris_.beatDescription) {
-        lv2_log_warning(&logger_, "Unsupported patch property\n");
+    if (key != uris_.beatDescription)
         return;
-    }
 
-    if (value->type != uris_.atomPath && value->type != uris_.atomString) {
-        lv2_log_warning(&logger_, "Beat description value must be Path or String\n");
+    if (value->type != uris_.atomPath && value->type != uris_.atomString)
         return;
-    }
 
     const char* raw = static_cast<const char*>(LV2_ATOM_BODY_CONST(value));
     const size_t len = strnlen(raw, value->size);
@@ -339,10 +331,8 @@ void Lv2Plugin::handlePatchSet(const LV2_Atom_Object* obj)
         return;
 
     uint8_t packet[2048];
-    if (len + 1 > sizeof(packet)) {
-        lv2_log_error(&logger_, "Beat path exceeds maximum supported length\n");
+    if (len + 1 > sizeof(packet))
         return;
-    }
 
     packet[0] = kLoadPathWorkTag;
     std::memcpy(packet + 1, raw, len);

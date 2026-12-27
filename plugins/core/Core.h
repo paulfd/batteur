@@ -104,6 +104,12 @@ private:
         uint32_t serial = 0;
     };
 
+    struct ReadyBeat {
+        std::shared_ptr<const BeatDescription> beat;
+        std::shared_ptr<const BeatInfo> info;
+        uint32_t serial = 0;
+    };
+
     static std::shared_ptr<const BeatInfo> buildBeatInfo(
         const BeatDescription& beat, BeatOrigin origin, const std::string& idOrPath);
     LoadResult executeLoad(const LoadRequest& request) const;
@@ -142,7 +148,7 @@ private:
 
     // Completed load handoff (non-RT thread -> audio thread via try_to_lock).
     std::mutex readyMutex_;
-    LoadResult readyResult_;
+    ReadyBeat readyBeat_;
     std::atomic<bool> hasReady_ { false };
 
     // Retired objects (audio thread -> worker thread for deallocation).

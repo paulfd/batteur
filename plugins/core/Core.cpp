@@ -554,7 +554,9 @@ bool Core::publishLoadResult(LoadResult& result)
     }
     {
         std::lock_guard<std::mutex> readyLock(readyMutex_);
-        readyResult_ = std::move(result);
+        readyBeat_.beat = std::move(result.beat);
+        readyBeat_.info = std::move(result.info);
+        readyBeat_.serial = result.serial;
         hasReady_.store(true, std::memory_order_release);
     }
     return true;
@@ -631,7 +633,7 @@ bool Core::applyPendingReadyBeat(int delay, bool blocking)
     else if (!readyLock.try_lock())
         return false;
 
-    if (!readyResult_.beat) {
+    if (!readyBeat_.beat) {
         hasReady_.store(false, std::memory_order_release);
         return false;
     }
@@ -649,10 +651,10 @@ bool Core::applyPendingReadyBeat(int delay, bool blocking)
 
     auto oldBeat = std::move(activeBeat_);
     auto oldInfo = std::move(activeInfo_);
-    activeBeat_ = std::move(readyResult_.beat);
-    activeInfo_ = std::move(readyResult_.info);
-    const uint32_t serial = readyResult_.serial;
-    readyResult_ = {};
+    activeBeat_ = std::move(readyBeat_.beat);
+    activeInfo_ = std::move(readyBeat_.info);
+    const uint32_t serial = readyBeat_.serial;
+    readyBeat_.serial = 0;
     hasReady_.store(false, std::memory_order_release);
 
     if (oldBeat || oldInfo) {

@@ -81,8 +81,8 @@ jobs:
         if: matrix.arch == 'amd64' && steps.clap-validator.outputs.cache-hit != 'true'
         run: |
           git clone --depth 1 -b "${{ env.clap_validator_version }}" "${{ env.clap_validator_url }}" "${{ runner.temp }}/clap-validator"
-          git -C "${{ runner.temp }}/clap-validator" apply --ignore-whitespace "${{ github.workspace }}/tests/patches/clap-validator-windows-paths.patch"
-          git -C "${{ runner.temp }}/clap-validator" apply --ignore-whitespace "${{ github.workspace }}/tests/patches/clap-validator-container-deadlock.patch"
+          git -C "${{ runner.temp }}/clap-validator" apply --ignore-whitespace "$PWD/tests/patches/clap-validator-windows-paths.patch"
+          git -C "${{ runner.temp }}/clap-validator" apply --ignore-whitespace "$PWD/tests/patches/clap-validator-container-deadlock.patch"
           cargo build --release --locked --manifest-path "${{ runner.temp }}/clap-validator/Cargo.toml"
       - name: Validate CLAP (amd64)
         if: matrix.arch == 'amd64'
@@ -212,7 +212,7 @@ jobs:
           cargo build --release --locked --manifest-path "${{ runner.temp }}/clap-validator/Cargo.toml"
       - name: Validate CLAP
         run: |
-          "${{ runner.temp }}/clap-validator/target/release/clap-validator.exe" validate --only-failed build/windows-x64-ci/batteur.clap
+          & "${{ runner.temp }}/clap-validator/target/release/clap-validator.exe" validate --only-failed build/windows-x64-ci/batteur.clap
 
   macos:
     name: macOS (arm64)
