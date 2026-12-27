@@ -1,0 +1,155 @@
+// Tiny Buskman Balanced, made from the Buskman's Holiday kit of the AVL Drumkits by Glen MacArthur (CC-BY-SA).
+// See README.md for the credits and the license.
+<control> default_path=Tiny_Buskman/
+
+// Foot stomp
+<group> key=35 pan=0 loop_mode=one_shot amp_veltrack=90
+<region> lovel=1 hivel=26 sample=52-FootStomp-2.flac offset=13 volume=1.7
+<region> lovel=27 hivel=52 sample=52-FootStomp-4.flac offset=547 volume=0.3
+<region> lovel=53 hivel=78 sample=52-FootStomp-6.flac offset=243 volume=-2.2
+<region> lovel=79 hivel=103 sample=52-FootStomp-8.flac offset=293 volume=-1.5
+<region> lovel=104 hivel=127 sample=52-FootStomp-10.flac offset=578 volume=-4.1
+
+// Cajon thump
+<group> key=36 pan=0 loop_mode=one_shot amp_veltrack=90
+<region> lovel=1 hivel=26 sample=36-Meinl-Cajon-Thump-2.flac offset=80 volume=11.6
+<region> lovel=27 hivel=52 sample=36-Meinl-Cajon-Thump-4.flac offset=78 volume=10.4
+<region> lovel=53 hivel=78 sample=36-Meinl-Cajon-Thump-6.flac volume=5.9
+<region> lovel=79 hivel=103 sample=36-Meinl-Cajon-Thump-8.flac volume=3.6
+<region> lovel=104 hivel=127 sample=36-Meinl-Cajon-Thump-10.flac volume=1.4
+
+// Finger snaps
+<group> key=37 pan=24 loop_mode=one_shot amp_veltrack=100 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=37-FingerSnaps-2.flac offset=109 volume=20.9
+<region> lovel=27 hivel=52 sample=37-FingerSnaps-4.flac offset=559 volume=4.2
+<region> lovel=53 hivel=78 sample=37-FingerSnaps-6.flac offset=383 volume=6.4
+<region> lovel=79 hivel=103 sample=37-FingerSnaps-8.flac offset=366 volume=3.7
+<region> lovel=104 hivel=127 sample=37-FingerSnaps-10.flac offset=325 volume=4.2
+
+// Cajon slap, left hand
+<group> key=38 pan=-8 loop_mode=one_shot amp_veltrack=97
+<region> lovel=1 hivel=26 sample=38-Meinl-Cajon-Slap-LH-2.flac volume=22.7
+<region> lovel=27 hivel=52 sample=38-Meinl-Cajon-Slap-LH-4.flac volume=10.3
+<region> lovel=53 hivel=78 sample=38-Meinl-Cajon-Slap-LH-6.flac volume=8.0
+<region> lovel=79 hivel=103 sample=38-Meinl-Cajon-Slap-LH-8.flac offset=210 volume=8.3
+<region> lovel=104 hivel=127 sample=38-Meinl-Cajon-Slap-LH-10.flac offset=435 volume=4.6
+
+// Cajon slap, right hand
+<group> key=40 pan=8 loop_mode=one_shot amp_veltrack=97
+<region> lovel=1 hivel=26 sample=40-Meinl-Cajon-Slap-RH-2.flac volume=27.7
+<region> lovel=27 hivel=52 sample=40-Meinl-Cajon-Slap-RH-4.flac offset=7 volume=16.5
+<region> lovel=53 hivel=78 sample=40-Meinl-Cajon-Slap-RH-6.flac volume=8.7
+<region> lovel=79 hivel=103 sample=40-Meinl-Cajon-Slap-RH-8.flac volume=7.3
+<region> lovel=104 hivel=127 sample=40-Meinl-Cajon-Slap-RH-10.flac volume=6.6
+
+// Large conga, left hand
+<group> key=41 pan=30 loop_mode=one_shot amp_veltrack=97
+<region> lovel=1 hivel=26 sample=41-Meinl-Conga-Large-LH-2.flac volume=16.9
+<region> lovel=27 hivel=52 sample=41-Meinl-Conga-Large-LH-4.flac volume=10.0
+<region> lovel=53 hivel=78 sample=41-Meinl-Conga-Large-LH-6.flac volume=13.1
+<region> lovel=79 hivel=103 sample=41-Meinl-Conga-Large-LH-8.flac volume=5.3
+<region> lovel=104 hivel=127 sample=41-Meinl-Conga-Large-LH-10.flac volume=-0.4
+
+// Large conga, right hand
+<group> key=43 pan=30 loop_mode=one_shot amp_veltrack=97
+<region> lovel=1 hivel=26 sample=43-Meinl-Conga-Large-RH-2.flac volume=19.7
+<region> lovel=27 hivel=52 sample=43-Meinl-Conga-Large-RH-4.flac volume=12.8
+<region> lovel=53 hivel=78 sample=43-Meinl-Conga-Large-RH-6.flac volume=7.3
+<region> lovel=79 hivel=103 sample=43-Meinl-Conga-Large-RH-8.flac offset=437 volume=0.2
+<region> lovel=104 hivel=127 sample=43-Meinl-Conga-Large-RH-10.flac offset=289 volume=-1.6
+
+// Small conga, left hand
+<group> key=45 pan=-8 loop_mode=one_shot amp_veltrack=97
+<region> lovel=1 hivel=26 sample=45-Meinl-Conga-Small-LH-2.flac volume=16.0
+<region> lovel=27 hivel=52 sample=45-Meinl-Conga-Small-LH-4.flac volume=9.8
+<region> lovel=53 hivel=78 sample=45-Meinl-Conga-Small-LH-6.flac volume=4.5
+<region> lovel=79 hivel=103 sample=45-Meinl-Conga-Small-LH-8.flac volume=-0.9
+<region> lovel=104 hivel=127 sample=45-Meinl-Conga-Small-LH-10.flac volume=-3.7
+
+// Small conga, right hand
+<group> key=47 pan=-8 loop_mode=one_shot amp_veltrack=97
+<region> lovel=1 hivel=26 sample=47-Meinl-Conga-Small-RH-2.flac volume=15.2
+<region> lovel=27 hivel=52 sample=47-Meinl-Conga-Small-RH-4.flac volume=10.3
+<region> lovel=53 hivel=78 sample=47-Meinl-Conga-Small-RH-6.flac volume=4.7
+<region> lovel=79 hivel=103 sample=47-Meinl-Conga-Small-RH-8.flac offset=511 volume=0.3
+<region> lovel=104 hivel=127 sample=47-Meinl-Conga-Small-RH-10.flac offset=427 volume=-3.1
+
+// High conga (small conga tuned up)
+<group> key=48 pan=-28 loop_mode=one_shot amp_veltrack=97 transpose=3
+<region> lovel=1 hivel=26 sample=47-Meinl-Conga-Small-RH-2.flac volume=15.9
+<region> lovel=27 hivel=52 sample=47-Meinl-Conga-Small-RH-4.flac volume=11.0
+<region> lovel=53 hivel=78 sample=47-Meinl-Conga-Small-RH-6.flac volume=5.4
+<region> lovel=79 hivel=103 sample=47-Meinl-Conga-Small-RH-8.flac offset=511 volume=1.0
+<region> lovel=104 hivel=127 sample=47-Meinl-Conga-Small-RH-10.flac offset=427 volume=-2.4
+<group> key=50 pan=-28 loop_mode=one_shot amp_veltrack=97 transpose=3
+<region> lovel=1 hivel=26 sample=47-Meinl-Conga-Small-RH-2.flac volume=15.9
+<region> lovel=27 hivel=52 sample=47-Meinl-Conga-Small-RH-4.flac volume=11.0
+<region> lovel=53 hivel=78 sample=47-Meinl-Conga-Small-RH-6.flac volume=5.4
+<region> lovel=79 hivel=103 sample=47-Meinl-Conga-Small-RH-8.flac offset=511 volume=1.0
+<region> lovel=104 hivel=127 sample=47-Meinl-Conga-Small-RH-10.flac offset=427 volume=-2.4
+
+// Shaker
+<group> key=42 pan=36 loop_mode=one_shot amp_veltrack=100 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=42-GonBops-Triple-Shaker-2.flac offset=717 volume=6.7
+<region> lovel=27 hivel=52 sample=42-GonBops-Triple-Shaker-4.flac offset=181 volume=-1.9
+<region> lovel=53 hivel=78 sample=42-GonBops-Triple-Shaker-6.flac offset=426 volume=-1.7
+<region> lovel=79 hivel=103 sample=42-GonBops-Triple-Shaker-8.flac offset=954 volume=-2.2
+<region> lovel=104 hivel=127 sample=42-GonBops-Triple-Shaker-10.flac offset=733 volume=-5.8
+
+// Shaken tambourine
+<group> key=44 pan=-36 loop_mode=one_shot amp_veltrack=100 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=44-Shake-Tambourine-2.flac offset=677 volume=-4.1
+<region> lovel=27 hivel=52 sample=44-Shake-Tambourine-4.flac offset=413 volume=-5.1
+<region> lovel=53 hivel=78 sample=44-Shake-Tambourine-6.flac offset=865 volume=-9.6
+<region> lovel=79 hivel=103 sample=44-Shake-Tambourine-8.flac offset=1439 volume=-10.5
+<region> lovel=104 hivel=127 sample=44-Shake-Tambourine-10.flac offset=2117 volume=-13.1
+
+// Tambourine
+<group> key=46 pan=-36 loop_mode=one_shot amp_veltrack=100 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=46-GP-Bump-Tambourine-2.flac offset=270 volume=-3.6
+<region> lovel=27 hivel=52 sample=46-GP-Bump-Tambourine-4.flac offset=226 volume=-6.7
+<region> lovel=53 hivel=78 sample=46-GP-Bump-Tambourine-6.flac offset=461 volume=-6.4
+<region> lovel=79 hivel=103 sample=46-GP-Bump-Tambourine-8.flac offset=355 volume=-9.1
+<region> lovel=104 hivel=127 sample=46-GP-Bump-Tambourine-10.flac offset=408 volume=-10.6
+<group> key=51 pan=-36 loop_mode=one_shot amp_veltrack=100 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=46-GP-Bump-Tambourine-2.flac offset=270 volume=-3.6
+<region> lovel=27 hivel=52 sample=46-GP-Bump-Tambourine-4.flac offset=226 volume=-6.7
+<region> lovel=53 hivel=78 sample=46-GP-Bump-Tambourine-6.flac offset=461 volume=-6.4
+<region> lovel=79 hivel=103 sample=46-GP-Bump-Tambourine-8.flac offset=355 volume=-9.1
+<region> lovel=104 hivel=127 sample=46-GP-Bump-Tambourine-10.flac offset=408 volume=-10.6
+
+// Cymbal
+<group> key=49 pan=-16 loop_mode=one_shot amp_veltrack=100
+<region> lovel=1 hivel=26 sample=49-Paiste-2002-16-Cymbal-2.flac volume=2.6
+<region> lovel=27 hivel=52 sample=49-Paiste-2002-16-Cymbal-4.flac volume=1.6
+<region> lovel=53 hivel=78 sample=49-Paiste-2002-16-Cymbal-6.flac volume=-2.1
+<region> lovel=79 hivel=103 sample=49-Paiste-2002-16-Cymbal-8.flac volume=-6.1
+<region> lovel=104 hivel=127 sample=49-Paiste-2002-16-Cymbal-10.flac volume=-10.6
+<group> key=55 pan=-16 loop_mode=one_shot amp_veltrack=100
+<region> lovel=1 hivel=26 sample=49-Paiste-2002-16-Cymbal-2.flac volume=2.6
+<region> lovel=27 hivel=52 sample=49-Paiste-2002-16-Cymbal-4.flac volume=1.6
+<region> lovel=53 hivel=78 sample=49-Paiste-2002-16-Cymbal-6.flac volume=-2.1
+<region> lovel=79 hivel=103 sample=49-Paiste-2002-16-Cymbal-8.flac volume=-6.1
+<region> lovel=104 hivel=127 sample=49-Paiste-2002-16-Cymbal-10.flac volume=-10.6
+<group> key=57 pan=-16 loop_mode=one_shot amp_veltrack=100
+<region> lovel=1 hivel=26 sample=49-Paiste-2002-16-Cymbal-2.flac volume=2.6
+<region> lovel=27 hivel=52 sample=49-Paiste-2002-16-Cymbal-4.flac volume=1.6
+<region> lovel=53 hivel=78 sample=49-Paiste-2002-16-Cymbal-6.flac volume=-2.1
+<region> lovel=79 hivel=103 sample=49-Paiste-2002-16-Cymbal-8.flac volume=-6.1
+<region> lovel=104 hivel=127 sample=49-Paiste-2002-16-Cymbal-10.flac volume=-10.6
+
+// Cymbal bell
+<group> key=53 pan=-16 loop_mode=one_shot amp_veltrack=100 amp_random=1.5 pitch_random=12
+<region> lovel=1 hivel=26 sample=50-Paiste-2002-16-CymbalBell-2.flac volume=7.9
+<region> lovel=27 hivel=52 sample=50-Paiste-2002-16-CymbalBell-4.flac volume=3.6
+<region> lovel=53 hivel=78 sample=50-Paiste-2002-16-CymbalBell-6.flac volume=1.9
+<region> lovel=79 hivel=103 sample=50-Paiste-2002-16-CymbalBell-8.flac volume=-3.0
+<region> lovel=104 hivel=127 sample=50-Paiste-2002-16-CymbalBell-10.flac volume=-3.3
+
+// Cowbell
+<group> key=56 pan=36 loop_mode=one_shot amp_veltrack=100
+<region> lovel=1 hivel=26 sample=51-LP-Cowbell-2.flac volume=-5.4
+<region> lovel=27 hivel=52 sample=51-LP-Cowbell-4.flac volume=-4.3
+<region> lovel=53 hivel=78 sample=51-LP-Cowbell-6.flac volume=-4.9
+<region> lovel=79 hivel=103 sample=51-LP-Cowbell-8.flac volume=-6.1
+<region> lovel=104 hivel=127 sample=51-LP-Cowbell-10.flac volume=-7.2
