@@ -306,7 +306,8 @@ if(BATTEUR_BUILD_EDITOR OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
     )
     batteur_add_patched_package(visage-source VitalAudio/visage
         c4b9f297693f1241c12312f4d3121c1c4b4017c5 # main, 2026-12-02 (same as sfizz-ui)
-        "${PROJECT_SOURCE_DIR}/cmake/patches/visage-x11-event-loop.patch")
+        "${PROJECT_SOURCE_DIR}/cmake/patches/visage-x11-event-loop.patch"
+        "${PROJECT_SOURCE_DIR}/cmake/patches/visage-vulkan-placeholder-texture.patch")
 
     if(NOT BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
         include(FetchContent)

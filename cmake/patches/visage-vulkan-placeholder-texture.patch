@@ -1,0 +1,109 @@
+diff --git a/visage_graphics/gpu/gpu_vulkan.cpp b/visage_graphics/gpu/gpu_vulkan.cpp
+--- a/visage_graphics/gpu/gpu_vulkan.cpp
++++ b/visage_graphics/gpu/gpu_vulkan.cpp
+@@ -443,6 +443,7 @@
+         }
+ 
+         destroyHostBuffer(placeholder_uniforms_);
++        destroyTextureNow(placeholder_texture_);
+         vkDestroyPipelineLayout(device_, graphics_pipeline_layout_, nullptr);
+         vkDestroyDescriptorSetLayout(device_, graphics_set_layout_, nullptr);
+         vkDestroyDevice(device_, nullptr);
+@@ -1973,7 +1974,7 @@
+         if (slot.descriptor_pool_index == slot.descriptor_pools.size()) {
+           VkDescriptorPoolSize sizes[] = {
+             { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, kDescriptorPoolSets * 2 },
+-            { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kDescriptorPoolSets * 4 },
++            { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kDescriptorPoolSets * kMaxTextureStages },
+             { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, kDescriptorPoolSets },
+             { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, kDescriptorPoolSets },
+           };
+@@ -2020,6 +2021,49 @@
+       return placeholder_uniforms_.buffer;
+     }
+ 
++    VkImageView placeholderTextureView() {
++      if (placeholder_texture_.view != VK_NULL_HANDLE)
++        return placeholder_texture_.view;
++
++      VkImageCreateInfo image_info { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
++      image_info.imageType = VK_IMAGE_TYPE_2D;
++      image_info.format = VK_FORMAT_R8G8B8A8_UNORM;
++      image_info.extent = { 1, 1, 1 };
++      image_info.mipLevels = 1;
++      image_info.arrayLayers = 1;
++      image_info.samples = VK_SAMPLE_COUNT_1_BIT;
++      image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
++      image_info.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
++      image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++      if (vkCreateImage(device_, &image_info, nullptr, &placeholder_texture_.image) != VK_SUCCESS)
++        return VK_NULL_HANDLE;
++
++      VkMemoryRequirements requirements;
++      vkGetImageMemoryRequirements(device_, placeholder_texture_.image, &requirements);
++      if (!allocate(requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, placeholder_texture_.allocation) ||
++          vkBindImageMemory(device_, placeholder_texture_.image, placeholder_texture_.allocation.memory, 0) != VK_SUCCESS) {
++        destroyTextureNow(placeholder_texture_);
++        return VK_NULL_HANDLE;
++      }
++
++      VkImageViewCreateInfo view_info { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
++      view_info.image = placeholder_texture_.image;
++      view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
++      view_info.format = VK_FORMAT_R8G8B8A8_UNORM;
++      view_info.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
++      if (vkCreateImageView(device_, &view_info, nullptr, &placeholder_texture_.view) != VK_SUCCESS) {
++        destroyTextureNow(placeholder_texture_);
++        return VK_NULL_HANDLE;
++      }
++
++      placeholder_texture_.used = true;
++      placeholder_texture_.format = VK_FORMAT_R8G8B8A8_UNORM;
++      placeholder_texture_.bytes = 4;
++      placeholder_texture_.desc.width = 1;
++      placeholder_texture_.desc.height = 1;
++      return placeholder_texture_.view;
++    }
++
+     bool bindDrawDescriptors(const FrameData& frame, const DrawItem& draw) {
+       RingAllocation vertex_uniforms = uploadUniforms(frame, draw.vertex_uniform_offset,
+                                                       draw.vertex_uniform_size);
+@@ -2061,10 +2105,17 @@
+           writes.push_back(write);
+         }
+         for (int i = 0; i < kMaxTextureStages; ++i) {
+-          if (key.textures[i].texture == kInvalidHandle)
+-            continue;
+-          images[i].sampler = sampler(key.textures[i].sampler_flags);
+-          images[i].imageView = textures_[key.textures[i].texture].view;
++          if (key.textures[i].texture == kInvalidHandle) {
++            VkImageView view = placeholderTextureView();
++            if (view == VK_NULL_HANDLE)
++              continue;
++            images[i].sampler = sampler(0);
++            images[i].imageView = view;
++          }
++          else {
++            images[i].sampler = sampler(key.textures[i].sampler_flags);
++            images[i].imageView = textures_[key.textures[i].texture].view;
++          }
+           images[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+           VkWriteDescriptorSet write { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+           write.dstSet = set;
+@@ -2086,6 +2137,8 @@
+     }
+ 
+     void prepareDrawTextures(const FrameData& frame, const ViewData& view, size_t start, size_t end) {
++      if (placeholderTextureView() != VK_NULL_HANDLE)
++        transition(placeholder_texture_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+       for (size_t i = start; i < end; ++i) {
+         if (view.items[i].type != ViewItem::Draw)
+           continue;
+@@ -2425,6 +2478,7 @@
+     VkDescriptorSetLayout graphics_set_layout_ = VK_NULL_HANDLE;
+     VkPipelineLayout graphics_pipeline_layout_ = VK_NULL_HANDLE;
+     HostBuffer placeholder_uniforms_;
++    Texture placeholder_texture_;
+ 
+     FrameSlot slots_[kFramesInFlight];
+     int slot_index_ = 0;
