@@ -50,6 +50,14 @@ Lv2Plugin::Lv2Plugin(double sampleRate, const Features& features)
         hmi_ = std::make_unique<ModHmi>(features_.hmi);
 }
 
+Lv2Plugin::~Lv2Plugin()
+{
+    flushRetiredBlobs();
+    delete readyBlob_.exchange(nullptr, std::memory_order_acq_rel);
+    delete activeBlob_;
+    activeBlob_ = nullptr;
+}
+
 void Lv2Plugin::connectPort(uint32_t port, void* data)
 {
     if (port < ports_.size())
@@ -298,7 +306,7 @@ void Lv2Plugin::handlePatchSet(const LV2_Atom_Object* obj)
     if (!value)
         return;
 
-    if (key != uris_.beatDescription)
+    if (key != uris_.beatDescription && key != uris_.bundledBeat)
         return;
 
     if (value->type != uris_.atomPath && value->type != uris_.atomString)
@@ -306,15 +314,16 @@ void Lv2Plugin::handlePatchSet(const LV2_Atom_Object* obj)
 
     const char* raw = static_cast<const char*>(LV2_ATOM_BODY_CONST(value));
     const size_t len = strnlen(raw, value->size);
-    const std::string_view newPath(raw, len);
-    if (newPath.empty())
+    const std::string_view newVal(raw, len);
+    if (newVal.empty())
         return;
 
     uint8_t packet[2048];
     if (len + 1 > sizeof(packet))
         return;
 
-    packet[0] = kLoadPathWorkTag;
+    packet[0] = (key == uris_.bundledBeat) ? kLoadBundledWorkTag
+                                           : (uiActive_ ? kLoadPathUiWorkTag : kLoadPathWorkTag);
     std::memcpy(packet + 1, raw, len);
     scheduleWork(packet, static_cast<uint32_t>(len + 1));
 }
@@ -327,6 +336,12 @@ void Lv2Plugin::handlePatchGet(const LV2_Atom_Object* obj)
         sendPatchBeatPath();
         sendPatchBeatName();
         sendPatchPartName();
+        if (uiActive_) {
+            const uint8_t tag = kRefreshBeatInfoWorkTag;
+            scheduleWork(&tag, sizeof(tag));
+            sendBeatInfo_ = true;
+            beatInfoOffset_ = 0;
+        }
     } else if (property->body == uris_.beatDescription) {
         sendPatchBeatPath();
     } else if (property->body == uris_.beatName) {
@@ -361,12 +376,40 @@ void Lv2Plugin::handleInputEvent(const LV2_Atom_Event* ev, int64_t frame)
 {
     if (ev->body.type == uris_.atomObject) {
         const auto* obj = reinterpret_cast<const LV2_Atom_Object*>(&ev->body);
-        if (obj->body.otype == uris_.patchSet)
+        if (obj->body.otype == uris_.patchSet) {
             handlePatchSet(obj);
-        else if (obj->body.otype == uris_.patchGet)
+        } else if (obj->body.otype == uris_.patchGet) {
             handlePatchGet(obj);
-        else if (obj->body.otype == uris_.timePosition)
+        } else if (obj->body.otype == uris_.timePosition) {
             handleTimePosition(obj);
+        } else if (obj->body.otype == uris_.uiActive) {
+            const LV2_Atom* val = nullptr;
+            lv2_atom_object_get(obj, uris_.patchValue, &val, 0);
+            if (val && val->type == uris_.atomBool) {
+                const bool active = reinterpret_cast<const LV2_Atom_Bool*>(val)->body != 0;
+                uiActive_ = active;
+                if (active) {
+                    lastUiStatus_ = -1;
+                    const uint8_t tag = kRefreshBeatInfoWorkTag;
+                    scheduleWork(&tag, sizeof(tag));
+                }
+            }
+        } else if (obj->body.otype == uris_.uiAction) {
+            const LV2_Atom* val = nullptr;
+            lv2_atom_object_get(obj, uris_.patchValue, &val, 0);
+            if (val && val->type == uris_.atomInt) {
+                const int32_t raw = reinterpret_cast<const LV2_Atom_Int*>(val)->body;
+                if (raw >= static_cast<int32_t>(plugin::Action::Start)
+                    && raw <= static_cast<int32_t>(plugin::Action::MainRelease)) {
+                    core_->triggerAction(static_cast<plugin::Action>(raw));
+                }
+            }
+        } else if (obj->body.otype == uris_.cancelBeat) {
+            const uint8_t tag = kCancelBeatWorkTag;
+            scheduleWork(&tag, sizeof(tag));
+        } else if (obj->body.otype == uris_.resetTempo) {
+            core_->resetTempoToBeat();
+        }
     } else if (ev->body.type == uris_.midiEvent) {
         const uint8_t* msg = static_cast<const uint8_t*>(LV2_ATOM_BODY_CONST(&ev->body));
         const uint32_t size = ev->body.size;
@@ -501,6 +544,10 @@ void Lv2Plugin::run(uint32_t sampleCount)
     if (core_->takeBeatChanged()) {
         sendBeatNotify_ = true;
         sendPartNotify_ = true;
+        if (uiActive_) {
+            const uint8_t tag = kRefreshBeatInfoWorkTag;
+            scheduleWork(&tag, sizeof(tag));
+        }
         if (features_.midnam && features_.midnam->update)
             features_.midnam->update(features_.midnam->handle);
     }
@@ -519,10 +566,148 @@ void Lv2Plugin::run(uint32_t sampleCount)
     }
 
     flushPendingMidi();
+    sendUiUpdates(sampleCount);
     lv2_atom_forge_pop(&forge_, &notifyFrame_);
 
     writeOutputPorts();
     updateDisplays(sampleCount);
+}
+
+void Lv2Plugin::sendUiUpdates(uint32_t sampleCount)
+{
+    if (!uiActive_)
+        return;
+
+    // Pick up any newly serialized BeatInfo blob from the worker thread (lock-free).
+    if (readyBlob_.load(std::memory_order_acquire) != nullptr) {
+        const size_t rWrite = retireBlobWrite_.load(std::memory_order_relaxed);
+        const size_t rRead = retireBlobRead_.load(std::memory_order_acquire);
+        if (!activeBlob_ || (rWrite - rRead < kRetiredBlobCapacity)) {
+            BeatInfoBlob* swapped = readyBlob_.exchange(nullptr, std::memory_order_acq_rel);
+            if (swapped) {
+                if (activeBlob_) {
+                    retiredBlobs_[rWrite % kRetiredBlobCapacity] = activeBlob_;
+                    retireBlobWrite_.store(rWrite + 1, std::memory_order_release);
+                    const uint8_t tag = kRetireBlobWorkTag;
+                    scheduleWork(&tag, sizeof(tag));
+                }
+                activeBlob_ = swapped;
+                sendBeatInfo_ = true;
+                beatInfoOffset_ = 0;
+            }
+        }
+    }
+
+    // Stream BeatInfo chunks (up to 2 per cycle to keep atom buffer headroom).
+    if (sendBeatInfo_ && activeBlob_ && !activeBlob_->data.empty()) {
+        for (int chunks = 0; chunks < 2 && beatInfoOffset_ < activeBlob_->data.size(); ++chunks) {
+            const size_t remain = activeBlob_->data.size() - beatInfoOffset_;
+            const size_t payloadLen = std::min(remain, kMaxBeatInfoChunkPayload);
+            UiBeatInfoChunkHeader hdr;
+            hdr.serial = activeBlob_->serial;
+            hdr.offset = static_cast<uint32_t>(beatInfoOffset_);
+            hdr.total = static_cast<uint32_t>(activeBlob_->data.size());
+
+            if (!lv2_atom_forge_frame_time(&forge_, 0))
+                break;
+
+            const uint32_t totalAtomSize = static_cast<uint32_t>(sizeof(hdr) + payloadLen);
+            if (!lv2_atom_forge_atom(&forge_, totalAtomSize, uris_.uiBeatInfo))
+                break;
+
+            if (!lv2_atom_forge_raw(&forge_, &hdr, sizeof(hdr)))
+                break;
+
+            if (!lv2_atom_forge_raw(&forge_, activeBlob_->data.data() + beatInfoOffset_, payloadLen))
+                break;
+
+            lv2_atom_forge_pad(&forge_, totalAtomSize);
+            beatInfoOffset_ += payloadLen;
+        }
+        if (beatInfoOffset_ >= activeBlob_->data.size())
+            sendBeatInfo_ = false;
+    }
+
+    // Drain live hits (up to 32 per cycle).
+    plugin::HitEvent hits[32];
+    const size_t numHits = core_->drainHits(hits, 32);
+    if (numHits > 0) {
+        UiHitWire wire[32];
+        for (size_t i = 0; i < numHits; ++i) {
+            wire[i].note = hits[i].note;
+            wire[i].velocity = hits[i].velocity;
+            wire[i].barPosition = hits[i].barPosition;
+        }
+        if (lv2_atom_forge_frame_time(&forge_, 0)) {
+            const uint32_t bytes = static_cast<uint32_t>(numHits * sizeof(UiHitWire));
+            if (lv2_atom_forge_atom(&forge_, bytes, uris_.uiHits))
+                lv2_atom_forge_write(&forge_, wire, bytes);
+        }
+    }
+
+    // Emit compact playback state (~60 Hz while playing or on any change).
+    const auto state = core_->playbackState();
+    const int stInt = static_cast<int>(state.status);
+    const bool playing = state.status != plugin::Status::Stopped;
+    framesSinceUiState_ += sampleCount;
+    const uint32_t interval = static_cast<uint32_t>(std::max(1.0, sampleRate_ / 60.0));
+    const bool changed = (stInt != lastUiStatus_)
+        || (state.partIndex != lastUiPart_)
+        || (state.fillIndex != lastUiFill_)
+        || (state.effectiveTempo != lastUiTempo_)
+        || (state.tempoCustomized != lastUiCustomTempo_)
+        || (state.mainHeld != lastUiHeld_);
+    if (changed || (playing && framesSinceUiState_ >= interval)) {
+        lastUiStatus_ = stInt;
+        lastUiPart_ = state.partIndex;
+        lastUiFill_ = state.fillIndex;
+        lastUiTempo_ = state.effectiveTempo;
+        lastUiCustomTempo_ = state.tempoCustomized;
+        lastUiHeld_ = state.mainHeld;
+        framesSinceUiState_ = 0;
+
+        UiStatePacket pkt;
+        pkt.status = stInt;
+        pkt.partIndex = state.partIndex;
+        pkt.fillIndex = state.fillIndex;
+        pkt.barPosition = state.barPosition;
+        pkt.effectiveTempo = state.effectiveTempo;
+        pkt.mainHoldProgress = state.mainHoldProgress;
+        pkt.flags = (state.mainHeld ? kUiFlagMainHeld : 0u)
+            | (state.transportPlaying ? kUiFlagTransportPlaying : 0u)
+            | (state.tempoCustomized ? kUiFlagTempoCustomized : 0u);
+
+        if (lv2_atom_forge_frame_time(&forge_, 0)) {
+            if (lv2_atom_forge_atom(&forge_, sizeof(pkt), uris_.uiState))
+                lv2_atom_forge_write(&forge_, &pkt, sizeof(pkt));
+        }
+    }
+}
+
+void Lv2Plugin::flushRetiredBlobs()
+{
+    std::lock_guard<std::mutex> lock(blobFlushMutex_);
+    size_t rRead = retireBlobRead_.load(std::memory_order_relaxed);
+    const size_t rWrite = retireBlobWrite_.load(std::memory_order_acquire);
+    while (rRead != rWrite) {
+        BeatInfoBlob* old = retiredBlobs_[rRead % kRetiredBlobCapacity];
+        retiredBlobs_[rRead % kRetiredBlobCapacity] = nullptr;
+        ++rRead;
+        retireBlobRead_.store(rRead, std::memory_order_release);
+        delete old;
+    }
+}
+
+void Lv2Plugin::publishBeatInfoSnapshot()
+{
+    flushRetiredBlobs();
+    const auto info = core_->beatInfo();
+    const auto status = core_->beatStatus();
+    auto blob = std::make_unique<BeatInfoBlob>();
+    blob->serial = nextBlobSerial_.fetch_add(1, std::memory_order_relaxed) + 1;
+    blob->data = serializeBeatInfoPacket(info.get(), status);
+    BeatInfoBlob* old = readyBlob_.exchange(blob.release(), std::memory_order_acq_rel);
+    delete old;
 }
 
 void Lv2Plugin::updateDisplays(uint32_t sampleCount)
@@ -654,14 +839,54 @@ LV2_Worker_Status Lv2Plugin::work(uint32_t size, const void* data)
         return LV2_WORKER_SUCCESS;
     }
 
-    if (tag == kLoadPathWorkTag) {
+    if (tag == kRetireBlobWorkTag) {
+        flushRetiredBlobs();
+        return LV2_WORKER_SUCCESS;
+    }
+
+    if (tag == kRefreshBeatInfoWorkTag) {
+        publishBeatInfoSnapshot();
+        return LV2_WORKER_SUCCESS;
+    }
+
+    if (tag == kCancelBeatWorkTag) {
+        core_->cancelPendingBeat();
+        const auto info = core_->beatInfo();
+        if (info && info->origin == plugin::BeatOrigin::File)
+            setSavedPath(info->idOrPath);
+        else
+            setSavedPath(std::string());
+
+        publishBeatInfoSnapshot();
+        return LV2_WORKER_SUCCESS;
+    }
+
+    if (tag == kLoadPathWorkTag || tag == kLoadPathUiWorkTag) {
         if (size <= 1)
             return LV2_WORKER_ERR_UNKNOWN;
 
+        const bool fromUi = (tag == kLoadPathUiWorkTag);
         const std::string_view path(static_cast<const char*>(data) + 1, size - 1);
-        if (core_->loadBeat(plugin::BeatOrigin::File, path))
+        if (core_->loadBeat(plugin::BeatOrigin::File, path,
+                fromUi ? plugin::SwapMode::NextBarLine : plugin::SwapMode::Immediate, fromUi))
             setSavedPath(std::string(path));
 
+        publishBeatInfoSnapshot();
+        if (hmi_)
+            hmi_->update(buildHmiSnapshot());
+
+        return LV2_WORKER_SUCCESS;
+    }
+
+    if (tag == kLoadBundledWorkTag) {
+        if (size <= 1)
+            return LV2_WORKER_ERR_UNKNOWN;
+
+        const std::string_view id(static_cast<const char*>(data) + 1, size - 1);
+        if (core_->loadBeat(plugin::BeatOrigin::Bundled, id, plugin::SwapMode::NextBarLine, true))
+            setSavedPath(std::string());
+
+        publishBeatInfoSnapshot();
         if (hmi_)
             hmi_->update(buildHmiSnapshot());
 
@@ -669,8 +894,11 @@ LV2_Worker_Status Lv2Plugin::work(uint32_t size, const void* data)
     }
 
     core_->work(data, size);
-    if (tag == static_cast<uint8_t>(plugin::WorkTag::Load) && hmi_)
-        hmi_->update(buildHmiSnapshot());
+    if (tag == static_cast<uint8_t>(plugin::WorkTag::Load)) {
+        publishBeatInfoSnapshot();
+        if (hmi_)
+            hmi_->update(buildHmiSnapshot());
+    }
 
     return LV2_WORKER_SUCCESS;
 }

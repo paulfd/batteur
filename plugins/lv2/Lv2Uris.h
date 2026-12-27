@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Lv2UiProtocol.h"
 #include <lv2/atom/atom.h>
 #include <lv2/buf-size/buf-size.h>
 #include <lv2/midi/midi.h>
@@ -22,6 +23,8 @@ struct Uris {
     LV2_URID nominalBlockLength = 0;
     LV2_URID sampleRate = 0;
     LV2_URID atomObject = 0;
+    LV2_URID atomChunk = 0;
+    LV2_URID atomEventTransfer = 0;
     LV2_URID atomFloat = 0;
     LV2_URID atomDouble = 0;
     LV2_URID atomInt = 0;
@@ -41,6 +44,14 @@ struct Uris {
     LV2_URID beatDescription = 0;
     LV2_URID beatName = 0;
     LV2_URID partName = 0;
+    LV2_URID bundledBeat = 0;
+    LV2_URID cancelBeat = 0;
+    LV2_URID resetTempo = 0;
+    LV2_URID uiActive = 0;
+    LV2_URID uiAction = 0;
+    LV2_URID uiState = 0;
+    LV2_URID uiHits = 0;
+    LV2_URID uiBeatInfo = 0;
 
     explicit Uris(LV2_URID_Map* map)
     {
@@ -50,6 +61,8 @@ struct Uris {
         nominalBlockLength = m(LV2_BUF_SIZE__nominalBlockLength);
         sampleRate = m(LV2_PARAMETERS__sampleRate);
         atomObject = m(LV2_ATOM__Object);
+        atomChunk = m(LV2_ATOM__Chunk);
+        atomEventTransfer = m(LV2_ATOM__eventTransfer);
         atomFloat = m(LV2_ATOM__Float);
         atomDouble = m(LV2_ATOM__Double);
         atomInt = m(LV2_ATOM__Int);
@@ -69,6 +82,14 @@ struct Uris {
         beatDescription = m(kBeatDescriptionUri);
         beatName = m(kBeatNameUri);
         partName = m(kPartNameUri);
+        bundledBeat = m(kBundledBeatUri);
+        cancelBeat = m(kCancelBeatUri);
+        resetTempo = m(kResetTempoUri);
+        uiActive = m(kUiActiveUri);
+        uiAction = m(kUiActionUri);
+        uiState = m(kUiStateUri);
+        uiHits = m(kUiHitsUri);
+        uiBeatInfo = m(kUiBeatInfoUri);
     }
 };
 

@@ -21,14 +21,18 @@ case "$(uname -s)" in
     }
     ;;
   Linux)
+    # Desktops have the ones of X11 and Fontconfig. The others, such as Vulkan and
+    # ALSA, are loaded at run time.
     allowed='ld-linux.*|lib(c|m|dl|rt|pthread)\.so\.[0-9]+'
+    allowed+='|libX11\.so\.6|libXrandr\.so\.2|libxcb\.so\.1|libxcb-present\.so\.0|libfontconfig\.so\.1'
     is_binary() { readelf -h "$1" > /dev/null 2>&1; }
     libraries() { readelf -d "$1" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'; }
     system() { readelf -V "$1" | sed -n 's/.*Name: GLIBC_\([0-9.]*\) .*/\1/p' | sort -V | tail -n 1; }
     ;;
   *)
-    allowed='(advapi32|bcrypt|comctl32|comdlg32|gdi32|imm32|kernel32|ole32|oleaut32'
-    allowed+='|setupapi|shcore|shell32|shlwapi|user32|uuid|version|winmm|ws2_32'
+    allowed='(advapi32|bcrypt|comctl32|comdlg32|d2d1|d3d11|d3dcompiler_47|dwmapi|dwrite|dxgi'
+    allowed+='|gdi32|imm32|kernel32|ole32|oleaut32|setupapi|shcore|shell32|shlwapi|user32'
+    allowed+='|uuid|uxtheme|version|windowscodecs|winmm|ws2_32'
     allowed+='|api-ms-win-core-[a-z0-9-]+)\.dll'
     is_binary() { file -b "$1" | grep -q "^PE32"; }
     libraries() {

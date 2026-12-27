@@ -405,3 +405,132 @@ TEST_CASE("Queued file request is superseded by newer loadBeat and old beats ret
     REQUIRE(core.activeBeatInfo() != nullptr);
     REQUIRE(core.activeBeatInfo()->idOrPath == "Funk Fast.json");
 }
+
+TEST_CASE("SwapMode::NextBarLine waits for the bar line and supports cancelPendingBeat", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Driving.json"));
+
+    core.setParam(ParamId::Tempo, 60.0f); // 4-second bars
+    core.triggerAction(Action::StartWithoutIntro);
+    core.process(4800); // 0.1s into bar
+    REQUIRE(core.playbackState().status == Status::Playing);
+
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Jazz Waltz.json", SwapMode::NextBarLine, false));
+    core.process(2400); // still well inside the first bar
+    auto status = core.beatStatus();
+    REQUIRE(status.idOrPath == "Rock Driving.json");
+    REQUIRE(status.hasPending);
+    REQUIRE(status.pendingIdOrPath == "Jazz Waltz.json");
+
+    // Cancel before the bar line
+    core.cancelPendingBeat();
+    core.process(2400);
+    status = core.beatStatus();
+    REQUIRE(!status.hasPending);
+    REQUIRE(status.idOrPath == "Rock Driving.json");
+
+    // Re-queue and advance past the bar line
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Jazz Waltz.json", SwapMode::NextBarLine, false));
+    core.process(2400);
+    REQUIRE(core.beatStatus().hasPending);
+    for (int i = 0; i < 45; ++i)
+        core.process(4800); // advance 4.5s across bar line
+
+    status = core.beatStatus();
+    REQUIRE(!status.hasPending);
+    REQUIRE(status.idOrPath == "Jazz Waltz.json");
+    REQUIRE(core.playbackState().status == Status::Playing);
+}
+
+TEST_CASE("Tempo carries over while playing, resets when stopped, and resetTempoToBeat restores beat BPM", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Driving.json"));
+
+    core.triggerAction(Action::StartWithoutIntro);
+    core.process(4800);
+    core.setParam(ParamId::Tempo, 200.0f);
+    core.process(512);
+    REQUIRE(core.playbackState().tempoCustomized);
+    REQUIRE(core.playbackState().effectiveTempo == 200.0f);
+
+    // Swap while playing with adoptBeatTempo=false -> keeps 200 BPM
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Reggae.json", SwapMode::Immediate, false));
+    core.process(512);
+    REQUIRE(core.activeBeatInfo()->idOrPath == "Reggae.json");
+    REQUIRE(core.playbackState().effectiveTempo == 200.0f);
+    REQUIRE(core.playbackState().tempoCustomized);
+
+    core.resetTempoToBeat();
+    core.process(512);
+    REQUIRE(!core.playbackState().tempoCustomized);
+    REQUIRE(core.playbackState().effectiveTempo == 78.0f);
+
+    // When stopped with adoptBeatTempo=true -> adopts new beat tempo
+    core.setParam(ParamId::Tempo, 200.0f);
+    core.triggerAction(Action::AllOff);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Stopped);
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Samba.json", SwapMode::Immediate, true));
+    core.process(512);
+    REQUIRE(core.activeBeatInfo()->idOrPath == "Samba.json");
+    REQUIRE(!core.playbackState().tempoCustomized);
+    REQUIRE(core.playbackState().effectiveTempo == 116.0f);
+}
+
+TEST_CASE("Ending finishes before a queued NextBarLine beat takes over", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Driving.json"));
+
+    core.setParam(ParamId::Tempo, 240.0f);
+    core.triggerAction(Action::StartWithoutIntro);
+    core.process(2400);
+    core.triggerAction(Action::Ending);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Ending);
+
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Punk.json", SwapMode::NextBarLine, false));
+    core.process(1024);
+    REQUIRE(core.beatStatus().hasPending);
+    REQUIRE(core.playbackState().status == Status::Ending);
+
+    for (int i = 0; i < 60 && core.playbackState().status != Status::Stopped; ++i)
+        core.process(4800);
+
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Stopped);
+    REQUIRE(!core.beatStatus().hasPending);
+    REQUIRE(core.beatStatus().idOrPath == "Punk.json");
+}
+
+TEST_CASE("Single-part beat hold triggers a fill instead of advancing part", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Straight.json"));
+    REQUIRE(core.beatInfo()->parts.size() == 1);
+
+    core.triggerAction(Action::StartWithoutIntro);
+    core.process(4800);
+    REQUIRE(core.playbackState().status == Status::Playing);
+
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(40000); // > 0.75s hold at 48 kHz
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Fill);
+}
+

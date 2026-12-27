@@ -109,6 +109,11 @@ struct BeatInfo {
     std::array<bool, 128> usedNotes {};
 };
 
+enum class SwapMode : uint8_t {
+    Immediate = 0,
+    NextBarLine = 1
+};
+
 struct BeatStatus {
     BeatOrigin origin = BeatOrigin::None;
     std::string idOrPath;
@@ -116,6 +121,10 @@ struct BeatStatus {
     bool failed = false;
     std::string error;
     uint32_t serial = 0;
+    bool hasPending = false;
+    BeatOrigin pendingOrigin = BeatOrigin::None;
+    std::string pendingIdOrPath;
+    std::string pendingName;
 };
 
 struct PlaybackState {
@@ -124,6 +133,7 @@ struct PlaybackState {
     int fillIndex = 0;
     float barPosition = 0.0f;
     float effectiveTempo = kDefaultTempo;
+    bool tempoCustomized = false;
     bool mainHeld = false;
     float mainHoldProgress = 0.0f;
     bool transportPlaying = false;

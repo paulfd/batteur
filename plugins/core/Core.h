@@ -60,10 +60,19 @@ public:
 
     // --- Loading & retirement (any non-RT thread) ---
     /// Parses a beat immediately on the calling non-RT thread and stages it for
-    /// the audio thread to swap in on the next `process()`.
-    bool loadBeat(BeatOrigin origin, std::string_view idOrPath);
+    /// the audio thread to swap in on the next `process()` (or at the next bar
+    /// line when `mode == SwapMode::NextBarLine` and playback is active).
+    bool loadBeat(
+        BeatOrigin origin,
+        std::string_view idOrPath,
+        SwapMode mode = SwapMode::Immediate,
+        bool adoptBeatTempo = false);
+    /// Cancels an unconsumed queued beat without interrupting playback.
+    void cancelPendingBeat();
+    /// Clears any user tempo customization and returns to the active beat's tempo.
+    void resetTempoToBeat();
     /// Stores a pending file load request without calling Host::scheduleWork().
-    void queueFileLoad(std::string_view path);
+    void queueFileLoad(std::string_view path, SwapMode mode = SwapMode::Immediate, bool adoptBeatTempo = false);
     /// Runs inside the LV2 worker thread.
     void work(const void* data, uint32_t size);
     /// Frees any retired beat objects queued by the audio thread.
@@ -92,6 +101,8 @@ private:
         BeatOrigin origin = BeatOrigin::None;
         std::string idOrPath;
         uint32_t serial = 0;
+        SwapMode mode = SwapMode::Immediate;
+        bool adoptBeatTempo = false;
     };
 
     struct LoadResult {
@@ -102,19 +113,27 @@ private:
         bool failed = false;
         std::string error;
         uint32_t serial = 0;
+        SwapMode mode = SwapMode::Immediate;
+        bool adoptBeatTempo = false;
     };
 
     struct ReadyBeat {
         std::shared_ptr<const BeatDescription> beat;
         std::shared_ptr<const BeatInfo> info;
         uint32_t serial = 0;
+        SwapMode mode = SwapMode::Immediate;
+        bool adoptBeatTempo = false;
     };
 
     static std::shared_ptr<const BeatInfo> buildBeatInfo(
         const BeatDescription& beat, BeatOrigin origin, const std::string& idOrPath);
     LoadResult executeLoad(const LoadRequest& request) const;
     bool publishLoadResult(LoadResult& result);
-    bool applyPendingReadyBeat(bool scheduleRetire);
+    bool applyPendingReadyBeat(bool scheduleRetire, bool allowNextBarLine);
+    bool installBeat(ReadyBeat* incoming, bool scheduleRetire, bool startWithoutIntro);
+    bool retireBeat(ReadyBeat* old, bool scheduleRetire);
+    void promotePendingInfoLocked() const;
+    int samplesToBarLine() noexcept;
     void flushActiveNotes();
     void handleAction(Action action);
     void handleMainSwitch(bool pressed);
@@ -123,18 +142,21 @@ private:
     void applyEffectiveTempo();
     void publishPlaybackState() noexcept;
     void scheduleTag(WorkTag tag);
-    void enqueueLoad(BeatOrigin origin, std::string_view idOrPath);
+    void enqueueLoad(BeatOrigin origin, std::string_view idOrPath, SwapMode mode, bool adoptBeatTempo);
 
     Host& host_;
     Player player_;
 
     // Owned by the audio thread (never deleted on the audio thread).
     ReadyBeat* active_ = nullptr;
+    ReadyBeat* queuedBeat_ = nullptr;
 
     // Published snapshot for non-RT threads (UI, Midnam, InlineDisplay, save).
     mutable std::mutex infoMutex_;
-    std::shared_ptr<const BeatInfo> publishedInfo_;
-    BeatStatus publishedStatus_;
+    mutable std::shared_ptr<const BeatInfo> publishedInfo_;
+    mutable BeatStatus publishedStatus_;
+    mutable std::shared_ptr<const BeatInfo> pendingInfo_;
+    mutable uint32_t pendingSerial_ = 0;
 
     // Pending load requests (LV2 state:restore -> worker thread).
     mutable std::mutex requestMutex_;
@@ -165,9 +187,11 @@ private:
 
     // Audio-thread playback & gesture tracking.
     double sampleRate_ = 48000.0;
+    int internalNoteOffset_ = 0;
     float knobTempo_ = kDefaultTempo;
     float hostTempo_ = kDefaultTempo;
     bool tempoSync_ = false;
+    bool tempoCustomized_ = false;
     bool transportSync_ = false;
     bool midiTriggers_ = true;
     bool midiPassthrough_ = true;
@@ -184,12 +208,18 @@ private:
     int64_t sinceMainDownSamples_ = 0;
     int lastPartIndex_ = 0;
 
+    // Cross-thread request flags (UI/non-RT -> audio thread).
+    std::atomic<bool> resetTempoRequested_ { false };
+    std::atomic<uint32_t> cancelUpToSerial_ { 0 };
+    std::atomic<uint32_t> appliedBeatSerial_ { 0 };
+
     // Atomic snapshots for UI / InlineDisplay / ModHmi.
     std::atomic<int> stateStatus_ { static_cast<int>(Status::Stopped) };
     std::atomic<int> statePartIndex_ { 0 };
     std::atomic<int> stateFillIndex_ { 0 };
     std::atomic<float> stateBarPosition_ { 0.0f };
     std::atomic<float> stateEffectiveTempo_ { kDefaultTempo };
+    std::atomic<bool> stateTempoCustomized_ { false };
     std::atomic<bool> stateMainHeld_ { false };
     std::atomic<float> stateMainHoldProgress_ { 0.0f };
     std::atomic<bool> stateTransportPlaying_ { false };

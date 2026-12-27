@@ -27,14 +27,18 @@ public:
     virtual PlaybackState playbackState() const = 0;
     virtual size_t drainHits(HitEvent* out, size_t maxCount) = 0;
 
+    virtual bool hasParam(ParamId) const { return true; }
+    virtual bool isStandalone() const { return false; }
     virtual float paramValue(ParamId id) const = 0;
     virtual void beginEdit(ParamId id) = 0;
     virtual void setParam(ParamId id, float value) = 0;
     virtual void endEdit(ParamId id) = 0;
+    virtual void resetTempoToBeat() = 0;
 
     virtual void triggerAction(Action action) = 0;
     virtual void loadBundledBeat(std::string_view id) = 0;
     virtual void loadBeatFile(std::string_view path) = 0;
+    virtual void cancelPendingBeat() = 0;
 };
 
 } // namespace batteur::plugin

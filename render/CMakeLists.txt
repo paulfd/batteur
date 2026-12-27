@@ -11,7 +11,7 @@ add_executable (batteur-render
 # (works on all platforms, no need for exported symbols)
 target_link_libraries (batteur-render PRIVATE
     batteur_objects
-    sfizz::sfizz
+    sfizz::static
     cxxopts::cxxopts
 )
 

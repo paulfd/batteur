@@ -190,22 +190,27 @@ plugin supporting:
 - **Parameters** including direct trigger actions (`Trigger Start`, `Fill`, `Next Part`, `Ending`, `Stop Now`), tempo/transport sync, MIDI triggers/passthrough, and output channel
 - **Versioned JSON state** (`clap.state`) and background worker thread
 
-An optional Visage plugin UI is planned as a follow-up; the
-`EditorHost` seam is prepared in [`plugins/ui/EditorHost.h`](plugins/ui/EditorHost.h).
+The plugins and standalone app ship with a Visage-based UI (`plugins/ui/`) designed
+in lockstep with the [web UI](web/site/), sharing the `EditorHost` seam in
+[`plugins/ui/EditorHost.h`](plugins/ui/EditorHost.h).
 
 ## Compilation
 
-You need to have `cmake` (3.19+) installed, as well as a C++17 compiler.
+You need to have `cmake` (3.19+, or 3.23+ for `BATTEUR_STANDALONE` / `BATTEUR_RENDER`)
+installed, as well as a C++17 compiler (and C++20 for the Visage UI and standalone targets).
 The cmake options are as follows:
 
 ```
 BATTEUR_LV2           "Enable LV2 plug-in build [default: OFF]"
+BATTEUR_LV2_MOD       "Build the LV2 plug-in without UI (headless / MOD) [default: OFF]"
+BATTEUR_LV2_UI        "Build the Visage LV2 UI [default: ON when BATTEUR_LV2 and not BATTEUR_LV2_MOD]"
 BATTEUR_CLAP          "Enable CLAP plug-in build [default: OFF]"
+BATTEUR_CLAP_UI       "Build the Visage CLAP UI [default: ON when BATTEUR_CLAP]"
+BATTEUR_STANDALONE    "Enable the standalone app (sfizz + miniaudio + Visage) [default: OFF]"
 BATTEUR_USE_SYSTEM_LV2 "Use LV2 headers preinstalled on system [default: OFF]"
 BATTEUR_LTO           "Enable Link Time Optimization for plugins in Release builds [default: ON]"
 BATTEUR_TESTS         "Enable tests build [default: OFF]"
 BATTEUR_TOOLS         "Enable tools build [default: OFF]"
-BATTEUR_UI            "Enable the ImGui development UI tool [default: OFF]"
 BATTEUR_RENDER        "Enable the batteur-render demo tool [default: OFF]"
 BATTEUR_SHARED        "Build the library as a shared library [default: ON]"
 ```
@@ -214,8 +219,8 @@ With `BATTEUR_SHARED=OFF` the library is built static instead.
 
 CMake presets (Ninja Multi-Config) are provided for the common configurations,
 see `CMakePresets.json`: `linux-ci`, `windows-x64-ci` and `macos-ci` build the
-library, LV2 and CLAP plug-ins, tools and tests and have matching
-build/test presets, e.g.:
+library, LV2 and CLAP plug-ins (with Visage UIs), standalone app, tools and tests
+and have matching build/test presets, e.g.:
 
 ```sh
 cmake --preset linux-ci
@@ -233,17 +238,18 @@ packaged dependencies are fetched at configure time with [CPM](https://github.co
 - [Catch2 v3.8.0](https://github.com/catchorg/Catch2/tree/v3.8.0) — tests only
 - [fmt v11.2.0](https://github.com/fmtlib/fmt/tree/11.2.0) — development tools only
 - [lv2 v1.18.10](https://github.com/lv2/lv2/tree/v1.18.10) — LV2 specification headers (`BATTEUR_LV2=ON`; set `BATTEUR_USE_SYSTEM_LV2=ON` for system headers)
-- [clap 1.2.10](https://github.com/free-audio/clap) & [clap-helpers](https://github.com/free-audio/clap-helpers) — CLAP plugin headers (`BATTEUR_CLAP=ON`)
+- [clap 1.2.10](https://github.com/free-audio/clap) & [clap-helpers](https://github.com/free-audio/clap-helpers) — CLAP plugin headers (`BATTEUR_CLAP=ON` or `BATTEUR_STANDALONE=ON`)
 
-With `BATTEUR_UI=ON`, additional development-only dependencies are fetched the same way
-(they require CMake 3.23+, to fetch the sfizz git submodules). `BATTEUR_RENDER=ON` only
-needs sfizz, miniaudio and cxxopts:
+With plugin UIs (`BATTEUR_LV2_UI=ON` or `BATTEUR_CLAP_UI=ON`) or `BATTEUR_STANDALONE=ON`:
 
-- [sfizz v1.2.3](https://github.com/sfztools/sfizz/tree/1.2.3) — SFZ synth rendering the drum sounds
-- [Dear ImGui v1.93.1](https://github.com/ocornut/imgui/tree/v1.93.1) — the UI
-- [GLFW 3.4](https://github.com/glfw/glfw/tree/3.4) — window and OpenGL context
-- [miniaudio 0.11.22](https://github.com/mackron/miniaudio/tree/0.11.22) — playback on the default audio output, WAV files
+- [Visage](https://github.com/VitalAudio/visage) & [FreeType 2.14.1](https://github.com/freetype/freetype) — C++20 GPU-accelerated UI rendering (Vulkan on Linux, Direct3D 11 on Windows, Metal on macOS)
+
+With `BATTEUR_STANDALONE=ON` (requires CMake 3.23+) or `BATTEUR_RENDER=ON`:
+
+- [sfizz](https://github.com/sfztools/sfizz) (pinned to `sfizz-ui`'s commit for static FLAC decoding) — SFZ synth rendering the drum sounds
+- [miniaudio 0.11.26](https://github.com/mackron/miniaudio) — audio output and WAV writing
 - [cxxopts v3.2.1](https://github.com/jarro2783/cxxopts/tree/v3.2.1) — command-line parsing
+- [libremidi v5.4.3](https://github.com/celtera/libremidi) (`BATTEUR_STANDALONE=ON` only) — hardware MIDI input
 
 Set `CPM_SOURCE_CACHE` to a local directory to reuse downloads (an `external/cpm-cache`
 directory is picked up automatically), or `-DBATTEUR_USE_SYSTEM_DEPS=ON` to prefer
@@ -258,9 +264,6 @@ as `external/cpm-cache`):
 ```sh
 cmake -S . -B build-warm -DBATTEUR_DOWNLOAD_DEPENDENCIES_ONLY=ON -DCPM_SOURCE_CACHE=external/cpm-cache
 ```
-
-(Add `-DBATTEUR_UI=ON` if you also want to build `batteur-ui` offline, or
-`-DBATTEUR_RENDER=ON` for `batteur-render`.)
 
 then build without any network access:
 
@@ -286,35 +289,29 @@ CHECK( play(beat, "S.F.....|........")   // Start, then ask for a fill
                == "A.B.3.4.|A.B.C.D." );
 ```
 
-## Development UI
+## Standalone application
 
-With `BATTEUR_UI=ON` (needs CMake 3.23+; on Linux also the X11/OpenGL development
-packages, e.g. `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev`),
-an extra `batteur-ui` executable is built from `ui/`. It opens an ImGui window playing
-through the normal audio output: the beat description drives the player, and the notes
-are rendered by sfizz from a loaded SFZ instrument.
+With `BATTEUR_STANDALONE=ON` (needs CMake 3.23+; on Linux also `libx11-dev libxrandr-dev
+libxcursor-dev libxcb-present-dev libdbus-1-dev libfontconfig1-dev libasound2-dev`),
+the standalone `batteur` executable is built from `plugins/standalone/`. It hosts
+`ClapPlugin` with `sfizz` (bundled AVL Drumkits Balanced kits copied next to the binary
+or into the `.app` bundle), `miniaudio`, `libremidi`, and the shared Visage UI.
 
 ```sh
-cmake --preset windows-x64-ci -DBATTEUR_UI=ON   # or any preset / plain configure
-cmake --build --preset windows-x64-ci-release --target batteur-ui
-./build/windows-x64-ci/Release/batteur-ui --beat beats/Rock.json --sfz /path/to/drums.sfz
+cmake --preset linux-ci
+cmake --build --preset linux-ci-release --target batteur_standalone
+./build/linux-ci/batteur --beat beats/Rock.json --sfz /path/to/drums.sfz
 ```
 
 Command-line flags:
 
 ```
--b, --beat FILE        batteur beat description file (JSON or Yamaha style)
--s, --sfz FILE         SFZ instrument file to load
--r, --sample-rate N   audio sample rate in Hz [default: 48000]
--h, --help             print usage
+-b, --beat FILE        Initial beat file (.json, .sty, .prs)
+-s, --sfz FILE         Initial SFZ drum kit (.sfz)
+-r, --sample-rate N    Preferred sample rate in Hz
+-v, --version          Print version and exit
+-h, --help             Print help and exit
 ```
-
-In the window you can also load both files with the text fields (or by dragging the
-files onto the window). The window shows the loaded SFZ file, the beat name and its
-contents (tempo, time signature, parts with their fills, transitions and accents,
-intro/ending/break), the current part, a progress bar for the position in the bar,
-and — at the bottom — buttons to start, fill, break, move to the next part, play
-the part's accent, end (play the ending) and all-off.
 
 ## Render demo
 
@@ -393,20 +390,23 @@ call `batteur_tick()` from your audio/MIDI thread.
 
 ## CI
 
-GitHub Actions builds the library, LV2 and CLAP plug-ins, tools, and tests on Linux,
-Windows, and macOS (`cmake --preset linux-ci` / `windows-x64-ci` / `macos-ci` with
-matching build/test presets). The Linux job runs on native x86-64 and ARM64 runners in
-Debian Bookworm containers; the ARM64 job targets the ARMv8-A baseline (Raspberry Pi
-3/4/5 in 64-bit mode), with a Debian userspace similar to Raspberry Pi OS 64-bit. It
-does not test 32-bit Raspberry Pi OS. Plugin binaries are linked statically against the
-C++ runtime and verified with `scripts/check-dependencies.sh`, `lv2lint`, and
-`clap-validator`.
+GitHub Actions builds the library, LV2 and CLAP plug-ins (with Visage UIs), standalone
+app, tools, and tests on Linux, Windows, and macOS (`cmake --preset linux-ci` /
+`windows-x64-ci` / `macos-ci` with matching build/test presets). The Linux job runs on
+native x86-64 and ARM64 runners in Debian Bookworm containers; the ARM64 job targets the
+ARMv8-A baseline (Raspberry Pi 3/4/5 in 64-bit mode), with a Debian userspace similar to
+Raspberry Pi OS 64-bit. It does not test 32-bit Raspberry Pi OS. Plugin and standalone
+binaries are linked statically against the C++ runtime and verified with
+`scripts/check-dependencies.sh`, `scripts/check-standalone.sh` (under `xvfb-run` with
+`mesa-vulkan-drivers`), `lv2lint`, and `clap-validator`.
 CPM dependencies are cached between runs via `CPM_SOURCE_CACHE`, and a dedicated
 `linux-offline` job proves the build works fully offline (`-DFETCHCONTENT_FULLY_DISCONNECTED=ON`)
 from a warmed CPM cache.
 
 To run the same checks locally on Debian Bookworm (install `build-essential`,
-`cmake`, `ninja-build`, and `git` first):
+`cmake`, `ninja-build`, `git`, `pkg-config`, `libx11-dev`, `libxrandr-dev`,
+`libxcursor-dev`, `libxcb-present-dev`, `libdbus-1-dev`, `libfontconfig1-dev`,
+`libasound2-dev`, `mesa-vulkan-drivers`, and `xvfb` first):
 
 ```sh
 cmake --preset linux-ci

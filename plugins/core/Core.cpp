@@ -82,7 +82,7 @@ Core::Core(Host& host)
         if (number < activeNotes_.size())
             activeNotes_[number] = (value > 0.0f);
 
-        host_.emitNote(delay, outputChannel_, number, value);
+        host_.emitNote(delay + internalNoteOffset_, outputChannel_, number, value);
         if (value > 0.0f) {
             const float barPos = static_cast<float>(player_.getBarPosition());
             hitQueue_.push({ number, value, barPos });
@@ -94,6 +94,8 @@ Core::~Core()
 {
     flushRetired();
     delete readyBeat_.exchange(nullptr, std::memory_order_acq_rel);
+    delete queuedBeat_;
+    queuedBeat_ = nullptr;
     delete active_;
     active_ = nullptr;
 }
@@ -211,6 +213,8 @@ void Core::setParam(ParamId id, float value)
         const float bpm = clampTempo(value);
         if (bpm != knobTempo_) {
             knobTempo_ = bpm;
+            tempoCustomized_ = true;
+            stateTempoCustomized_.store(true, std::memory_order_relaxed);
             if (!tempoSync_)
                 applyEffectiveTempo();
         }
@@ -261,9 +265,10 @@ void Core::handleMainSwitch(bool pressed)
     const double sinceLastDown = static_cast<double>(sinceMainDownSamples_) / sampleRate_;
 
     if (player_.isPlaying()) {
+        const bool singlePart = !active_ || !active_->beat || active_->beat->parts.size() <= 1;
         if (sinceLastDown < kHoldDurationSeconds)
             player_.stop();
-        else if (sincePressed < kHoldDurationSeconds)
+        else if (sincePressed < kHoldDurationSeconds || singlePart)
             player_.fillIn();
         else
             player_.next();
@@ -457,11 +462,11 @@ void Core::applyEffectiveTempo()
     stateEffectiveTempo_.store(effective, std::memory_order_relaxed);
 }
 
-void Core::enqueueLoad(BeatOrigin origin, std::string_view idOrPath)
+void Core::enqueueLoad(BeatOrigin origin, std::string_view idOrPath, SwapMode mode, bool adoptBeatTempo)
 {
     std::lock_guard<std::mutex> lock(requestMutex_);
     const uint32_t serial = nextSerial_.fetch_add(1, std::memory_order_relaxed) + 1;
-    pendingRequest_ = { origin, std::string(idOrPath), serial };
+    pendingRequest_ = { origin, std::string(idOrPath), serial, mode, adoptBeatTempo };
 }
 
 void Core::scheduleTag(WorkTag tag)
@@ -470,9 +475,9 @@ void Core::scheduleTag(WorkTag tag)
     host_.scheduleWork(&byte, sizeof(byte));
 }
 
-void Core::queueFileLoad(std::string_view path)
+void Core::queueFileLoad(std::string_view path, SwapMode mode, bool adoptBeatTempo)
 {
-    enqueueLoad(BeatOrigin::File, path);
+    enqueueLoad(BeatOrigin::File, path, mode, adoptBeatTempo);
 }
 
 Core::LoadResult Core::executeLoad(const LoadRequest& request) const
@@ -481,6 +486,8 @@ Core::LoadResult Core::executeLoad(const LoadRequest& request) const
     result.origin = request.origin;
     result.idOrPath = request.idOrPath;
     result.serial = request.serial;
+    result.mode = request.mode;
+    result.adoptBeatTempo = request.adoptBeatTempo;
 
     if (request.origin == BeatOrigin::None || request.idOrPath.empty()) {
         result.failed = true;
@@ -531,9 +538,12 @@ bool Core::publishLoadResult(LoadResult& result)
         host_.log(LogLevel::Error, result.error.c_str());
         {
             std::lock_guard<std::mutex> infoLock(infoMutex_);
-            publishedStatus_.origin = result.origin;
-            publishedStatus_.idOrPath = result.idOrPath;
-            publishedStatus_.loaded = (publishedInfo_ != nullptr);
+            promotePendingInfoLocked();
+            if (result.mode == SwapMode::Immediate) {
+                publishedStatus_.origin = result.origin;
+                publishedStatus_.idOrPath = result.idOrPath;
+                publishedStatus_.loaded = (publishedInfo_ != nullptr);
+            }
             publishedStatus_.failed = true;
             publishedStatus_.error = result.error;
             publishedStatus_.serial = result.serial;
@@ -542,26 +552,50 @@ bool Core::publishLoadResult(LoadResult& result)
         return false;
     }
 
+    SwapMode effectiveMode = result.mode;
     {
         std::lock_guard<std::mutex> infoLock(infoMutex_);
-        publishedInfo_ = result.info;
-        publishedStatus_.origin = result.origin;
-        publishedStatus_.idOrPath = result.idOrPath;
-        publishedStatus_.loaded = true;
-        publishedStatus_.failed = false;
-        publishedStatus_.error.clear();
-        publishedStatus_.serial = result.serial;
+        promotePendingInfoLocked();
+        const bool hasCurrent = (publishedInfo_ != nullptr);
+        if (effectiveMode == SwapMode::NextBarLine && hasCurrent) {
+            pendingInfo_ = result.info;
+            pendingSerial_ = result.serial;
+            publishedStatus_.failed = false;
+            publishedStatus_.error.clear();
+            publishedStatus_.hasPending = true;
+            publishedStatus_.pendingOrigin = result.origin;
+            publishedStatus_.pendingIdOrPath = result.idOrPath;
+            publishedStatus_.pendingName = result.info->name;
+        } else {
+            effectiveMode = SwapMode::Immediate;
+            pendingInfo_.reset();
+            pendingSerial_ = 0;
+            publishedInfo_ = result.info;
+            publishedStatus_.origin = result.origin;
+            publishedStatus_.idOrPath = result.idOrPath;
+            publishedStatus_.loaded = true;
+            publishedStatus_.failed = false;
+            publishedStatus_.error.clear();
+            publishedStatus_.serial = result.serial;
+            publishedStatus_.hasPending = false;
+            publishedStatus_.pendingOrigin = BeatOrigin::None;
+            publishedStatus_.pendingIdOrPath.clear();
+            publishedStatus_.pendingName.clear();
+        }
     }
+
     auto next = std::make_unique<ReadyBeat>();
     next->beat = std::move(result.beat);
     next->info = std::move(result.info);
     next->serial = result.serial;
+    next->mode = effectiveMode;
+    next->adoptBeatTempo = result.adoptBeatTempo;
     ReadyBeat* replaced = readyBeat_.exchange(next.release(), std::memory_order_acq_rel);
     delete replaced;
     return true;
 }
 
-bool Core::loadBeat(BeatOrigin origin, std::string_view idOrPath)
+bool Core::loadBeat(BeatOrigin origin, std::string_view idOrPath, SwapMode mode, bool adoptBeatTempo)
 {
     std::lock_guard<std::mutex> loadLock(loadMutex_);
     const uint32_t serial = nextSerial_.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -570,9 +604,34 @@ bool Core::loadBeat(BeatOrigin origin, std::string_view idOrPath)
         if (pendingRequest_.serial < serial)
             pendingRequest_ = {};
     }
-    LoadRequest request { origin, std::string(idOrPath), serial };
+    LoadRequest request { origin, std::string(idOrPath), serial, mode, adoptBeatTempo };
     LoadResult result = executeLoad(request);
     return publishLoadResult(result);
+}
+
+void Core::cancelPendingBeat()
+{
+    std::lock_guard<std::mutex> infoLock(infoMutex_);
+    promotePendingInfoLocked();
+    if (pendingSerial_ == 0)
+        return;
+
+    const uint32_t serial = pendingSerial_;
+    uint32_t prev = cancelUpToSerial_.load(std::memory_order_relaxed);
+    while (prev < serial && !cancelUpToSerial_.compare_exchange_weak(prev, serial, std::memory_order_release)) {
+    }
+    pendingInfo_.reset();
+    pendingSerial_ = 0;
+    publishedStatus_.hasPending = false;
+    publishedStatus_.pendingOrigin = BeatOrigin::None;
+    publishedStatus_.pendingIdOrPath.clear();
+    publishedStatus_.pendingName.clear();
+}
+
+void Core::resetTempoToBeat()
+{
+    resetTempoRequested_.store(true, std::memory_order_release);
+    stateTempoCustomized_.store(false, std::memory_order_relaxed);
 }
 
 void Core::work(const void* data, uint32_t size)
@@ -614,22 +673,119 @@ void Core::work(const void* data, uint32_t size)
     flushRetired();
 }
 
+bool Core::retireBeat(ReadyBeat* old, bool scheduleRetire)
+{
+    if (!old)
+        return true;
+
+    const size_t rWrite = retireWrite_.load(std::memory_order_relaxed);
+    const size_t rRead = retireRead_.load(std::memory_order_acquire);
+    if (rWrite - rRead >= kRetiredCapacity) {
+        if (scheduleRetire)
+            scheduleTag(WorkTag::Retire);
+
+        return false;
+    }
+
+    retired_[rWrite % kRetiredCapacity] = old;
+    retireWrite_.store(rWrite + 1, std::memory_order_release);
+    if (scheduleRetire)
+        scheduleTag(WorkTag::Retire);
+
+    return true;
+}
+
+bool Core::installBeat(ReadyBeat* incoming, bool scheduleRetire, bool startWithoutIntro)
+{
+    if (!incoming)
+        return false;
+
+    if (active_) {
+        const size_t rWrite = retireWrite_.load(std::memory_order_relaxed);
+        const size_t rRead = retireRead_.load(std::memory_order_acquire);
+        if (rWrite - rRead >= kRetiredCapacity) {
+            if (scheduleRetire)
+                scheduleTag(WorkTag::Retire);
+
+            return false;
+        }
+    }
+
+    const bool wasStopped = (player_.getState() == Player::State::Stopped);
+    ReadyBeat* old = active_;
+    active_ = incoming;
+    if (old)
+        retireBeat(old, scheduleRetire);
+
+    flushActiveNotes();
+    if (active_->beat && player_.loadBeatDescription(*active_->beat)) {
+        if (active_->adoptBeatTempo && active_->info && !tempoSync_) {
+            const float beatBpm = clampTempo(std::round(active_->info->bpm));
+            if (wasStopped) {
+                tempoCustomized_ = false;
+                knobTempo_ = beatBpm;
+                params_[static_cast<size_t>(ParamId::Tempo)].store(knobTempo_, std::memory_order_relaxed);
+                stateTempoCustomized_.store(false, std::memory_order_relaxed);
+            } else if (!tempoCustomized_) {
+                knobTempo_ = beatBpm;
+                params_[static_cast<size_t>(ParamId::Tempo)].store(knobTempo_, std::memory_order_relaxed);
+            }
+        }
+        applyEffectiveTempo();
+        if (startWithoutIntro)
+            player_.startWithoutIntro();
+
+        lastPartIndex_ = player_.getPartIndex();
+        appliedBeatSerial_.store(active_->serial, std::memory_order_release);
+        beatLoadSerial_.store(active_->serial, std::memory_order_release);
+        beatChanged_.store(true, std::memory_order_release);
+        partChanged_.store(true, std::memory_order_release);
+        publishPlaybackState();
+    }
+
+    return true;
+}
+
 bool Core::applyPendingReadyBeatInactive()
 {
     flushRetired();
-    const bool swapped = applyPendingReadyBeat(false);
+    if (resetTempoRequested_.exchange(false, std::memory_order_acq_rel)) {
+        tempoCustomized_ = false;
+        stateTempoCustomized_.store(false, std::memory_order_relaxed);
+        if (active_ && active_->info) {
+            knobTempo_ = clampTempo(std::round(active_->info->bpm));
+            params_[static_cast<size_t>(ParamId::Tempo)].store(knobTempo_, std::memory_order_relaxed);
+            if (!tempoSync_)
+                applyEffectiveTempo();
+        }
+    }
+    const bool swapped = applyPendingReadyBeat(false, false);
+    if (queuedBeat_) {
+        ReadyBeat* q = queuedBeat_;
+        queuedBeat_ = nullptr;
+        installBeat(q, false, false);
+        flushRetired();
+        return true;
+    }
     flushRetired();
     return swapped;
 }
 
-bool Core::applyPendingReadyBeat(bool scheduleRetire)
+bool Core::applyPendingReadyBeat(bool scheduleRetire, bool allowNextBarLine)
 {
+    const uint32_t cancelSerial = cancelUpToSerial_.load(std::memory_order_acquire);
+    if (queuedBeat_ && queuedBeat_->serial <= cancelSerial) {
+        if (retireBeat(queuedBeat_, scheduleRetire))
+            queuedBeat_ = nullptr;
+    }
+
     if (!readyBeat_.load(std::memory_order_acquire))
         return false;
 
     const size_t rWrite = retireWrite_.load(std::memory_order_relaxed);
     const size_t rRead = retireRead_.load(std::memory_order_acquire);
-    if (active_ && (rWrite - rRead >= kRetiredCapacity)) {
+    // Guarantee room for retiring active_ or an older queuedBeat_ before consuming.
+    if ((active_ || queuedBeat_) && (rWrite - rRead >= kRetiredCapacity)) {
         if (scheduleRetire)
             scheduleTag(WorkTag::Retire);
 
@@ -640,27 +796,41 @@ bool Core::applyPendingReadyBeat(bool scheduleRetire)
     if (!incoming)
         return false;
 
-    ReadyBeat* old = active_;
-    active_ = incoming;
-    if (old) {
-        retired_[rWrite % kRetiredCapacity] = old;
-        retireWrite_.store(rWrite + 1, std::memory_order_release);
+    if (incoming->serial <= cancelSerial) {
+        retireBeat(incoming, scheduleRetire);
+        return false;
     }
 
-    flushActiveNotes();
-    if (active_->beat && player_.loadBeatDescription(*active_->beat)) {
-        applyEffectiveTempo();
-        lastPartIndex_ = player_.getPartIndex();
-        beatLoadSerial_.store(active_->serial, std::memory_order_release);
-        beatChanged_.store(true, std::memory_order_release);
-        partChanged_.store(true, std::memory_order_release);
-        publishPlaybackState();
+    if (allowNextBarLine && incoming->mode == SwapMode::NextBarLine && active_) {
+        if (queuedBeat_)
+            retireBeat(queuedBeat_, scheduleRetire);
+
+        queuedBeat_ = incoming;
+        return false;
     }
 
-    if (old && scheduleRetire)
-        scheduleTag(WorkTag::Retire);
+    if (queuedBeat_) {
+        retireBeat(queuedBeat_, scheduleRetire);
+        queuedBeat_ = nullptr;
+    }
+    return installBeat(incoming, scheduleRetire, false);
+}
 
-    return true;
+int Core::samplesToBarLine() noexcept
+{
+    if (!active_ || !active_->info || active_->info->timeNum <= 0 || active_->info->timeDenom <= 0)
+        return 0;
+
+    const double tempo = player_.getTempo();
+    if (!std::isfinite(tempo) || tempo <= 0.0 || sampleRate_ <= 0.0)
+        return 0;
+
+    const double beats = static_cast<double>(active_->info->timeNum) - player_.getBarPosition();
+    const double quarters = beats * 4.0 / static_cast<double>(active_->info->timeDenom);
+    if (quarters <= 0.0)
+        return 0;
+
+    return static_cast<int>(quarters * 60.0 / tempo * sampleRate_);
 }
 
 void Core::flushRetired()
@@ -679,9 +849,61 @@ void Core::flushRetired()
 
 void Core::process(int frames)
 {
-    applyPendingReadyBeat(true);
+    if (resetTempoRequested_.exchange(false, std::memory_order_acq_rel)) {
+        tempoCustomized_ = false;
+        stateTempoCustomized_.store(false, std::memory_order_relaxed);
+        if (active_ && active_->info) {
+            knobTempo_ = clampTempo(std::round(active_->info->bpm));
+            params_[static_cast<size_t>(ParamId::Tempo)].store(knobTempo_, std::memory_order_relaxed);
+            if (!tempoSync_)
+                applyEffectiveTempo();
+        }
+    }
 
-    if (frames > 0) {
+    applyPendingReadyBeat(true, true);
+
+    if (queuedBeat_) {
+        const auto st = player_.getState();
+        if (st == Player::State::Stopped) {
+            ReadyBeat* next = queuedBeat_;
+            queuedBeat_ = nullptr;
+            installBeat(next, true, false);
+            if (frames > 0) {
+                mainHoldSamples_ += frames;
+                sinceMainDownSamples_ += frames;
+                player_.tick(frames);
+            }
+        } else if (st == Player::State::Ending) {
+            if (frames > 0) {
+                mainHoldSamples_ += frames;
+                sinceMainDownSamples_ += frames;
+                player_.tick(frames);
+            }
+            if (player_.getState() == Player::State::Stopped) {
+                ReadyBeat* next = queuedBeat_;
+                queuedBeat_ = nullptr;
+                installBeat(next, true, false);
+            }
+        } else if (frames > 0) {
+            const int barLine = samplesToBarLine();
+            mainHoldSamples_ += frames;
+            sinceMainDownSamples_ += frames;
+            if (barLine >= frames) {
+                player_.tick(frames);
+            } else {
+                const int before = barLine > 0 ? barLine : 0;
+                if (before > 0)
+                    player_.tick(before);
+
+                ReadyBeat* next = queuedBeat_;
+                queuedBeat_ = nullptr;
+                installBeat(next, true, true);
+                internalNoteOffset_ = before;
+                player_.tick(frames - before);
+                internalNoteOffset_ = 0;
+            }
+        }
+    } else if (frames > 0) {
         mainHoldSamples_ += frames;
         sinceMainDownSamples_ += frames;
         player_.tick(frames);
@@ -703,6 +925,7 @@ void Core::publishPlaybackState() noexcept
     stateFillIndex_.store(player_.getFillIndex(), std::memory_order_relaxed);
     stateBarPosition_.store(static_cast<float>(player_.getBarPosition()), std::memory_order_relaxed);
     stateEffectiveTempo_.store(static_cast<float>(player_.getTempo()), std::memory_order_relaxed);
+    stateTempoCustomized_.store(tempoCustomized_, std::memory_order_relaxed);
     stateMainHeld_.store(mainSwitchState_, std::memory_order_relaxed);
     const float holdRatio = mainSwitchState_ && sampleRate_ > 0.0
         ? static_cast<float>(std::clamp(
@@ -711,15 +934,40 @@ void Core::publishPlaybackState() noexcept
     stateMainHoldProgress_.store(holdRatio, std::memory_order_relaxed);
 }
 
+void Core::promotePendingInfoLocked() const
+{
+    if (pendingSerial_ == 0)
+        return;
+
+    const uint32_t applied = appliedBeatSerial_.load(std::memory_order_acquire);
+    if (applied < pendingSerial_)
+        return;
+
+    publishedInfo_ = std::move(pendingInfo_);
+    publishedStatus_.origin = publishedStatus_.pendingOrigin;
+    publishedStatus_.idOrPath = publishedStatus_.pendingIdOrPath;
+    publishedStatus_.loaded = true;
+    publishedStatus_.failed = false;
+    publishedStatus_.error.clear();
+    publishedStatus_.serial = pendingSerial_;
+    publishedStatus_.hasPending = false;
+    publishedStatus_.pendingOrigin = BeatOrigin::None;
+    publishedStatus_.pendingIdOrPath.clear();
+    publishedStatus_.pendingName.clear();
+    pendingSerial_ = 0;
+}
+
 std::shared_ptr<const BeatInfo> Core::beatInfo() const
 {
     std::lock_guard<std::mutex> lock(infoMutex_);
+    promotePendingInfoLocked();
     return publishedInfo_;
 }
 
 BeatStatus Core::beatStatus() const
 {
     std::lock_guard<std::mutex> lock(infoMutex_);
+    promotePendingInfoLocked();
     return publishedStatus_;
 }
 
@@ -731,6 +979,7 @@ PlaybackState Core::playbackState() const noexcept
     state.fillIndex = stateFillIndex_.load(std::memory_order_relaxed);
     state.barPosition = stateBarPosition_.load(std::memory_order_relaxed);
     state.effectiveTempo = stateEffectiveTempo_.load(std::memory_order_relaxed);
+    state.tempoCustomized = stateTempoCustomized_.load(std::memory_order_relaxed);
     state.mainHeld = stateMainHeld_.load(std::memory_order_relaxed);
     state.mainHoldProgress = stateMainHoldProgress_.load(std::memory_order_relaxed);
     state.transportPlaying = stateTransportPlaying_.load(std::memory_order_relaxed);

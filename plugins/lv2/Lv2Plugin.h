@@ -40,6 +40,7 @@ public:
     };
 
     Lv2Plugin(double sampleRate, const Features& features);
+    ~Lv2Plugin();
 
     void connectPort(uint32_t port, void* data);
     void activate();
@@ -66,7 +67,13 @@ public:
 private:
     static constexpr uint8_t kHmiWorkTag = 0x10;
     static constexpr uint8_t kLoadPathWorkTag = 0x11;
+    static constexpr uint8_t kLoadBundledWorkTag = 0x12;
+    static constexpr uint8_t kLoadPathUiWorkTag = 0x13;
+    static constexpr uint8_t kCancelBeatWorkTag = 0x14;
+    static constexpr uint8_t kRefreshBeatInfoWorkTag = 0x15;
+    static constexpr uint8_t kRetireBlobWorkTag = 0x16;
     static constexpr size_t kMaxPendingMidi = 512;
+    static constexpr size_t kRetiredBlobCapacity = 16;
 
     struct PendingMidi {
         int64_t frame = 0;
@@ -75,6 +82,11 @@ private:
         // buffer (valid for the duration of `run()`); handles arbitrary SysEx.
         const uint8_t* extBytes = nullptr;
         uint8_t inlineBytes[3] {};
+    };
+
+    struct BeatInfoBlob {
+        uint32_t serial = 0;
+        std::string data;
     };
 
     // plugin::Host
@@ -96,6 +108,9 @@ private:
     void sendPatchBeatName();
     void sendPatchPartName();
     void sendStateChanged();
+    void sendUiUpdates(uint32_t sampleCount);
+    void publishBeatInfoSnapshot();
+    void flushRetiredBlobs();
     void flushPendingMidi();
     void pushGeneratedMidi(int64_t frame, const uint8_t bytes[3]);
     void pushPassthroughMidi(int64_t frame, const uint8_t* bytes, uint32_t size);
@@ -126,6 +141,25 @@ private:
     std::array<bool, PORT_COUNT> portSeen_ {};
     bool sendBeatNotify_ = false;
     bool sendPartNotify_ = false;
+
+    // UI telemetry (audio thread)
+    bool uiActive_ = false;
+    uint32_t framesSinceUiState_ = 0;
+    int lastUiStatus_ = -1;
+    int lastUiPart_ = -1;
+    int lastUiFill_ = -1;
+    float lastUiTempo_ = -1.0f;
+    bool lastUiCustomTempo_ = false;
+    bool lastUiHeld_ = false;
+    bool sendBeatInfo_ = false;
+    size_t beatInfoOffset_ = 0;
+    BeatInfoBlob* activeBlob_ = nullptr;
+    std::atomic<BeatInfoBlob*> readyBlob_ { nullptr };
+    std::atomic<uint32_t> nextBlobSerial_ { 0 };
+    std::array<BeatInfoBlob*, kRetiredBlobCapacity> retiredBlobs_ {};
+    std::atomic<size_t> retireBlobWrite_ { 0 };
+    std::atomic<size_t> retireBlobRead_ { 0 };
+    std::mutex blobFlushMutex_;
 
     // Cross-thread state for save/restore
     mutable std::mutex pathMutex_;

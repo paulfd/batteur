@@ -214,6 +214,7 @@ select {
 /* The switches */
 
 .switches { grid-area: switches; display: grid; grid-template-columns: 2.4fr 1fr; gap: 0.875rem; }
+.switches:has(#break:not([hidden])) { grid-template-columns: 2.4fr 1fr 1fr; }
 
 .switches button {
   display: grid;
@@ -231,7 +232,7 @@ select {
   -webkit-tap-highlight-color: transparent;
 }
 
-#main-label, #accent span { font-size: 1.625rem; font-weight: 600; line-height: 1.2; }
+#main-label, #accent span, #break span { font-size: 1.625rem; font-weight: 600; line-height: 1.2; }
 .switches small { font-size: 1rem; }
 .switches button > small { grid-area: hint; }
 
@@ -260,7 +261,7 @@ kbd {
 /* Not from the start, since a short press only plays a fill. In all, this lasts as long as the switch has to be held. */
 #main.pressed.can-move { --held: 100%; transition: --held calc(var(--hold) - 0.3s) linear 0.3s; }
 #main.pressed:not(.can-move) { background: #c9d6e2; }
-#accent.pressed { background: var(--edge); }
+#accent.pressed, #break.pressed { background: var(--edge); }
 
 /* The dialogs */
 

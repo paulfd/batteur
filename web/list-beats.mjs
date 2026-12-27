@@ -22,6 +22,7 @@ const beats = await Promise.all(files.map(async (file) => {
     author: beat.author,
     license: beat.license,
     source: beat.source,
+    hasBreak: Boolean(beat.break),
     parts: beat.parts.map(({ name, fills = [] }) => ({ name, fills: fills.length })),
   };
 }));

@@ -57,12 +57,12 @@ else()
     CPMAddPackage(
         NAME nlohmann_json
         VERSION 3.12.0
-        GITHUB_REPOSITORY nlohmann/json
-        GIT_TAG v3.12.0
+        URL "https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz"
         FIND_PACKAGE_ARGUMENTS "${_batteur_fp_config_global}"
         EXCLUDE_FROM_ALL YES
         SYSTEM YES
         DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
         OPTIONS
             "JSON_BuildTests OFF"
             "JSON_Install OFF"
@@ -73,11 +73,11 @@ endif()
 CPMAddPackage(
     NAME expected
     VERSION 1.3.1
-    GITHUB_REPOSITORY TartanLlama/expected
-    GIT_TAG v1.3.1
+    URL "https://github.com/TartanLlama/expected/archive/refs/tags/v1.3.1.tar.gz"
     EXCLUDE_FROM_ALL YES
     SYSTEM YES
     DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+    DOWNLOAD_EXTRACT_TIMESTAMP YES
     OPTIONS
         "EXPECTED_BUILD_TESTS OFF"
 )
@@ -91,12 +91,12 @@ if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY OR BATTEUR_TESTS)
         CPMAddPackage(
             NAME Catch2
             VERSION 3.8.0
-            GITHUB_REPOSITORY catchorg/Catch2
-            GIT_TAG v3.8.0
+            URL "https://github.com/catchorg/Catch2/archive/refs/tags/v3.8.0.tar.gz"
             FIND_PACKAGE_ARGUMENTS "${_batteur_fp_config_global}"
             EXCLUDE_FROM_ALL YES
             SYSTEM YES
             DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+            DOWNLOAD_EXTRACT_TIMESTAMP YES
             OPTIONS
                 "CATCH_INSTALL_DOCS OFF"
                 "CATCH_INSTALL_EXTRAS OFF"
@@ -114,12 +114,12 @@ if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY OR BATTEUR_TOOLS)
         CPMAddPackage(
             NAME fmt
             VERSION 11.2.0
-            GITHUB_REPOSITORY fmtlib/fmt
-            GIT_TAG 11.2.0
+            URL "https://github.com/fmtlib/fmt/archive/refs/tags/11.2.0.tar.gz"
             FIND_PACKAGE_ARGUMENTS "${_batteur_fp_config_global}"
             EXCLUDE_FROM_ALL YES
             SYSTEM YES
             DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+            DOWNLOAD_EXTRACT_TIMESTAMP YES
             OPTIONS
                 "FMT_TEST OFF"
                 "FMT_DOC OFF"
@@ -129,64 +129,144 @@ if(BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY OR BATTEUR_TOOLS)
     endif()
 endif()
 
-# 5. Development UI and render demo (BATTEUR_UI, BATTEUR_RENDER): sfizz renders the
-#    SFZ instrument, miniaudio plays the audio or writes it to a WAV file, and
-#    cxxopts parses the command line.
-#    These are development-only dependencies, always fetched with CPM (sfizz, imgui
-#    and miniaudio have no reliable system packages); CPM_SOURCE_CACHE and the
-#    offline flow still apply.
-if(BATTEUR_UI OR BATTEUR_RENDER)
-    if(CMAKE_VERSION VERSION_LESS "3.23")
+# Helper to download a CPM package and apply patches (modeled on sfizz-ui).
+macro(batteur_add_patched_package NAME REPOSITORY VERSION)
+    find_package(Git REQUIRED)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ARGN})
+    set(_key "${VERSION}")
+    foreach(_patch ${ARGN})
+        file(SHA256 "${_patch}" _hash)
+        string(SHA256 _key "${_key}${_hash}")
+    endforeach()
+    string(SUBSTRING "${_key}" 0 12 _key)
+    CPMAddPackage(
+        NAME ${NAME}
+        URL "https://github.com/${REPOSITORY}/archive/${VERSION}.tar.gz"
+        CUSTOM_CACHE_KEY ${_key}
+        DOWNLOAD_ONLY YES
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
+        PATCH_COMMAND "${GIT_EXECUTABLE}" init -q
+        COMMAND "${GIT_EXECUTABLE}" apply --ignore-whitespace ${ARGN}
+        COMMAND "${CMAKE_COMMAND}" -E echo "Patches ${_key}"
+    )
+endmacro()
+
+# 5. Standalone app and render demo (BATTEUR_STANDALONE, BATTEUR_RENDER):
+#    sfizz renders the SFZ drum kit (pinned to sfizz-ui's commit for static FLAC
+#    decoding without external libsndfile), miniaudio plays audio / writes WAV.
+if(BATTEUR_STANDALONE OR BATTEUR_RENDER OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
+    if(NOT BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY AND CMAKE_VERSION VERSION_LESS "3.23")
         message(FATAL_ERROR
-            "BATTEUR_UI and BATTEUR_RENDER require CMake 3.23+ to fetch the sfizz git submodules; found ${CMAKE_VERSION}")
+            "BATTEUR_STANDALONE and BATTEUR_RENDER require CMake 3.23+ to fetch sfizz; found ${CMAKE_VERSION}")
     endif()
 
-    # sfizz vendors its own dependencies as git submodules (abseil, simde, ...),
-    # so ask FetchContent to fetch them recursively.
+    # Pre-declare sfizz's nested CPM deps as archive URLs so SfizzDeps.cmake
+    # reuses them without cloning git history and offline warming captures them.
     CPMAddPackage(
-        NAME sfizz
-        VERSION 1.2.3
-        GITHUB_REPOSITORY sfztools/sfizz
-        GIT_TAG 1.2.3
-        GIT_SUBMODULES_RECURSE TRUE
+        NAME absl
+        URL "https://github.com/abseil/abseil-cpp/archive/refs/tags/20260817.0.tar.gz"
         EXCLUDE_FROM_ALL YES
         SYSTEM YES
         DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
         OPTIONS
-            "SFIZZ_SHARED OFF"
-            "SFIZZ_RENDER OFF"
-            "SFIZZ_JACK OFF"
-            "SFIZZ_TESTS OFF"
-            "SFIZZ_BENCHMARKS OFF"
-            "SFIZZ_DEMOS OFF"
-            "SFIZZ_DEVTOOLS OFF"
-            "ENABLE_LTO OFF"
-            # Pure-C wavpack: the MASM path breaks when batteur's global
-            # /Zc:__cplusplus leaks into the assembler flags
+            "BUILD_SHARED_LIBS OFF"
+            "ABSL_PROPAGATE_CXX_STD ON"
+            "ABSL_ENABLE_INSTALL OFF"
+            "CMAKE_CXX_STANDARD 17"
+    )
+    CPMAddPackage(
+        NAME SIMDE
+        URL "https://github.com/simd-everywhere/simde/archive/refs/tags/v0.8.2.tar.gz"
+        DOWNLOAD_ONLY YES
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
+    )
+    CPMAddPackage(
+        NAME pugixml
+        URL "https://github.com/zeux/pugixml/archive/refs/tags/v1.15.tar.gz"
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
+        OPTIONS
+            "PUGIXML_BUILD_SHARED_LIBS OFF"
+            "PUGIXML_INSTALL OFF"
+    )
+    CPMAddPackage(
+        NAME dr_libs
+        URL "https://github.com/mackron/dr_libs/archive/e4a7765e598e9e54dc0f520b7e4416359bee80cc.tar.gz"
+        DOWNLOAD_ONLY YES
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
+    )
+    CPMAddPackage(
+        NAME libaiff
+        URL "https://github.com/sfztools/libaiff/archive/78864a4a2e769e426be8cfd78ae7f5f72e236c33.tar.gz"
+        DOWNLOAD_ONLY YES
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
+    )
+    CPMAddPackage(
+        NAME WavPack
+        URL "https://github.com/dbry/WavPack/archive/refs/tags/5.9.0.tar.gz"
+        EXCLUDE_FROM_ALL YES
+        SYSTEM YES
+        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
+        OPTIONS
+            "BUILD_SHARED_LIBS OFF"
+            "WAVPACK_BUILD_COOLEDIT_PLUGIN OFF"
+            "WAVPACK_BUILD_PROGRAMS OFF"
+            "WAVPACK_BUILD_WINAMP_PLUGIN OFF"
+            "WAVPACK_ENABLE_LIBCRYPTO OFF"
+            "WAVPACK_INSTALL_CMAKE_MODULE OFF"
+            "WAVPACK_INSTALL_DOCS OFF"
+            "WAVPACK_INSTALL_PKGCONFIG_MODULE OFF"
             "WAVPACK_ENABLE_ASM OFF"
     )
 
-    # miniaudio: single-header audio playback and WAV encoding; the implementation is
-    # compiled by each tool, only the include directory is needed here.
+    set(_saved_enable_lto "${ENABLE_LTO}")
     CPMAddPackage(
-        NAME miniaudio
-        VERSION 0.11.22
-        GITHUB_REPOSITORY mackron/miniaudio
-        GIT_TAG 0.11.22
+        NAME sfizz
+        URL "https://github.com/sfztools/sfizz/archive/00edc1ef73601dfc7b34dbb4dd25ce60e97a7042.tar.gz"
         EXCLUDE_FROM_ALL YES
         SYSTEM YES
         DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
+        OPTIONS
+            "SFIZZ_JACK OFF"
+            "SFIZZ_RENDER OFF"
+            "SFIZZ_TESTS OFF"
+            "SFIZZ_DEMOS OFF"
+            "SFIZZ_DEVTOOLS OFF"
+            "SFIZZ_BENCHMARKS OFF"
+            "SFIZZ_SHARED OFF"
+            "SFIZZ_STATIC ON"
+            "SFIZZ_INSTALL OFF"
+            "CMAKE_CXX_STANDARD 17"
+            "WAVPACK_ENABLE_ASM OFF"
     )
+    if(DEFINED _saved_enable_lto)
+        set(ENABLE_LTO "${_saved_enable_lto}" CACHE BOOL "Enable Link Time Optimization" FORCE)
+    endif()
 
-    # cxxopts: command-line parsing for both tools
+    # miniaudio: single-header audio playback and WAV encoding
+    CPMAddPackage(
+        NAME miniaudio
+        URL "https://github.com/mackron/miniaudio/archive/877ea4a7c2601c7b0f2a44e83dfac42e6470fea6.tar.gz"
+        DOWNLOAD_ONLY YES
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
+    )
+endif()
+
+# cxxopts: command-line parsing for standalone and render tools
+if(BATTEUR_STANDALONE OR BATTEUR_RENDER OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
     CPMAddPackage(
         NAME cxxopts
         VERSION 3.2.1
-        GITHUB_REPOSITORY jarro2783/cxxopts
-        GIT_TAG v3.2.1
+        URL "https://github.com/jarro2783/cxxopts/archive/refs/tags/v3.2.1.tar.gz"
         EXCLUDE_FROM_ALL YES
         SYSTEM YES
         DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
         OPTIONS
             "CXXOPTS_BUILD_EXAMPLES OFF"
             "CXXOPTS_BUILD_TESTS OFF"
@@ -194,37 +274,56 @@ if(BATTEUR_UI OR BATTEUR_RENDER)
     )
 endif()
 
-# 6. Development UI only: Dear ImGui + GLFW + OpenGL draw the window.
-if(BATTEUR_UI)
-    # Dear ImGui: the core sources and the GLFW/OpenGL3 backends are compiled
-    # directly by the ui/ target (see ui/CMakeLists.txt). ImGui releases ship no
-    # root CMakeLists.txt, which is fine: CPM only needs the sources then.
+# 6. Visage + FreeType + Vulkan-Headers (plugin UIs and standalone app)
+if(BATTEUR_BUILD_EDITOR OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
+    # Download FreeType and Vulkan-Headers into CPM cache before Visage, so Visage
+    # does not hit gitlab.freedesktop.org or GitHub during offline builds.
+    # Use -source names so CPM does not pre-populate FetchContent's freetype/vulkan_headers
+    # and skip add_subdirectory() inside Visage.
     CPMAddPackage(
-        NAME imgui
-        VERSION 1.93.1
-        GITHUB_REPOSITORY ocornut/imgui
-        GIT_TAG v1.93.1
-        EXCLUDE_FROM_ALL YES
-        SYSTEM YES
-        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
+        NAME freetype-source
+        URL "https://github.com/freetype/freetype/archive/3bd82b5f543bc84ccf2b1d0cdb63b95218099ee6.tar.gz"
+        DOWNLOAD_ONLY YES
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
     )
+    CPMAddPackage(
+        NAME vulkan-headers-source
+        URL "https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.341.tar.gz"
+        DOWNLOAD_ONLY YES
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
+    )
+    batteur_add_patched_package(visage-source VitalAudio/visage
+        c4b9f297693f1241c12312f4d3121c1c4b4017c5 # main, 2026-12-02 (same as sfizz-ui)
+        "${PROJECT_SOURCE_DIR}/cmake/patches/visage-x11-event-loop.patch")
 
-    CPMAddPackage(
-        NAME glfw
-        VERSION 3.4
-        GITHUB_REPOSITORY glfw/glfw
-        GIT_TAG 3.4
-        EXCLUDE_FROM_ALL YES
-        SYSTEM YES
-        DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}
-        OPTIONS
-            "GLFW_BUILD_EXAMPLES OFF"
-            "GLFW_BUILD_TESTS OFF"
-            "GLFW_BUILD_DOCS OFF"
-            "GLFW_INSTALL OFF"
-            "GLFW_BUILD_WAYLAND OFF"
-            "BUILD_SHARED_LIBS OFF"
-    )
+    if(NOT BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
+        include(FetchContent)
+        FetchContent_Declare(freetype
+            SOURCE_DIR "${freetype-source_SOURCE_DIR}"
+            EXCLUDE_FROM_ALL
+        )
+        FetchContent_Declare(vulkan_headers
+            SOURCE_DIR "${vulkan-headers-source_SOURCE_DIR}"
+            EXCLUDE_FROM_ALL
+        )
+        CPMAddPackage(
+            NAME visage
+            SOURCE_DIR "${visage-source_SOURCE_DIR}"
+            EXCLUDE_FROM_ALL YES
+            SYSTEM YES
+            OPTIONS
+                "VISAGE_BUILD_EXAMPLES OFF"
+                "VISAGE_BUILD_TESTS OFF"
+                "VISAGE_WAYLAND OFF"
+        )
+    endif()
+endif()
+
+# 6b. libremidi (header-only MIDI input for standalone app)
+if(BATTEUR_STANDALONE OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
+    batteur_add_patched_package(libremidi celtera/libremidi
+        390707b5d18b590509e823386f03fa712ef6ac1b # v5.4.3
+        "${PROJECT_SOURCE_DIR}/cmake/patches/libremidi-msvc-noexcept.patch")
 endif()
 
 # 7. LV2 headers (plugin specification)
@@ -232,25 +331,25 @@ option(BATTEUR_USE_SYSTEM_LV2 "Use LV2 headers preinstalled on system" OFF)
 if((BATTEUR_LV2 AND NOT BATTEUR_USE_SYSTEM_LV2) OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
     CPMAddPackage(
         NAME lv2
-        GITHUB_REPOSITORY lv2/lv2
-        GIT_TAG v1.18.10
+        URL "https://github.com/lv2/lv2/archive/refs/tags/v1.18.10.tar.gz"
         DOWNLOAD_ONLY YES
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
     )
 endif()
 
 # 8. CLAP headers and C++ helper classes
-if(BATTEUR_CLAP OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
+if(BATTEUR_BUILD_CLAP_CORE OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
     CPMAddPackage(
         NAME clap
-        GITHUB_REPOSITORY free-audio/clap
-        GIT_TAG 195b42a004144fab0b3cf95e9c067187d15365b7 # 1.2.10
+        URL "https://github.com/free-audio/clap/archive/195b42a004144fab0b3cf95e9c067187d15365b7.tar.gz"
         DOWNLOAD_ONLY YES
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
     )
     CPMAddPackage(
         NAME clap-helpers
-        GITHUB_REPOSITORY free-audio/clap-helpers
-        GIT_TAG a380c978f429103e08afc1d17e9efbf3e3c96ee2 # main, 2026-11
+        URL "https://github.com/free-audio/clap-helpers/archive/a380c978f429103e08afc1d17e9efbf3e3c96ee2.tar.gz"
         DOWNLOAD_ONLY YES
+        DOWNLOAD_EXTRACT_TIMESTAMP YES
     )
 endif()
 
@@ -275,7 +374,7 @@ if(BATTEUR_LV2)
 endif()
 
 # Interface target for CLAP + clap-helpers headers
-if(BATTEUR_CLAP)
+if(BATTEUR_BUILD_CLAP_CORE)
     add_library(batteur_clap_headers INTERFACE)
     add_library(batteur::clap ALIAS batteur_clap_headers)
     target_include_directories(batteur_clap_headers SYSTEM INTERFACE
