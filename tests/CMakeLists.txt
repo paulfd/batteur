@@ -1,6 +1,8 @@
 project(batteur)
 
 set(BATTEUR_TEST_SOURCES
+    BehaviorT.cpp
+    EdgeCasesT.cpp
     FilesT.cpp
     FileReadingT.cpp
     HelpersT.cpp
@@ -8,6 +10,7 @@ set(BATTEUR_TEST_SOURCES
     PlayerT.cpp
     StyFileT.cpp
     StyFixtures.cpp
+    Timeline.cpp
     WrapperT.cpp
     ../render/Performer.cpp
     ../src/wrapper.cpp

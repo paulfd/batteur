@@ -14,7 +14,6 @@ public:
     Player();
     bool loadBeatDescription(const BeatDescription& description);
     const BeatDescription* getBeatDescription() { return currentBeat; }
-    const Sequence* getCurrentSequence() const noexcept;
     double getTempo() { return 60.0 / secondsPerQuarter; }
     bool start();
     bool startWithoutIntro();
@@ -28,7 +27,6 @@ public:
     void setSampleRate(double sampleRate);
     void setTempo(double bpm);
     void setNoteCallback(NoteCallback cb);
-    const char* getCurrentPartName();
     enum class State { Stopped, Intro, Playing, Fill, Next, Ending };
     State getState() const noexcept;
     double getBarPosition() const noexcept;
@@ -36,8 +34,6 @@ public:
     int getPartIndex() const noexcept;
     /// The fill that plays, or the next one to play outside of a fill
     int getFillIndex() const noexcept;
-    void suspendCallback() noexcept;
-    void resumeCallback() noexcept;
 private:
     struct NoteEvents {
         int delay;
@@ -66,7 +62,6 @@ private:
     template<class T, unsigned N>
     using spsc_queue = atomic_queue::AtomicQueue<T, N, T{}, false, false, false, true>;
     spsc_queue<Message, 32> messages;
-    static double totalDuration(const Sequence& sequence);
     /// When to leave the current sequence for the next, and where to start in the
     /// latter, in quarters from their respective beginnings
     struct SequenceEntry {
@@ -74,9 +69,15 @@ private:
         double startTime { 0.0 };
     };
     SequenceEntry nextSequenceEntry() const;
+    /// The bar line at the current position, or else the next one
+    double upcomingBarLine() const;
+    bool stoppingWithoutEnding() const;
     bool enteringFillInState() const;
     bool enteringEndingState() const;
     bool leavingFillInState() const;
+    bool playingMainLoop() const;
+    /// Going to the next part without a transition or a fill in between
+    bool leavingMainLoopState() const;
     const BeatDescription* currentBeat { nullptr };
     double position { 0.0 };
     std::vector<const Sequence*> queuedSequences;
@@ -108,7 +109,9 @@ private:
     // lets the current one go on until then, up to a margin before that hit
     static constexpr double lateStartThreshold { 0.25 };
     static constexpr double lateStartMargin { 0.05 };
-    static constexpr double barLineTolerance { 1e-6 };
+    // For rounding errors only: a larger one would treat a note as still to come
+    // when it was played at the very end of the last block
+    static constexpr double barLineTolerance { 1e-9 };
 };
 
 }

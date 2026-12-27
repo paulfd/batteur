@@ -1,143 +1,42 @@
+// Loading and inspecting beats, and null handles. See BehaviorT.cpp for how they
+// are played.
 #include "batteur.h"
 #include "StyFixtures.h"
 #include <filesystem>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators_all.hpp>
-#include <algorithm>
 #include <string>
-#include <vector>
 
 using namespace Catch::literals;
-using Catch::Approx;
 namespace fs = std::filesystem;
 
 namespace {
 
-constexpr double sampleRate { 48000.0 };
-constexpr int samplesPerQuarter { 24000 };
-constexpr int samplesPerBar { 4 * samplesPerQuarter };
-
 const char* testBeat = R"(
 {
     "name": "Wrapper test",
-    "group": "Tests",
     "bpm": 120.0,
     "quarters_per_bar": 4,
-    "intro": { "notes": [
-        { "time": 0.0, "duration": 0.25, "number": 40, "velocity": 0.8 },
-        { "time": 1.0, "duration": 0.25, "number": 40, "velocity": 0.8 },
-        { "time": 2.0, "duration": 0.25, "number": 40, "velocity": 0.8 }
-    ] },
-    "ending": { "notes": [
-        { "time": 0.0, "duration": 0.25, "number": 49, "velocity": 0.8 },
-        { "time": 1.0, "duration": 0.25, "number": 49, "velocity": 0.8 },
-        { "time": 2.0, "duration": 0.25, "number": 49, "velocity": 0.8 },
-        { "time": 3.0, "duration": 0.25, "number": 49, "velocity": 0.8 }
-    ] },
-    "break": { "bars": 1, "notes": [
-        [0.0, 0.25, 57, 0.8],
-        [2.0, 0.25, 57, 0.8]
-    ] },
     "parts": [
         {
             "name": "First",
-            "sequence": { "notes": [
-                { "time": 0.0, "duration": 0.25, "number": 36, "velocity": 0.8 },
-                { "time": 1.0, "duration": 0.25, "number": 36, "velocity": 0.8 },
-                { "time": 2.0, "duration": 0.25, "number": 36, "velocity": 0.8 },
-                { "time": 3.0, "duration": 0.25, "number": 36, "velocity": 0.8 }
-            ] },
+            "sequence": { "notes": [[0.0, 0.25, 36, 0.8]] },
             "fills": [
-                { "notes": [
-                    { "time": 2.0, "duration": 0.25, "number": 38, "velocity": 0.8 },
-                    { "time": 2.5, "duration": 0.25, "number": 38, "velocity": 0.8 },
-                    { "time": 3.0, "duration": 0.25, "number": 38, "velocity": 0.8 },
-                    { "time": 3.5, "duration": 0.25, "number": 38, "velocity": 0.8 }
-                ] },
-                { "notes": [
-                    { "time": 2.0, "duration": 0.25, "number": 39, "velocity": 0.8 },
-                    { "time": 3.0, "duration": 0.25, "number": 39, "velocity": 0.8 }
-                ] }
-            ],
-            "transition": { "notes": [
-                { "time": 2.0, "duration": 0.25, "number": 45, "velocity": 0.8 },
-                { "time": 3.0, "duration": 0.25, "number": 45, "velocity": 0.8 }
-            ] }
+                { "notes": [[2.0, 0.25, 38, 0.8]] },
+                { "notes": [[3.0, 0.25, 39, 0.8]] }
+            ]
         },
         {
             "name": "Second",
-            "sequence": { "notes": [
-                { "time": 0.0, "duration": 0.25, "number": 37, "velocity": 0.8 },
-                { "time": 1.0, "duration": 0.25, "number": 37, "velocity": 0.8 },
-                { "time": 2.0, "duration": 0.25, "number": 37, "velocity": 0.8 },
-                { "time": 3.0, "duration": 0.25, "number": 37, "velocity": 0.8 }
-            ] },
-            "fills": [
-                { "notes": [
-                    { "time": 2.0, "duration": 0.25, "number": 38, "velocity": 0.8 },
-                    { "time": 3.0, "duration": 0.25, "number": 38, "velocity": 0.8 }
-                ] }
-            ]
+            "sequence": { "notes": [[0.0, 0.25, 37, 0.8]] },
+            "fills": [{ "notes": [[2.0, 0.25, 38, 0.8]] }]
         }
     ]
 }
 )";
 
-struct Collector {
-    std::vector<uint8_t> notesOn;
-    int totalEvents { 0 };
-
-    bool heard(uint8_t number) const
-    {
-        return std::find(notesOn.begin(), notesOn.end(), number) != notesOn.end();
-    }
-};
-
-void collect(int delay, uint8_t number, float value, void* cbdata)
-{
-    REQUIRE( delay >= 0 );
-    auto* collector = static_cast<Collector*>(cbdata);
-    collector->totalEvents++;
-    if (value > 0.0f)
-        collector->notesOn.push_back(number);
-}
-
-/// Owns a beat and a player for the duration of a test case
-struct Fixture {
-    Fixture()
-        : beat(batteur_load_beat_from_string("virtual.json", testBeat))
-        , player(batteur_new())
-    {
-        REQUIRE( beat != nullptr );
-        REQUIRE( player != nullptr );
-        batteur_note_cb(player, &collect, &collector);
-        batteur_set_sample_rate(player, sampleRate);
-        REQUIRE( batteur_load(player, beat) );
-    }
-
-    ~Fixture()
-    {
-        batteur_free(player);
-        batteur_free_beat(beat);
-    }
-
-    void tick(int sampleCount = samplesPerBar, int blockSize = 256)
-    {
-        for (int done = 0; done < sampleCount; done += blockSize)
-            batteur_tick(player, std::min(blockSize, sampleCount - done));
-    }
-
-    void startAndSettle()
-    {
-        batteur_start(player);
-        batteur_tick(player, 64);
-    }
-
-    batteur_beat_t* beat;
-    batteur_player_t* player;
-    Collector collector;
-};
+void ignoreNote(int, uint8_t, float, void*) {}
 
 }
 
@@ -169,7 +68,7 @@ TEST_CASE("[Wrapper] Null players are handled gracefully")
 
     // None of the commands should dereference the null player
     batteur_set_sample_rate(nullptr, 44100.0);
-    batteur_note_cb(nullptr, &collect, nullptr);
+    batteur_note_cb(nullptr, &ignoreNote, nullptr);
     batteur_set_tempo(nullptr, 100.0);
     batteur_tick(nullptr, 256);
     batteur_fill_in(nullptr);
@@ -297,107 +196,40 @@ TEST_CASE("[Wrapper] Part accents")
 
 TEST_CASE("[Wrapper] Loading a beat into a player")
 {
-    Fixture fixture;
-    REQUIRE( batteur_get_current_beat(fixture.player) == fixture.beat );
-    REQUIRE( batteur_get_tempo(fixture.player) == 120.0_a );
-    REQUIRE( !batteur_playing(fixture.player) );
-    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_STOPPED );
+    auto* beat = batteur_load_beat_from_string("virtual.json", testBeat);
+    REQUIRE( beat != nullptr );
+    auto* player = batteur_new();
+    REQUIRE( player != nullptr );
+    REQUIRE( batteur_get_current_beat(player) == nullptr );
 
-    REQUIRE( !batteur_load(fixture.player, nullptr) );
-    REQUIRE( !batteur_load(nullptr, fixture.beat) );
+    // Without a beat, there is nothing to start
+    batteur_start(player);
+    batteur_tick(player, 256);
+    REQUIRE( !batteur_playing(player) );
+
+    REQUIRE( batteur_load(player, beat) );
+    REQUIRE( batteur_get_current_beat(player) == beat );
+    REQUIRE( batteur_get_tempo(player) == 120.0_a );
+    REQUIRE( !batteur_playing(player) );
+    REQUIRE( batteur_get_status(player) == BATTEUR_STOPPED );
+
+    // A note callback is not required
+    batteur_start(player);
+    batteur_tick(player, 256);
+    REQUIRE( batteur_playing(player) );
+    batteur_note_cb(player, nullptr, nullptr);
+    batteur_tick(player, 48000);
+    REQUIRE( batteur_playing(player) );
+
+    REQUIRE( !batteur_load(player, nullptr) );
+    REQUIRE( !batteur_load(nullptr, beat) );
 
     // The beat tempo is only a starting point
-    batteur_set_tempo(fixture.player, 85.0);
-    REQUIRE( batteur_get_tempo(fixture.player) == 85.0_a );
-}
+    batteur_set_tempo(player, 85.0);
+    REQUIRE( batteur_get_tempo(player) == 85.0_a );
 
-TEST_CASE("[Wrapper] Starting without the intro")
-{
-    Fixture fixture;
-
-    batteur_start_without_intro(fixture.player);
-    fixture.tick(2 * samplesPerBar);
-    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_PLAYING );
-    REQUIRE( fixture.collector.heard(36) );
-    REQUIRE( !fixture.collector.heard(40) );
-}
-
-TEST_CASE("[Wrapper] Running the transport through every state")
-{
-    Fixture fixture;
-
-    fixture.startAndSettle();
-    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_INTRO );
-    REQUIRE( batteur_playing(fixture.player) );
-
-    fixture.tick(2 * samplesPerBar);
-    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_PLAYING );
-    REQUIRE( fixture.collector.heard(40) );
-    REQUIRE( fixture.collector.heard(36) );
-
-    batteur_fill_in(fixture.player);
-    batteur_tick(fixture.player, 64);
-    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_FILL_IN );
-    REQUIRE( batteur_get_fill_index(fixture.player) == 0 );
-    fixture.tick(2 * samplesPerBar);
-    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_PLAYING );
-    REQUIRE( fixture.collector.heard(38) );
-    REQUIRE( !fixture.collector.heard(57) );
-
-    batteur_break(fixture.player);
-    batteur_tick(fixture.player, 64);
-    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_FILL_IN );
-    REQUIRE( batteur_get_fill_index(fixture.player) == 1 );
-    fixture.tick(2 * samplesPerBar);
-    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_PLAYING );
-    REQUIRE( fixture.collector.heard(57) );
-
-    batteur_next(fixture.player);
-    batteur_tick(fixture.player, 64);
-    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_NEXT );
-    REQUIRE( batteur_get_part_index(fixture.player) == 1 );
-    fixture.tick(3 * samplesPerBar);
-    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_PLAYING );
-    REQUIRE( fixture.collector.heard(45) );
-    REQUIRE( fixture.collector.heard(37) );
-
-    batteur_stop(fixture.player);
-    batteur_tick(fixture.player, 64);
-    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_ENDING );
-    fixture.tick(3 * samplesPerBar);
-    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_STOPPED );
-    REQUIRE( !batteur_playing(fixture.player) );
-    REQUIRE( fixture.collector.heard(49) );
-}
-
-TEST_CASE("[Wrapper] The bar position advances while playing")
-{
-    Fixture fixture;
-    fixture.startAndSettle();
-    REQUIRE( batteur_get_bar_position(fixture.player) < 0.1 );
-
-    fixture.tick(2 * samplesPerQuarter);
-    const auto position = batteur_get_bar_position(fixture.player);
-    REQUIRE( position > 1.5 );
-    REQUIRE( position < 2.5 );
-}
-
-TEST_CASE("[Wrapper] All off resets the player")
-{
-    Fixture fixture;
-    fixture.startAndSettle();
-    fixture.tick(2 * samplesPerBar);
-    REQUIRE( batteur_playing(fixture.player) );
-
-    batteur_all_off(fixture.player);
-    REQUIRE( !batteur_playing(fixture.player) );
-    REQUIRE( batteur_get_status(fixture.player) == BATTEUR_STOPPED );
-    REQUIRE( batteur_get_part_index(fixture.player) == 0 );
-    REQUIRE( batteur_get_fill_index(fixture.player) == 0 );
-
-    const auto eventCount = fixture.collector.totalEvents;
-    fixture.tick(2 * samplesPerBar);
-    REQUIRE( fixture.collector.totalEvents == eventCount );
+    batteur_free(player);
+    batteur_free_beat(beat);
 }
 
 TEST_CASE("[Wrapper] Beats that fail to load come back as null")
