@@ -105,7 +105,7 @@ void BeatBrowser::resized()
     clampScroll();
 }
 
-int BeatBrowser::hitTest(float, float y) const noexcept
+int BeatBrowser::rowAt(float, float y) const noexcept
 {
     const float headerEnd = 36.0f * scale_;
     if (y < headerEnd)
@@ -121,7 +121,7 @@ int BeatBrowser::hitTest(float, float y) const noexcept
 
 void BeatBrowser::mouseMove(const visage::MouseEvent& event)
 {
-    const int idx = hitTest(event.position.x, event.position.y);
+    const int idx = rowAt(event.position.x, event.position.y);
     if (idx != hoveredRow_) {
         hoveredRow_ = idx;
         setCursorStyle(idx >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
@@ -143,7 +143,7 @@ void BeatBrowser::mouseDown(const visage::MouseEvent& event)
     if (!event.isLeftButton())
         return;
 
-    const int idx = hitTest(event.position.x, event.position.y);
+    const int idx = rowAt(event.position.x, event.position.y);
     if (idx >= 0 && static_cast<size_t>(idx) < rows_.size() && onSelectBeat)
         onSelectBeat(rows_[static_cast<size_t>(idx)].id);
 }

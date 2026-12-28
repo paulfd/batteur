@@ -71,7 +71,7 @@ void SwitchBar::resized()
     }
 }
 
-SwitchBar::Target SwitchBar::hitTest(float x, float y) const noexcept
+SwitchBar::Target SwitchBar::targetAt(float x, float y) const noexcept
 {
     if (mainBounds_.contains(x, y))
         return Target::Main;
@@ -90,7 +90,7 @@ void SwitchBar::mouseDown(const visage::MouseEvent& event)
     if (!event.isLeftButton())
         return;
 
-    pointerTarget_ = hitTest(event.position.x, event.position.y);
+    pointerTarget_ = targetAt(event.position.x, event.position.y);
     if (pointerTarget_ == Target::Main && onMain)
         onMain(true);
     else if (pointerTarget_ == Target::Accent && onAccent)

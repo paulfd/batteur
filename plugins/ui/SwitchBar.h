@@ -30,7 +30,7 @@ protected:
 
 private:
     enum class Target { None, Main, Accent, Break };
-    Target hitTest(float x, float y) const noexcept;
+    Target targetAt(float x, float y) const noexcept;
     void drawMain(visage::Canvas& canvas, const visage::Bounds& b);
     void drawSecondary(visage::Canvas& canvas, const visage::Bounds& b,
         const std::string& label, const std::string& hint, const std::string& key, bool pressed);
