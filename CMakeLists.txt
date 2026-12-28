@@ -47,6 +47,8 @@ if (BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
     return()
 endif()
 
+batteur_enable_warnings()
+
 ### Main lib
 set (BATTEUR_SOURCES
     src/BeatDescription.cpp

@@ -36,8 +36,6 @@ endif()
 
 # Add required flags for the builds
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    add_compile_options(-Wall)
-    add_compile_options(-Wextra)
     # No -ffast-math: batteur emits MIDI, not audio -- there is no DSP inner loop to
     # vectorise and no denormals to flush. It also implies -ffinite-math-only, which
     # undermines the infinity/isfinite number handling in json.hpp.
@@ -66,6 +64,15 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT ANDROID AND NOT APPLE)
         add_link_options(-lc++abi)
     endif()
 endif()
+
+# Enable the warnings for the targets which the current directory and its
+# subdirectories add after the call. The dependencies don't get them, since we
+# don't fix theirs.
+function(batteur_enable_warnings)
+    if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        add_compile_options(-Wall -Wextra)
+    endif()
+endfunction()
 
 option(BATTEUR_LTO "Enable Link Time Optimization for plugins in Release builds" ON)
 
