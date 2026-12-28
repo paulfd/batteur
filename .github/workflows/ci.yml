@@ -189,9 +189,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Setup MSVC developer prompt
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: amd64
+        run: scripts/setup-msvc.ps1
       - name: Set CPM cache path
         run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
       - name: Cache CPM dependencies

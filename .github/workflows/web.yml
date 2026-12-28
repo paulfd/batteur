@@ -54,7 +54,7 @@ jobs:
         with:
           name: site
           path: site
-      - uses: JamesIves/github-pages-deploy-action@v4
+      - uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
         with:
           folder: site
           branch: gh-pages
@@ -81,7 +81,7 @@ jobs:
           name: site
           path: site
       # Publishes the site, comments its address, and removes it when the pull request closes
-      - uses: rossjrw/pr-preview-action@v1
+      - uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976 # v1.8.2
         with:
           source-dir: site
           preview-branch: gh-pages
