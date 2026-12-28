@@ -42,7 +42,7 @@ private:
     };
 
     void rebuildRows();
-    int hitTest(float x, float y) const noexcept;
+    int rowAt(float x, float y) const noexcept;
     void clampScroll() noexcept;
 
     float scale_ = 1.0f;
