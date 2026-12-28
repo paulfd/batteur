@@ -46,11 +46,11 @@ jobs:
         run: |
           apt-get install -y --no-install-recommends \
             curl meson liblilv-dev lv2-dev libelf-dev libcurl4-openssl-dev
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set CPM cache path
         run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
       - name: Cache CPM dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/cpm-cache
           key: cpm-Linux-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake', 'cmake/patches/*') }}
@@ -78,7 +78,7 @@ jobs:
       - name: Cache clap-validator (amd64)
         if: matrix.arch == 'amd64'
         id: clap-validator
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/clap-validator/target/release/clap-validator
           key: clap-validator-Linux-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
@@ -109,12 +109,12 @@ jobs:
             build-essential cmake ninja-build git ca-certificates pkg-config \
             libx11-dev libxrandr-dev libxcursor-dev libxcb-present-dev \
             libdbus-1-dev libfontconfig1-dev libasound2-dev
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set CPM cache path
         run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
       - name: Cache CPM dependencies
         id: cpm-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/cpm-cache
           key: cpm-Linux-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake', 'cmake/patches/*') }}
@@ -141,11 +141,11 @@ jobs:
             build-essential cmake ninja-build git ca-certificates pkg-config \
             libx11-dev libxrandr-dev libxcursor-dev libxcb-present-dev \
             libdbus-1-dev libfontconfig1-dev libasound2-dev
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set CPM cache path
         run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
       - name: Cache CPM dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/cpm-cache
           key: cpm-Linux-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake', 'cmake/patches/*') }}
@@ -187,7 +187,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Setup MSVC developer prompt
         uses: ilammy/msvc-dev-cmd@v1
         with:
@@ -195,7 +195,7 @@ jobs:
       - name: Set CPM cache path
         run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
       - name: Cache CPM dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/cpm-cache
           key: cpm-Windows-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake', 'cmake/patches/*') }}
@@ -210,7 +210,7 @@ jobs:
         run: scripts/check-dependencies.sh build/windows-x64-ci/batteur.lv2 build/windows-x64-ci/batteur.clap build/windows-x64-ci/batteur.exe
       - name: Cache clap-validator
         id: clap-validator
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/clap-validator/target/release/clap-validator.exe
           key: clap-validator-Windows-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
@@ -232,11 +232,11 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set CPM cache path
         run: echo "CPM_SOURCE_CACHE=${{ runner.temp }}/cpm-cache" >> "$GITHUB_ENV"
       - name: Cache CPM dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/cpm-cache
           key: cpm-macOS-${{ hashFiles('cmake/CPM.cmake', 'cmake/BatteurDeps.cmake', 'cmake/patches/*') }}
@@ -250,7 +250,7 @@ jobs:
         run: scripts/check-dependencies.sh build/macos-ci/batteur.lv2 build/macos-ci/batteur.clap build/macos-ci/batteur.app
       - name: Cache clap-validator
         id: clap-validator
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/clap-validator/target/release/clap-validator
           key: clap-validator-macOS-${{ env.clap_validator_version }}-${{ hashFiles('tests/patches/clap-validator-*') }}
