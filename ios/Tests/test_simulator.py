@@ -107,6 +107,23 @@ class SimulatorSelection(unittest.TestCase):
         self.devices[1]["state"] = "Booted"
         self.assertEqual(choose_device("ipad", self.inventory, self.create), "pad")
 
+    def test_screenshots_share_one_boot_and_install(self):
+        self.devices.append(dict(name="iPhone 13 mini", udid="mini", isAvailable=True, state="Booted"))
+        for family, device, flag, shutdown in (("iphone", "mini", "showAudioMIDI", 0),
+                                                ("ipad", "pad", "landscape", 1)):
+            with patch.object(sys, "argv", ["run.sh", family, "--app", str(self.app),
+                                            "--screenshots", str(self.app.parent)]), \
+                    patch("simulator.simctl", return_value=json.dumps(self.inventory)) as simctl, \
+                    patch("simulator.time.sleep"), redirect_stdout(io.StringIO()):
+                main()
+            commands = [call.args[0] for call in simctl.call_args_list]
+            for command in ("bootstatus", "install", "terminate"):
+                self.assertEqual(commands.count(command), 1)
+            self.assertEqual(commands.count("io"), 2)
+            self.assertEqual(commands.count("shutdown"), shutdown)
+            simctl.assert_any_call("launch", "--terminate-running-process", device, "test.dev.batteur", flag)
+            simctl.assert_any_call("terminate", device, "test.dev.batteur")
+
     def test_create_mini(self):
         self.assertEqual(choose_device("iphone", self.inventory, self.create), "created")
         self.create.assert_called_once_with("iPhone 13 mini", MINI, self.runtime)
