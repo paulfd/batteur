@@ -102,9 +102,16 @@ test('follows the gestures on the main switch', () => open(async (page) => {
   assert.equal(await held(), 0); // It could still be a short press
   await page.waitForTimeout(200);
   assert.ok(await held() > 0);
-  await page.locator('#parts .coming', { hasText: 'Ride 2' }).waitFor();
-  await page.locator('#main-label', { hasText: 'Release for Ride 2' }).waitFor();
-  await page.locator('#main-hint', { hasText: 'Keep holding for Hats' }).waitFor();
+  await page.waitForFunction(() => {
+    const label = document.getElementById('main-label');
+    const hint = document.getElementById('main-hint');
+    const coming = document.querySelector('#parts .coming');
+    return !label.hidden
+      && label.textContent === 'Release for Ride 2'
+      && hint.textContent === 'Keep holding for Hats'
+      && coming?.textContent === 'Ride 2';
+  });
+  await page.waitForTimeout(80);
   await page.mouse.up();
   await status(page, 'Moving on');
   await page.locator('#hold.recognized').waitFor();
@@ -115,8 +122,12 @@ test('follows the gestures on the main switch', () => open(async (page) => {
   await page.waitForTimeout(800);
   await main.hover();
   await page.mouse.down();
-  await page.locator('#main-label', { hasText: 'Release for Hats 2' }).waitFor();
-  await page.locator('#parts .coming.tier-even', { hasText: 'Hats 2' }).waitFor();
+  await page.waitForFunction(() => {
+    const label = document.getElementById('main-label');
+    const coming = document.querySelector('#parts .coming.tier-even');
+    return !label.hidden && label.textContent === 'Release for Hats 2' && coming?.textContent === 'Hats 2';
+  });
+  await page.waitForTimeout(80);
   await page.mouse.up();
   await status(page, 'Moving on');
   await partIs(page, 'Hats 2');
@@ -126,8 +137,12 @@ test('follows the gestures on the main switch', () => open(async (page) => {
   await page.waitForTimeout(800);
   await main.hover();
   await page.mouse.down();
-  await page.locator('#main-label', { hasText: 'Cancel' }).waitFor();
-  await page.locator('#main-hint', { hasText: 'Release to stay on Hats 2' }).waitFor();
+  await page.waitForFunction(() => {
+    const label = document.getElementById('main-label');
+    const hint = document.getElementById('main-hint');
+    return !label.hidden && label.textContent === 'Cancel' && hint.textContent === 'Release to stay on Hats 2';
+  });
+  await page.waitForTimeout(80);
   await page.mouse.up();
   await status(page, 'Playing');
   await partIs(page, 'Hats 2');
