@@ -14,9 +14,11 @@ const KITS = {
 const STATUS = ['Ready', 'Intro', 'Playing', 'Fill', 'Moving on', 'Ending'];
 const [STOPPED, , PLAYING, FILL, NEXT, ENDING] = STATUS.keys();
 const DOUBLE_TAP = 750; // Double-tap stop window, in milliseconds
-const HOLD_DELAY = 220; // Before hold sweep starts visually, in milliseconds
-const HOLD_STEP_MIN = 400; // Clamped 1-beat hold step bounds, in milliseconds
-const HOLD_STEP_MAX = 650;
+const HOLD_INITIAL = 750; // Initial hold before Tier 1 arms, in milliseconds
+const HOLD_DELAY = 300; // Before hold sweep starts visually, in milliseconds
+const HOLD_STEP_MIN = 850; // Clamped 2-beat hold step bounds per tier, in milliseconds
+const HOLD_STEP_MAX = 1200;
+const HOLD_TIER_SETTLE = 0.30; // Solid-color dwell before next-tier sweep starts
 const CONTROLS = { main: 'Main switch', accent: 'Accent switch', break: 'Break switch', tap: 'Tap tempo' };
 const KEYS = { Space: 'main', KeyA: 'accent', KeyB: 'break', KeyT: 'tap' };
 const LONGEST_TAP = 2000; // Between two taps, in milliseconds
@@ -134,7 +136,7 @@ function showState({ status: newStatus, part: newPart, fill }) {
 
 function holdStepMs() {
   const bpm = Number($('tempo').value) || (beat ? beat.bpm : 120);
-  return Math.min(HOLD_STEP_MAX, Math.max(HOLD_STEP_MIN, 60000 / (bpm > 0 ? bpm : 120)));
+  return Math.min(HOLD_STEP_MAX, Math.max(HOLD_STEP_MIN, 120000 / (bpm > 0 ? bpm : 120)));
 }
 
 function tierColor(tier) {
@@ -152,7 +154,9 @@ function showGestures() {
   const holding = pressed.has('main') && canMove;
   const step = holdStepMs();
   const heldMs = holding ? Math.max(0, performance.now() - mainDownTime) : 0;
-  const tier = holding ? Math.floor((heldMs + 1e-6) / step) : 0;
+  const tier = (holding && heldMs + 1e-6 >= HOLD_INITIAL)
+    ? 1 + Math.floor((heldMs - HOLD_INITIAL + 1e-6) / step)
+    : 0;
   const moves = holding && tier >= 1 && tier < numParts;
   const cancels = holding && tier >= numParts;
 
@@ -168,14 +172,14 @@ function showGestures() {
     baseBg = tierColor(tier);
     const nextTier = tier + 1;
     sweepBg = nextTier >= numParts ? '#c9d6e2' : tierColor(nextTier);
-    sweep = Math.min(1, Math.max(0, (heldMs - tier * step) / step));
-  } else if (holding) {
-    const delay = Math.min(HOLD_DELAY, step * 0.55);
-    if (heldMs >= delay) {
-      coming = (part + 1) % numParts;
-      sweepBg = tierColor(1);
-      sweep = Math.min(1, Math.max(0, (heldMs - delay) / (step - delay)));
-    }
+    const tierStart = HOLD_INITIAL + (tier - 1) * step;
+    const tierFrac = (heldMs - tierStart) / step;
+    if (tierFrac > HOLD_TIER_SETTLE)
+      sweep = Math.min(1, Math.max(0, (tierFrac - HOLD_TIER_SETTLE) / (1 - HOLD_TIER_SETTLE)));
+  } else if (holding && heldMs >= HOLD_DELAY) {
+    coming = (part + 1) % numParts;
+    sweepBg = tierColor(1);
+    sweep = Math.min(1, Math.max(0, (heldMs - HOLD_DELAY) / (HOLD_INITIAL - HOLD_DELAY)));
   }
 
   const mainBtn = $('main');
