@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -182,6 +183,7 @@ inline std::vector<BeatFamilyGroup> groupBeatsByFamily(const std::vector<plugin:
     return result;
 }
 
+/// Mirrors the tempo scrubbing logic in web/site/main.js; keep both in step.
 struct TempoScrubber {
     static constexpr float kThresholdPx = 8.0f;
     static constexpr double kCoarseBpmPerPx = 0.45;
@@ -194,7 +196,7 @@ struct TempoScrubber {
     float lastX = 0.0f;
     float lastY = 0.0f;
     float scale = 1.0f;
-    double bpm = static_cast<double>(plugin::kDefaultTempo);
+    double bpm = plugin::kDefaultTempo;
 
     void begin(float x, float y, int currentBpm, float uiScale = 1.0f) noexcept
     {
@@ -205,23 +207,19 @@ struct TempoScrubber {
         lastX = x;
         lastY = y;
         scale = uiScale > 0.0f ? uiScale : 1.0f;
-        bpm = std::clamp(static_cast<double>(currentBpm),
-            static_cast<double>(plugin::kMinTempo),
-            static_cast<double>(plugin::kMaxTempo));
+        bpm = plugin::clampTempo(currentBpm);
     }
 
-    bool move(float x, float y, bool& startedNow, int& outBpm) noexcept
+    std::optional<int> move(float x, float y) noexcept
     {
-        startedNow = false;
         if (!active)
-            return false;
+            return std::nullopt;
 
         if (!dragging) {
             if (std::hypot(x - startX, y - startY) < kThresholdPx * scale)
-                return false;
+                return std::nullopt;
 
             dragging = true;
-            startedNow = true;
         }
 
         const double dx = static_cast<double>(x - lastX) / static_cast<double>(scale);
@@ -233,13 +231,9 @@ struct TempoScrubber {
         const double ay = std::abs(dy);
         const double deltaX = (ay > ax * 2.0) ? 0.0 : dx * kCoarseBpmPerPx;
         const double deltaY = (ax > ay * 2.0) ? 0.0 : dy * kFineBpmPerPx;
-        bpm = std::clamp(bpm + deltaX + deltaY,
-            static_cast<double>(plugin::kMinTempo),
-            static_cast<double>(plugin::kMaxTempo));
-        outBpm = std::clamp(static_cast<int>(std::lround(bpm)),
-            static_cast<int>(plugin::kMinTempo),
-            static_cast<int>(plugin::kMaxTempo));
-        return true;
+        // Guard against <= 0 before clampTempo(), which resets non-positive values to kDefaultTempo.
+        bpm = plugin::clampTempo(std::max<double>(plugin::kMinTempo, bpm + deltaX + deltaY));
+        return static_cast<int>(std::lround(bpm));
     }
 
     bool end() noexcept

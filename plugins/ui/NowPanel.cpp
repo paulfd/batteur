@@ -159,7 +159,7 @@ void NowPanel::beginBpmEdit()
         return;
 
     const Layout l = computeLayout();
-    const float editorX = bpmTextX(l, dpiScale()) - kBpmEditorMargin * scale_;
+    const float editorX = bpmTextX(l) - kBpmEditorMargin * scale_;
     bpmEditor_.setBounds(editorX, l.tempoY + 4.0f * scale_, l.bpmBoxW - l.stepW - editorX, l.bpmRowH - 8.0f * scale_);
     editingBpm_ = true;
     bpmEditor_.setText(std::to_string(bpm_));
@@ -181,8 +181,10 @@ void NowPanel::finishBpmEdit(bool commit)
         char* end = nullptr;
         const long parsed = std::strtol(text.c_str(), &end, 10);
         if (end != text.c_str() && parsed > 0) {
+            const int clamped = static_cast<int>(plugin::clampTempo(parsed));
+            bpm_ = clamped;
             if (onBeginTempoEdit) onBeginTempoEdit();
-            if (onTempoChange) onTempoChange(std::clamp(static_cast<int>(parsed), 20, 300));
+            if (onTempoChange) onTempoChange(clamped);
             if (onEndTempoEdit) onEndTempoEdit();
         }
     }
@@ -213,10 +215,9 @@ NowPanel::Layout NowPanel::computeLayout() const
     l.w = width();
     l.h = height();
     l.partRowH = 28.0f * scale_;
-    l.partsH = parts_.empty() ? 0.0f : static_cast<float>(parts_.size()) * l.partRowH + 8.0f * scale_;
+    l.partsH = parts_.empty() ? 0.0f : static_cast<float>(parts_.size()) * l.partRowH + 16.0f * scale_;
     l.bpmRowH = 38.0f * scale_;
-    const float partsGap = parts_.empty() ? 0.0f : 8.0f * scale_;
-    l.tempoY = std::max(0.0f, l.h - l.partsH - l.bpmRowH - partsGap);
+    l.tempoY = std::max(0.0f, l.h - l.partsH - l.bpmRowH);
     l.stepW = 28.0f * scale_;
     l.resetSize = 28.0f * scale_;
 
@@ -233,11 +234,11 @@ NowPanel::Layout NowPanel::computeLayout() const
     return l;
 }
 
-float NowPanel::bpmTextX(const Layout& l, float dpiScale) const
+float NowPanel::bpmTextX(const Layout& l) const
 {
     // The note and the number are centered together
     const float noteW = (kNoteW + kNoteGap) * scale_;
-    const float textW = textWidth(std::to_string(bpm_), makeFont(Weight::SemiBold, kBpmFontSize * scale_, dpiScale));
+    const float textW = textWidth(std::to_string(bpm_), makeFont(Weight::SemiBold, kBpmFontSize * scale_, dpiScale()));
     return (l.bpmBoxW - noteW - textW) * 0.5f + noteW;
 }
 
@@ -274,7 +275,6 @@ void NowPanel::mouseDown(const visage::MouseEvent& event)
             finishBpmEdit(true);
 
         scrubber_.begin(event.position.x, event.position.y, bpm_, scale_);
-        lastScrubBpm_ = bpm_;
     } else if (editingBpm_) {
         finishBpmEdit(true);
     }
@@ -282,26 +282,31 @@ void NowPanel::mouseDown(const visage::MouseEvent& event)
 
 void NowPanel::mouseDrag(const visage::MouseEvent& event)
 {
-    if (!scrubber_.active || tempoSynced_)
+    if (!scrubber_.active)
         return;
 
-    bool startedNow = false;
-    int nextBpm = lastScrubBpm_;
-    if (!scrubber_.move(event.position.x, event.position.y, startedNow, nextBpm))
+    const bool wasDragging = scrubber_.dragging;
+    const auto nextBpm = scrubber_.move(event.position.x, event.position.y);
+    if (!nextBpm)
         return;
 
-    if (startedNow) {
+    bool changed = false;
+    if (!wasDragging) {
         updateCursor(event.position.x, event.position.y);
         if (onBeginTempoEdit)
             onBeginTempoEdit();
+
+        changed = true;
     }
-    if (nextBpm != lastScrubBpm_) {
-        lastScrubBpm_ = nextBpm;
-        bpm_ = nextBpm;
+    if (*nextBpm != bpm_) {
+        bpm_ = *nextBpm;
         if (onTempoChange)
-            onTempoChange(nextBpm);
+            onTempoChange(bpm_);
+
+        changed = true;
     }
-    redraw();
+    if (changed)
+        redraw();
 }
 
 void NowPanel::mouseUp(const visage::MouseEvent& event)
@@ -309,14 +314,21 @@ void NowPanel::mouseUp(const visage::MouseEvent& event)
     if (!scrubber_.active)
         return;
 
+    if (!event.isCancelled() && !event.isLeftButton())
+        return;
+
     const bool wasDragging = scrubber_.end();
-    updateCursor(event.position.x, event.position.y);
+    if (event.isCancelled())
+        setCursorStyle(visage::MouseCursor::Arrow);
+    else
+        updateCursor(event.position.x, event.position.y);
+
     if (wasDragging) {
         if (onEndTempoEdit)
             onEndTempoEdit();
 
         redraw();
-    } else if (!tempoSynced_) {
+    } else if (!event.isCancelled()) {
         beginBpmEdit();
     }
 }
@@ -350,7 +362,7 @@ void NowPanel::draw(Canvas& canvas)
     paintOutlineBox(canvas, 0.0f, l.tempoY, l.bpmBoxW, l.bpmRowH, 8.0f * scale_, boxBg, boxBorder, 1.0f * scale_);
 
     // Quarter-note glyph
-    const float textX = editingBpm_ ? bpmEditor_.x() + kBpmEditorMargin * scale_ : bpmTextX(l, canvas.dpiScale());
+    const float textX = editingBpm_ ? bpmEditor_.x() + kBpmEditorMargin * scale_ : bpmTextX(l);
     const float qx = textX - (kNoteW * 0.5f + kNoteGap) * scale_;
     const float qy = l.tempoY + l.bpmRowH * 0.5f;
     canvas.setColor(theme::kSoft);
@@ -365,7 +377,7 @@ void NowPanel::draw(Canvas& canvas)
     }
 
     // Parts list at bottom
-    float py = l.h - l.partsH + 8.0f * scale_;
+    float py = l.h - static_cast<float>(parts_.size()) * l.partRowH;
     const Font pf = makeFont(Weight::Regular, 15.0f * scale_, canvas.dpiScale());
     const Font pfb = makeFont(Weight::SemiBold, 15.0f * scale_, canvas.dpiScale());
     for (size_t i = 0; i < parts_.size(); ++i) {

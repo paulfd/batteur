@@ -168,7 +168,7 @@ label { display: block; color: var(--soft); }
 .bpm-field::after { content: attr(data-value); grid-area: 1 / 1; padding-inline: 0.3125rem; visibility: hidden; white-space: pre; pointer-events: none; }
 .step { width: 2.25rem; height: 2.375rem; padding: 0; border: 0; border-radius: 0.375rem; background: none; color: var(--soft); font-size: 1.25rem; line-height: 1; }
 .step:hover { background: var(--raised); color: var(--text); }
-#bpm { grid-area: 1 / 1; width: 0; min-width: 100%; font: inherit; padding: 0; border: 0; border-radius: 0.25rem; background: none; color: inherit; text-align: center; font-variant-numeric: inherit; cursor: inherit; touch-action: none; -moz-appearance: textfield; appearance: textfield; }
+#bpm { grid-area: 1 / 1; width: 0; min-width: 100%; font: inherit; padding: 0; border: 0; border-radius: 0.25rem; background: none; color: inherit; text-align: center; font-variant-numeric: inherit; cursor: inherit; -moz-appearance: textfield; appearance: textfield; }
 #bpm:focus { cursor: text; user-select: text; -webkit-user-select: text; }
 #bpm::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 #reset-tempo { grid-area: reset; width: 2rem; height: 2rem; padding: 0.3125rem; border: 0; border-radius: 0.375rem; background: none; color: var(--soft); }

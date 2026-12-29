@@ -54,7 +54,7 @@ private:
     };
 
     Layout computeLayout() const;
-    float bpmTextX(const Layout& l, float dpiScale) const;
+    float bpmTextX(const Layout& l) const;
     void beginBpmEdit();
     void updateCursor(float x, float y);
 
@@ -71,7 +71,6 @@ private:
     bool tempoSynced_ = false;
     bool editingBpm_ = false;
     TempoScrubber scrubber_;
-    int lastScrubBpm_ = 120;
 
     OutlineButton slowerBtn_;
     OutlineButton quickerBtn_;

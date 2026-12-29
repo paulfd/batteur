@@ -206,61 +206,48 @@ TEST_CASE("GestureLogic formats titles, details, labels, counters, and main swit
 TEST_CASE("TempoScrubber handles click threshold, dual-axis sensitivity, clamping, and scale", "[ui][tempo]")
 {
     TempoScrubber s;
-    bool started = false;
-    int bpm = 0;
 
     // Movement below threshold is treated as a quick click (not dragging)
     s.begin(100.0f, 100.0f, 120, 1.0f);
-    REQUIRE(!s.move(105.0f, 102.0f, started, bpm));
-    REQUIRE(!started);
+    REQUIRE(!s.move(105.0f, 102.0f));
     REQUIRE(!s.dragging);
     REQUIRE(!s.end());
 
     // Coarse horizontal drag right (+80px) then left (-80px)
     s.begin(100.0f, 100.0f, 120, 1.0f);
-    REQUIRE(s.move(140.0f, 100.0f, started, bpm));
-    REQUIRE(started);
+    REQUIRE(s.move(140.0f, 100.0f).has_value());
     REQUIRE(s.dragging);
-    REQUIRE(s.move(180.0f, 100.0f, started, bpm));
-    REQUIRE(!started);
-    const int afterRight = bpm;
+    const auto afterRight = s.move(180.0f, 100.0f);
     REQUIRE(afterRight == 156); // 120 + 80 * 0.45
-    REQUIRE(s.move(100.0f, 100.0f, started, bpm));
-    REQUIRE(bpm == 120);
+    REQUIRE(s.move(100.0f, 100.0f) == 120);
     REQUIRE(s.end());
     REQUIRE(!s.active);
     REQUIRE(!s.dragging);
 
     // Fine vertical drag up (-80px) then down (+80px)
     s.begin(100.0f, 100.0f, 120, 1.0f);
-    REQUIRE(s.move(100.0f, 60.0f, started, bpm));
-    REQUIRE(started);
-    REQUIRE(s.move(100.0f, 20.0f, started, bpm));
-    const int afterUp = bpm;
+    REQUIRE(s.move(100.0f, 60.0f).has_value());
+    const auto afterUp = s.move(100.0f, 20.0f);
     REQUIRE(afterUp == 132); // 120 + 80 * 0.15
-    REQUIRE(afterUp - 120 < afterRight - 120);
-    REQUIRE(s.move(100.0f, 100.0f, started, bpm));
-    REQUIRE(bpm == 120);
+    REQUIRE(*afterUp - 120 < *afterRight - 120);
+    REQUIRE(s.move(100.0f, 100.0f) == 120);
     REQUIRE(s.end());
 
-    // Clamping at min (20) and max (300)
+    // Clamping at min (20) and max (300), including large negative deltas
     s.begin(0.0f, 0.0f, 290, 1.0f);
-    REQUIRE(s.move(100.0f, 0.0f, started, bpm));
-    REQUIRE(bpm == 300);
+    REQUIRE(s.move(100.0f, 0.0f) == 300);
     REQUIRE(s.end());
 
     s.begin(0.0f, 0.0f, 30, 1.0f);
-    REQUIRE(s.move(-100.0f, 0.0f, started, bpm));
-    REQUIRE(bpm == 20);
+    REQUIRE(s.move(-100.0f, 0.0f) == 20);
     REQUIRE(s.end());
 
     // Scale invariance: at 2x zoom, threshold is 16px and +160px matches +80px at 1x
     s.begin(100.0f, 100.0f, 120, 2.0f);
-    REQUIRE(!s.move(112.0f, 100.0f, started, bpm));
+    REQUIRE(!s.move(112.0f, 100.0f));
     REQUIRE(!s.dragging);
-    REQUIRE(s.move(260.0f, 100.0f, started, bpm));
-    REQUIRE(started);
-    REQUIRE(bpm == 156);
+    REQUIRE(s.move(260.0f, 100.0f) == 156);
+    REQUIRE(s.dragging);
     REQUIRE(s.end());
 }
 

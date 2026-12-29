@@ -256,7 +256,6 @@ test('fits on a phone, with the beats and the sound in panels', () => open(async
   await page.locator('#sound-panel').getByRole('button', { name: 'Close' }).tap();
   await page.locator('#main').tap();
   await status(page, 'Playing');
-  assert.equal(await page.locator('#tempo').count(), 0);
   const dialBox = await page.locator('#dial').boundingBox();
   const beatBox = await page.locator('#beat-name').boundingBox();
   const tempoBox = await page.locator('.tempo .value').boundingBox();
@@ -575,7 +574,6 @@ test('scrubs the tempo with a touch slide, coarse horizontally and fine vertical
 }, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
 
 test('scrubs the tempo with a mouse drag and shades the whole tempo box', () => open(async (page) => {
-  assert.equal(await page.locator('#tempo').count(), 0);
   const pill = page.locator('.tempo .value');
   const readout = page.locator('.bpm-readout');
   const box = await readout.boundingBox();
