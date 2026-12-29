@@ -11,20 +11,21 @@
 namespace batteur::plugin {
 
 constexpr double kDoubleTapSeconds = 0.75;
-constexpr double kHoldStepMinSeconds = 0.40;
-constexpr double kHoldStepMaxSeconds = 0.65;
-constexpr double kHoldDurationSeconds = kDoubleTapSeconds;
+constexpr double kHoldInitialSeconds = 0.75;
+constexpr double kHoldStepMinSeconds = 0.85;
+constexpr double kHoldStepMaxSeconds = 1.20;
+constexpr double kHoldDurationSeconds = kHoldInitialSeconds;
 constexpr uint8_t kDefaultAccentNote = 49;
 constexpr float kDefaultAccentVelocity = 0.787f;
 constexpr float kMinTempo = 20.0f;
 constexpr float kMaxTempo = 300.0f;
 constexpr float kDefaultTempo = 120.0f;
 
-/// Tempo-clamped hold step (one quarter beat, clamped to [0.40s, 0.65s]).
+/// Tempo-clamped hold step per part tier (two quarter beats, clamped to [0.85s, 1.20s]).
 inline double holdStepSeconds(double bpm) noexcept
 {
     const double safeBpm = (std::isfinite(bpm) && bpm > 0.0) ? bpm : static_cast<double>(kDefaultTempo);
-    return std::clamp(60.0 / safeBpm, kHoldStepMinSeconds, kHoldStepMaxSeconds);
+    return std::clamp(120.0 / safeBpm, kHoldStepMinSeconds, kHoldStepMaxSeconds);
 }
 
 enum class HoldAction {
@@ -42,18 +43,42 @@ struct HoldSelection {
 /// Evaluates how a main-switch release maps to Fill, SwitchPart (+1..+N-1), or Cancel (tier >= N).
 inline HoldSelection evaluateHold(double heldSeconds, double bpm, int numParts) noexcept
 {
-    if (numParts <= 1 || heldSeconds < 0.0)
+    if (numParts <= 1 || heldSeconds + 1e-9 < kHoldInitialSeconds)
         return {};
 
     const double step = holdStepSeconds(bpm);
-    const int tier = static_cast<int>(std::floor((heldSeconds + 1e-9) / step));
-    if (tier <= 0)
-        return {};
-
+    const int tier = 1 + static_cast<int>(std::floor((heldSeconds - kHoldInitialSeconds + 1e-9) / step));
     if (tier >= numParts)
         return { HoldAction::Cancel, numParts, 0 };
 
     return { HoldAction::SwitchPart, tier, tier };
+}
+
+/// Encodes held duration in tier units (0..1 = initial hold, 1..numParts = stepped part tiers).
+inline float holdProgress(double heldSeconds, double bpm, int numParts) noexcept
+{
+    if (heldSeconds <= 0.0)
+        return 0.0f;
+
+    const double maxSteps = static_cast<double>(std::max(1, numParts));
+    if (heldSeconds < kHoldInitialSeconds)
+        return static_cast<float>(std::clamp(heldSeconds / kHoldInitialSeconds, 0.0, maxSteps));
+
+    const double step = holdStepSeconds(bpm);
+    const double progress = 1.0 + (heldSeconds - kHoldInitialSeconds) / step;
+    return static_cast<float>(std::clamp(progress, 0.0, maxSteps));
+}
+
+/// Inverse of holdProgress() for reconstructing held duration from PlaybackState::mainHoldProgress.
+inline double heldSecondsFromProgress(double progress, double bpm) noexcept
+{
+    if (progress <= 0.0)
+        return 0.0;
+
+    if (progress < 1.0)
+        return progress * kHoldInitialSeconds;
+
+    return kHoldInitialSeconds + (progress - 1.0) * holdStepSeconds(bpm);
 }
 constexpr const char* kDefaultBeatId = "Rock Driving.json";
 

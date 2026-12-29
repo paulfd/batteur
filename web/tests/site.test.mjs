@@ -100,7 +100,7 @@ test('follows the gestures on the main switch', () => open(async (page) => {
   await page.mouse.down();
   await page.waitForTimeout(100);
   assert.equal(await held(), 0); // It could still be a short press
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(400);
   assert.ok(await held() > 0);
   await page.waitForFunction(() => {
     const label = document.getElementById('main-label');

@@ -896,12 +896,9 @@ void Core::publishPlaybackState() noexcept
     stateEffectiveTempo_.store(static_cast<float>(player_.getTempo()), std::memory_order_relaxed);
     stateTempoCustomized_.store(tempoCustomized_, std::memory_order_relaxed);
     stateMainHeld_.store(mainSwitchState_, std::memory_order_relaxed);
-    const double step = holdStepSeconds(player_.getTempo());
     const int numParts = active_ && active_->beat ? static_cast<int>(active_->beat->parts.size()) : 1;
-    const double maxSteps = static_cast<double>(std::max(1, numParts));
     const float holdRatio = mainSwitchState_ && sampleRate_ > 0.0
-        ? static_cast<float>(std::clamp(
-              static_cast<double>(mainHoldSamples_) / (step * sampleRate_), 0.0, maxSteps))
+        ? holdProgress(static_cast<double>(mainHoldSamples_) / sampleRate_, player_.getTempo(), numParts)
         : 0.0f;
     stateMainHoldProgress_.store(holdRatio, std::memory_order_relaxed);
 }

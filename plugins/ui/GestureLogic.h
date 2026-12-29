@@ -11,8 +11,9 @@
 
 namespace batteur::ui {
 
-inline constexpr double kHoldDelaySec = 0.22; // Before hold sweep starts visually
-inline constexpr double kHoldTotalSec = plugin::kHoldDurationSeconds; // Double-tap window (0.75s)
+inline constexpr double kHoldDelaySec = 0.30; // Before hold sweep starts visually
+inline constexpr double kHoldTotalSec = plugin::kHoldInitialSeconds; // Initial hold threshold (0.75s)
+inline constexpr double kHoldTierSettleFraction = 0.30; // Solid-color dwell before next-tier sweep starts
 
 /// Converts trailing time signature "6-8" -> "6/8", matching web/site/main.js titleOf().
 inline std::string formatBeatTitle(std::string_view name)
@@ -104,7 +105,7 @@ inline double mainHeldSeconds(bool pressedHere, double heldHere, const plugin::P
         return std::max(0.0, heldHere);
 
     return state.mainHeld
-        ? static_cast<double>(state.mainHoldProgress) * plugin::holdStepSeconds(state.effectiveTempo)
+        ? plugin::heldSecondsFromProgress(state.mainHoldProgress, state.effectiveTempo)
         : 0.0;
 }
 
@@ -156,15 +157,20 @@ inline MainSwitchView computeMainSwitchView(
         } else {
             view.hint = "Keep holding to cancel";
         }
-        view.holdSweep = std::clamp(
-            static_cast<float>((heldSeconds - hold.tier * step) / step), 0.0f, 1.0f);
+        const double tierStart = plugin::kHoldInitialSeconds + static_cast<double>(hold.tier - 1) * step;
+        const double tierFrac = (heldSeconds - tierStart) / step;
+        if (tierFrac > kHoldTierSettleFraction) {
+            view.holdSweep = std::clamp(
+                static_cast<float>((tierFrac - kHoldTierSettleFraction) / (1.0 - kHoldTierSettleFraction)),
+                0.0f, 1.0f);
+        }
         return view;
     }
 
-    const double delay = std::min(kHoldDelaySec, step * 0.55);
-    if (heldSeconds >= delay) {
+    if (heldSeconds >= kHoldDelaySec) {
         view.holdSweep = std::clamp(
-            static_cast<float>((heldSeconds - delay) / (step - delay)), 0.0f, 1.0f);
+            static_cast<float>((heldSeconds - kHoldDelaySec) / (plugin::kHoldInitialSeconds - kHoldDelaySec)),
+            0.0f, 1.0f);
         view.comingPartIndex = (partIndex + 1) % numParts;
     }
     return view;

@@ -775,7 +775,7 @@ HmiSnapshot Lv2Plugin::buildHmiSnapshot() const
 
     snap.mainHeld = playback.mainHeld;
     if (playback.mainHeld && snap.partTotal > 1) {
-        const double heldSec = static_cast<double>(playback.mainHoldProgress) * plugin::holdStepSeconds(playback.effectiveTempo);
+        const double heldSec = plugin::heldSecondsFromProgress(playback.mainHoldProgress, playback.effectiveTempo);
         const auto hold = plugin::evaluateHold(heldSec, playback.effectiveTempo, snap.partTotal);
         snap.holdAction = hold.action;
         snap.holdTier = hold.tier;

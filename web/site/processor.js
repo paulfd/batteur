@@ -153,8 +153,11 @@ class BatteurProcessor extends AudioWorkletProcessor {
 
     const totalParts = module._engine_total_parts();
     const bpm = module._engine_tempo ? module._engine_tempo() : 120;
-    const step = Math.min(0.65, Math.max(0.40, 60 / (bpm > 0 ? bpm : 120)));
-    const tier = totalParts > 1 ? Math.floor((currentTime - this.pressTime + 1e-9) / step) : 0;
+    const held = currentTime - this.pressTime;
+    const step = Math.min(1.20, Math.max(0.85, 120 / (bpm > 0 ? bpm : 120)));
+    const tier = (totalParts > 1 && held + 1e-9 >= this.holdDuration)
+      ? 1 + Math.floor((held - this.holdDuration + 1e-9) / step)
+      : 0;
     if (tier >= 1 && tier < totalParts) {
       const target = (module._engine_part() + tier) % totalParts;
       module._engine_go_to_part(target);
