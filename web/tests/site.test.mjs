@@ -540,6 +540,19 @@ test('scrubs the tempo with a touch slide, coarse horizontally and fine vertical
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'bpm');
 }, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
 
+test('scrubs the tempo with a mouse drag in narrow windows where the slider is hidden', () => open(async (page) => {
+  await page.locator('#tempo').waitFor({ state: 'hidden' });
+  const readout = page.locator('.bpm-readout');
+  const box = await readout.boundingBox();
+  const start = Number(await page.locator('#bpm').inputValue());
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const after = Number(await page.locator('#bpm').inputValue());
+  assert.ok(after > start + 25, `expected mouse drag to raise tempo, got ${start} -> ${after}`);
+}, { viewport: { width: 900, height: 700 } }));
+
 test('keeps the tempo of the visitor for the other beats while it plays', () => open(async (page) => {
   const bpm = () => page.locator('#bpm').inputValue();
   const choose = async (name) => {

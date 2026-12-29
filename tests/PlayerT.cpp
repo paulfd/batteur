@@ -77,8 +77,17 @@ TEST_CASE("[Player] goToPart and previous select arbitrary parts and wrap cleanl
     player.tick(96000);
     CHECK( player.getPartIndex() == 1 );
 
-    // Wrapping beyond numParts lands on partIndex % numParts
+    // Out-of-range indices are ignored
     REQUIRE( player.goToPart(4) );
     player.tick(96000);
     CHECK( player.getPartIndex() == 1 );
+    CHECK( player.getState() == Player::State::Playing );
+
+    // Selecting the current part replays its transition and stays on it
+    REQUIRE( player.goToPart(1) );
+    player.tick(1024);
+    CHECK( player.getState() == Player::State::Next );
+    player.tick(96000);
+    CHECK( player.getPartIndex() == 1 );
+    CHECK( player.getState() == Player::State::Playing );
 }

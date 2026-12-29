@@ -16,7 +16,7 @@ public:
     void updateState(plugin::Status status, int partIndex,
         const std::vector<plugin::PartInfo>& parts,
         bool hasBreak, bool mainPressed, bool accentPressed, bool breakPressed,
-        double heldSeconds, double effectiveBpm = plugin::kDefaultTempo);
+        double holdProgress);
 
     std::function<void(bool down)> onMain;
     std::function<void(bool down)> onAccent;

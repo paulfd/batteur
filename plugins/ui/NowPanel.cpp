@@ -308,10 +308,8 @@ void NowPanel::draw(Canvas& canvas)
         if (isCurrent)
             paintOutlineBox(canvas, 0.0f, py, l.w, l.partRowH - 2.0f * scale_, 6.0f * scale_, theme::kRaised, 0u, 0.0f);
 
-        if (isComing) {
-            const uint32_t outline = (comingTier_ <= 1 || comingTier_ % 2 == 1) ? theme::kCymbals : theme::kToms;
-            paintOutlineBox(canvas, 0.0f, py, l.w, l.partRowH - 2.0f * scale_, 6.0f * scale_, 0u, outline, 1.5f * scale_);
-        }
+        if (isComing)
+            paintOutlineBox(canvas, 0.0f, py, l.w, l.partRowH - 2.0f * scale_, 6.0f * scale_, 0u, theme::holdTierColor(comingTier_), 1.5f * scale_);
 
         canvas.setColor((isCurrent || isComing) ? theme::kText : theme::kSoft);
         const Font& f = isCurrent ? pfb : pf;

@@ -148,10 +148,6 @@ void Player::_playBreak()
 
 void Player::_next(int targetPart)
 {
-    const int numParts = static_cast<int>(currentBeat->parts.size());
-    if (numParts <= 0)
-        return;
-
     const auto& currentTransition = currentBeat->parts[partIndex].transition;
     if (enteringFillInState()) {
         queuedSequences.pop_back(); // Remove the back (which should be the next part)
@@ -165,7 +161,7 @@ void Player::_next(int targetPart)
         if (currentTransition)
             queuedSequences.push_back(&currentTransition.value());
     }
-    partIndex = ((targetPart % numParts) + numParts) % numParts;
+    partIndex = targetPart;
     fillIndex = 0;
     queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
     state = State::Next;
@@ -194,15 +190,20 @@ void Player::updateState()
             break;
         case Message::Next:
             if (state == State::Playing || state == State::Fill)
-                _next(partIndex + 1);
+                _next((partIndex + 1) % static_cast<int>(currentBeat->parts.size()));
             break;
         case Message::Previous:
-            if (state == State::Playing || state == State::Fill)
-                _next(partIndex - 1);
+            if (state == State::Playing || state == State::Fill) {
+                const int numParts = static_cast<int>(currentBeat->parts.size());
+                _next((partIndex + numParts - 1) % numParts);
+            }
             break;
         case Message::GoToPart:
-            if (state == State::Playing || state == State::Fill)
-                _next(decodeArg(raw));
+            if (state == State::Playing || state == State::Fill) {
+                const int target = decodeArg(raw);
+                if (target >= 0 && target < static_cast<int>(currentBeat->parts.size()))
+                    _next(target);
+            }
             break;
         case Message::Break:
             if (state == State::Playing)

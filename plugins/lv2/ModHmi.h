@@ -21,7 +21,6 @@ struct HmiSnapshot {
     std::string errorMessage;
     uint32_t loadSerial = 0;
     bool mainHeld = false;
-    plugin::HoldAction holdAction = plugin::HoldAction::Fill;
     int holdTier = 0;
     int holdTargetPart = -1;
     std::string holdTargetName;

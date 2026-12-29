@@ -32,17 +32,22 @@ namespace {
         }
     }
 
+    bool isHoldingPartSwitch(const HmiSnapshot& snap) noexcept
+    {
+        return snap.mainHeld && snap.partTotal > 1 && snap.holdTier > 0
+            && (snap.status == plugin::Status::Playing || snap.status == plugin::Status::Fill);
+    }
+
     std::string valueForMain(const HmiSnapshot& snap)
     {
         if (snap.status == plugin::Status::Stopped)
             return snap.partTotal > 0 ? "Ready" : "No beat";
 
-        if (snap.mainHeld && snap.partTotal > 1
-            && (snap.status == plugin::Status::Playing || snap.status == plugin::Status::Fill)) {
-            if (snap.holdAction == plugin::HoldAction::Cancel)
+        if (isHoldingPartSwitch(snap)) {
+            if (snap.holdTier >= snap.partTotal)
                 return "Cancel";
 
-            if (snap.holdAction == plugin::HoldAction::SwitchPart && snap.holdTargetPart >= 0) {
+            if (snap.holdTargetPart >= 0) {
                 std::string label = "> " + std::to_string(snap.holdTargetPart + 1) + "/" + std::to_string(snap.partTotal);
                 if (!snap.holdTargetName.empty())
                     label += " " + snap.holdTargetName;
@@ -84,14 +89,13 @@ void ModHmi::updateSlot(uint32_t port, const HmiSnapshot& snap)
     if (port == PORT_MAIN) {
         colour = ledColourForStatus(snap.status);
         blink = ledBlinkForStatus(snap.status);
-        if (snap.mainHeld && snap.partTotal > 1
-            && (snap.status == plugin::Status::Playing || snap.status == plugin::Status::Fill)) {
-            if (snap.holdAction == plugin::HoldAction::SwitchPart) {
-                colour = (snap.holdTier % 2 == 1) ? MOD_HMI_LED_Colour_Blue : MOD_HMI_LED_Colour_Cyan;
-                blink = MOD_HMI_LED_Blink_Mid;
-            } else if (snap.holdAction == plugin::HoldAction::Cancel) {
+        if (isHoldingPartSwitch(snap)) {
+            if (snap.holdTier >= snap.partTotal) {
                 colour = MOD_HMI_LED_Colour_Off;
                 blink = MOD_HMI_LED_Blink_None;
+            } else {
+                colour = (snap.holdTier % 2 == 1) ? MOD_HMI_LED_Colour_Blue : MOD_HMI_LED_Colour_Cyan;
+                blink = MOD_HMI_LED_Blink_Mid;
             }
         }
         value = valueForMain(snap);

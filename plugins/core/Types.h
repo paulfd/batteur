@@ -14,7 +14,6 @@ constexpr double kDoubleTapSeconds = 0.75;
 constexpr double kHoldInitialSeconds = 0.75;
 constexpr double kHoldStepMinSeconds = 0.85;
 constexpr double kHoldStepMaxSeconds = 1.20;
-constexpr double kHoldDurationSeconds = kHoldInitialSeconds;
 constexpr uint8_t kDefaultAccentNote = 49;
 constexpr float kDefaultAccentVelocity = 0.787f;
 constexpr float kMinTempo = 20.0f;
@@ -26,32 +25,6 @@ inline double holdStepSeconds(double bpm) noexcept
 {
     const double safeBpm = (std::isfinite(bpm) && bpm > 0.0) ? bpm : static_cast<double>(kDefaultTempo);
     return std::clamp(120.0 / safeBpm, kHoldStepMinSeconds, kHoldStepMaxSeconds);
-}
-
-enum class HoldAction {
-    Fill = 0,
-    SwitchPart = 1,
-    Cancel = 2
-};
-
-struct HoldSelection {
-    HoldAction action = HoldAction::Fill;
-    int tier = 0; // 0 = Fill, 1..numParts-1 = SwitchPart offset, numParts = Cancel
-    int partOffset = 0;
-};
-
-/// Evaluates how a main-switch release maps to Fill, SwitchPart (+1..+N-1), or Cancel (tier >= N).
-inline HoldSelection evaluateHold(double heldSeconds, double bpm, int numParts) noexcept
-{
-    if (numParts <= 1 || heldSeconds + 1e-9 < kHoldInitialSeconds)
-        return {};
-
-    const double step = holdStepSeconds(bpm);
-    const int tier = 1 + static_cast<int>(std::floor((heldSeconds - kHoldInitialSeconds + 1e-9) / step));
-    if (tier >= numParts)
-        return { HoldAction::Cancel, numParts, 0 };
-
-    return { HoldAction::SwitchPart, tier, tier };
 }
 
 /// Encodes held duration in tier units (0..1 = initial hold, 1..numParts = stepped part tiers).
@@ -69,17 +42,12 @@ inline float holdProgress(double heldSeconds, double bpm, int numParts) noexcept
     return static_cast<float>(std::clamp(progress, 0.0, maxSteps));
 }
 
-/// Inverse of holdProgress() for reconstructing held duration from PlaybackState::mainHoldProgress.
-inline double heldSecondsFromProgress(double progress, double bpm) noexcept
+/// Maps tier-unit progress to 0 = fill, 1..numParts-1 = part offset, numParts = cancel.
+inline int holdTier(double progress, int numParts) noexcept
 {
-    if (progress <= 0.0)
-        return 0.0;
-
-    if (progress < 1.0)
-        return progress * kHoldInitialSeconds;
-
-    return kHoldInitialSeconds + (progress - 1.0) * holdStepSeconds(bpm);
+    return numParts > 1 ? std::min(std::max(0, static_cast<int>(progress)), numParts) : 0;
 }
+
 constexpr const char* kDefaultBeatId = "Rock Driving.json";
 
 /// Keyswitch MIDI trigger notes (C0..G#0), clear of GM/AVL drum ranges (26..87).

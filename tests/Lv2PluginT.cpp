@@ -228,6 +228,56 @@ int main(int argc, char** argv)
             CHECK(inst.lastLedColour == MOD_HMI_LED_Colour_Green);
         }
 
+        // HMI stepped-hold feedback: Tier 1 (Blue), Tier 2 (Cyan), and Cancel (Off)
+        if (inst.control(batteur::lv2::PORT_PART_TOTAL) >= 3.0f) {
+            const float partBeforeHold = inst.control(batteur::lv2::PORT_PART_INDEX);
+            const int totalParts = static_cast<int>(inst.control(batteur::lv2::PORT_PART_TOTAL));
+            inst.control(batteur::lv2::PORT_MAIN) = 1.0f;
+            for (int i = 0; i < 20; ++i)
+                inst.run(2048); // 40960 samples (~0.85s at 48 kHz) -> Tier 1
+
+            inst.worker().drainSync();
+            {
+                std::lock_guard<std::mutex> lock(inst.hmiMutex);
+                CHECK(inst.lastLedColour == MOD_HMI_LED_Colour_Blue);
+                CHECK(inst.lastLedBlink == MOD_HMI_LED_Blink_Mid);
+                CHECK(inst.lastHmiValue.rfind("> 2/", 0) == 0);
+            }
+
+            for (int i = 0; i < 24; ++i)
+                inst.run(2048); // +1.024s -> Tier 2 (at 120 BPM, step = 1.0s)
+
+            inst.worker().drainSync();
+            {
+                std::lock_guard<std::mutex> lock(inst.hmiMutex);
+                CHECK(inst.lastLedColour == MOD_HMI_LED_Colour_Cyan);
+                CHECK(inst.lastLedBlink == MOD_HMI_LED_Blink_Mid);
+                CHECK(inst.lastHmiValue.rfind("> 3/", 0) == 0);
+            }
+
+            for (int i = 0; i < 24 * (totalParts - 2); ++i)
+                inst.run(2048); // advance into Cancel tier (>= totalParts)
+
+            inst.worker().drainSync();
+            {
+                std::lock_guard<std::mutex> lock(inst.hmiMutex);
+                CHECK(inst.lastLedColour == MOD_HMI_LED_Colour_Off);
+                CHECK(inst.lastLedBlink == MOD_HMI_LED_Blink_None);
+                CHECK(inst.lastHmiValue == "Cancel");
+            }
+
+            // Releasing on Cancel stays Playing on the same part and restores green LED
+            inst.control(batteur::lv2::PORT_MAIN) = 0.0f;
+            inst.run(256);
+            inst.worker().drainSync();
+            CHECK(inst.control(batteur::lv2::PORT_STATUS) == static_cast<float>(batteur::plugin::Status::Playing));
+            CHECK(inst.control(batteur::lv2::PORT_PART_INDEX) == partBeforeHold);
+            {
+                std::lock_guard<std::mutex> lock(inst.hmiMutex);
+                CHECK(inst.lastLedColour == MOD_HMI_LED_Colour_Green);
+            }
+        }
+
         // Test transport sync + tempo sync (edge-triggered: play -> stop -> play)
         inst.control(batteur::lv2::PORT_TEMPO_SYNC) = 1.0f;
         inst.control(batteur::lv2::PORT_TRANSPORT_SYNC) = 1.0f;

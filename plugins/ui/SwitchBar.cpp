@@ -24,9 +24,9 @@ void SwitchBar::setScale(float scale)
 void SwitchBar::updateState(plugin::Status status, int partIndex,
     const std::vector<plugin::PartInfo>& parts,
     bool hasBreak, bool mainPressed, bool accentPressed, bool breakPressed,
-    double heldSeconds, double effectiveBpm)
+    double holdProgress)
 {
-    const MainSwitchView newView = computeMainSwitchView(status, partIndex, parts, mainPressed, heldSeconds, effectiveBpm);
+    const MainSwitchView newView = computeMainSwitchView(status, partIndex, parts, mainPressed, holdProgress);
     const int newNumParts = static_cast<int>(parts.size());
     const bool breakChanged = (hasBreak != hasBreak_);
     const bool changed = breakChanged
@@ -117,15 +117,11 @@ void SwitchBar::mouseUp(const visage::MouseEvent&)
 void SwitchBar::drawMain(Canvas& canvas, const visage::Bounds& b)
 {
     const float r = 12.0f * scale_;
-    const auto tierColor = [](int tier) noexcept -> uint32_t {
-        return (tier % 2 == 1) ? theme::kCymbals : theme::kToms;
-    };
-
     uint32_t bg = (mainPressed_ && !mainView_.canMove) ? theme::kMainPressed : theme::kText;
     if (mainView_.cancels)
         bg = theme::kMainPressed;
     else if (mainView_.moves)
-        bg = tierColor(mainView_.holdTier);
+        bg = theme::holdTierColor(mainView_.holdTier);
 
     canvas.setColor(bg);
     canvas.roundedRectangle(b.x(), b.y(), b.width(), b.height(), r);
@@ -134,7 +130,7 @@ void SwitchBar::drawMain(Canvas& canvas, const visage::Bounds& b)
     if (mainView_.holdSweep > 0.0f && !mainView_.cancels) {
         const int nextTier = mainView_.holdTier + 1;
         const bool sweepingToCancel = (numParts_ > 1 && nextTier >= numParts_);
-        const uint32_t sweepColor = sweepingToCancel ? theme::kMainPressed : tierColor(nextTier);
+        const uint32_t sweepColor = sweepingToCancel ? theme::kMainPressed : theme::holdTierColor(nextTier);
         canvas.saveState();
         canvas.trimClampBounds(b.x(), b.y(), b.width() * mainView_.holdSweep, b.height());
         canvas.setColor(sweepColor);

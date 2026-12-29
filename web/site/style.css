@@ -13,6 +13,7 @@
   --groove: #32506c;
   --soft: #a3b7ca;
   --text: #eef3f7;
+  --main-pressed: #c9d6e2;
 
   /* The colors of the dial */
   --band: #1a3148;
@@ -264,7 +265,11 @@ kbd {
   background: linear-gradient(90deg, var(--sweep-bg) var(--held), var(--base-bg) 0);
   color: var(--back);
 }
-#main.pressed:not(.can-move) { --base-bg: #c9d6e2; --held: 0%; }
+#main[data-tier='odd'] { --base-bg: var(--cymbals); }
+#main[data-tier='even'] { --base-bg: var(--toms); }
+#main[data-tier='cancel'], #main.pressed:not(.can-move) { --base-bg: var(--main-pressed); --held: 0%; }
+#main[data-next-tier='even'] { --sweep-bg: var(--toms); }
+#main[data-next-tier='cancel'] { --sweep-bg: var(--main-pressed); }
 #accent.pressed, #break.pressed { background: var(--edge); }
 
 /* The dialogs */
@@ -311,17 +316,18 @@ dialog td button + button { margin-left: 0.5rem; }
   .gestures { margin-right: -0.375rem; }
 }
 
-@media (hover: none), (pointer: coarse) {
+@media (hover: none), (pointer: coarse), (max-width: 62rem) {
   .bpm-readout {
     padding-inline: 0.25rem;
     border-inline: 1px solid var(--groove);
     background: var(--band);
-    cursor: pointer;
+    cursor: grab;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
   }
-  .bpm-readout #bpm { touch-action: none; }
+  .bpm-readout.scrubbing { cursor: grabbing; }
+  .bpm-readout #bpm { cursor: inherit; touch-action: none; }
 }
 
 /* Phones and small tablets: the dial and the switches, with the panels on top */

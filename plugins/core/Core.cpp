@@ -64,7 +64,7 @@ Core::Core(Host& host)
     params_[static_cast<size_t>(ParamId::MidiPassthrough)].store(1.0f, std::memory_order_relaxed);
     params_[static_cast<size_t>(ParamId::OutputChannel)].store(0.0f, std::memory_order_relaxed);
 
-    sinceMainDownSamples_ = static_cast<int64_t>(kHoldDurationSeconds * sampleRate_) + 1;
+    sinceMainDownSamples_ = static_cast<int64_t>(kDoubleTapSeconds * sampleRate_) + 1;
 
     player_.setSampleRate(sampleRate_);
     player_.setNoteCallback([this](int delay, uint8_t number, float value) {
@@ -165,7 +165,7 @@ void Core::setSampleRate(double sampleRate)
     sampleRate_ = sampleRate;
     player_.setSampleRate(sampleRate);
     mainHoldSamples_ = 0;
-    sinceMainDownSamples_ = static_cast<int64_t>(kHoldDurationSeconds * sampleRate_) + 1;
+    sinceMainDownSamples_ = static_cast<int64_t>(kDoubleTapSeconds * sampleRate_) + 1;
 }
 
 void Core::setParam(ParamId id, float value)
@@ -259,14 +259,11 @@ void Core::handleMainSwitch(bool pressed)
 
     if (player_.isPlaying()) {
         const int numParts = active_ && active_->beat ? static_cast<int>(active_->beat->parts.size()) : 0;
-        const auto hold = evaluateHold(sincePressed, player_.getTempo(), numParts);
-        if (hold.action == HoldAction::SwitchPart) {
-            const int target = (player_.getPartIndex() + hold.partOffset) % numParts;
-            player_.goToPart(target);
-        } else if (hold.action == HoldAction::Cancel) {
-            // Canceled hold: keep double-tap window expired so a subsequent tap plays a fill
-            sinceMainDownSamples_ = static_cast<int64_t>(kDoubleTapSeconds * sampleRate_) + 1;
-            return;
+        const int tier = holdTier(holdProgress(sincePressed, player_.getTempo(), numParts), numParts);
+        if (tier > 0 && tier < numParts) {
+            player_.goToPart((player_.getPartIndex() + tier) % numParts);
+        } else if (tier >= numParts && numParts > 1) {
+            return; // Canceled hold: double-tap window already expired
         } else if (sinceLastDown < kDoubleTapSeconds) {
             player_.stop();
         } else {
@@ -343,7 +340,7 @@ void Core::reset()
     accentSwitchState_ = false;
     breakSwitchState_ = false;
     mainHoldSamples_ = 0;
-    sinceMainDownSamples_ = static_cast<int64_t>(kHoldDurationSeconds * sampleRate_) + 1;
+    sinceMainDownSamples_ = static_cast<int64_t>(kDoubleTapSeconds * sampleRate_) + 1;
     publishPlaybackState();
 }
 

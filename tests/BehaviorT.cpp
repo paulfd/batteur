@@ -396,14 +396,27 @@ TEST_CASE("[Next] Jumping directly to a chosen part or stepping backwards uses t
         CHECK( !session.timesOf('a').empty() );
     }
 
-    // Negative part index is ignored
+    // Out-of-range part indices (negative or >= numParts) are ignored
     {
         Session session { beat };
         session.press('S');
         session.playUntil(1.0);
         batteur_go_to_part(session.player(), -1);
+        batteur_go_to_part(session.player(), 7);
         session.playUntil(5.0);
         CHECK( batteur_get_part_index(session.player()) == 0 );
+        CHECK( session.timesOf('1').empty() );
+    }
+
+    // Selecting the current part plays its transition and restarts it
+    {
+        Session session { beat };
+        session.press('S');
+        session.playUntil(1.0);
+        batteur_go_to_part(session.player(), 0);
+        session.playUntil(5.0);
+        CHECK( batteur_get_part_index(session.player()) == 0 );
+        CHECK( !session.timesOf('3').empty() );
     }
 }
 

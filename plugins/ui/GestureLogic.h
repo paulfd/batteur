@@ -11,9 +11,8 @@
 
 namespace batteur::ui {
 
-inline constexpr double kHoldDelaySec = 0.30; // Before hold sweep starts visually
-inline constexpr double kHoldTotalSec = plugin::kHoldInitialSeconds; // Initial hold threshold (0.75s)
-inline constexpr double kHoldTierSettleFraction = 0.30; // Solid-color dwell before next-tier sweep starts
+inline constexpr double kHoldInitialSettle = 0.40; // Initial hold sweep starts at 0.30s / 0.75s
+inline constexpr double kHoldTierSettle = 0.30; // Solid-color dwell before next-tier sweep starts
 
 /// Converts trailing time signature "6-8" -> "6/8", matching web/site/main.js titleOf().
 inline std::string formatBeatTitle(std::string_view name)
@@ -97,16 +96,14 @@ struct MainSwitchView {
     }
 };
 
-/// How long the main switch has been held, whether from this window, a MIDI pedal or the host.
+/// Main-switch hold progress in tier units (0..numParts), whether from this window, a MIDI pedal or the host.
 /// The presses from this window show right away, before the audio thread reports them.
-inline double mainHeldSeconds(bool pressedHere, double heldHere, const plugin::PlaybackState& state) noexcept
+inline double mainHoldProgress(bool pressedHere, double heldHere, int numParts, const plugin::PlaybackState& state) noexcept
 {
     if (pressedHere)
-        return std::max(0.0, heldHere);
+        return static_cast<double>(plugin::holdProgress(std::max(0.0, heldHere), state.effectiveTempo, numParts));
 
-    return state.mainHeld
-        ? plugin::heldSecondsFromProgress(state.mainHoldProgress, state.effectiveTempo)
-        : 0.0;
+    return state.mainHeld ? static_cast<double>(state.mainHoldProgress) : 0.0;
 }
 
 inline MainSwitchView computeMainSwitchView(
@@ -114,8 +111,7 @@ inline MainSwitchView computeMainSwitchView(
     int partIndex,
     const std::vector<plugin::PartInfo>& parts,
     bool mainPressed,
-    double heldSeconds,
-    double effectiveBpm = plugin::kDefaultTempo)
+    double progress)
 {
     MainSwitchView view;
     const int numParts = static_cast<int>(parts.size());
@@ -129,14 +125,11 @@ inline MainSwitchView computeMainSwitchView(
     if (!mainPressed || !view.canMove)
         return view;
 
-    const double step = plugin::holdStepSeconds(effectiveBpm);
-    const auto hold = plugin::evaluateHold(heldSeconds, effectiveBpm, numParts);
-    view.holdTier = hold.tier;
+    const int tier = plugin::holdTier(progress, numParts);
+    view.holdTier = tier;
 
-    if (hold.action == plugin::HoldAction::Cancel) {
+    if (tier >= numParts) {
         view.cancels = true;
-        view.holdSweep = 0.0f;
-        view.comingPartIndex = -1;
         view.label = "Cancel";
         if (partIndex >= 0 && partIndex < numParts)
             view.hint = "Release to stay on " + parts[static_cast<size_t>(partIndex)].name;
@@ -146,31 +139,23 @@ inline MainSwitchView computeMainSwitchView(
         return view;
     }
 
-    if (hold.action == plugin::HoldAction::SwitchPart) {
+    const double frac = progress - static_cast<double>(tier);
+    const double settle = (tier == 0) ? kHoldInitialSettle : kHoldTierSettle;
+    if (frac >= settle)
+        view.holdSweep = std::clamp(static_cast<float>((frac - settle) / (1.0 - settle)), 0.0f, 1.0f);
+
+    if (tier > 0) {
         view.moves = true;
-        const int targetPart = (partIndex + hold.partOffset) % numParts;
+        const int targetPart = (partIndex + tier) % numParts;
         view.comingPartIndex = targetPart;
         view.label = "Release for " + parts[static_cast<size_t>(targetPart)].name;
-        if (hold.tier + 1 < numParts) {
-            const int nextTarget = (partIndex + hold.partOffset + 1) % numParts;
+        if (tier + 1 < numParts) {
+            const int nextTarget = (partIndex + tier + 1) % numParts;
             view.hint = "Keep holding for " + parts[static_cast<size_t>(nextTarget)].name;
         } else {
             view.hint = "Keep holding to cancel";
         }
-        const double tierStart = plugin::kHoldInitialSeconds + static_cast<double>(hold.tier - 1) * step;
-        const double tierFrac = (heldSeconds - tierStart) / step;
-        if (tierFrac > kHoldTierSettleFraction) {
-            view.holdSweep = std::clamp(
-                static_cast<float>((tierFrac - kHoldTierSettleFraction) / (1.0 - kHoldTierSettleFraction)),
-                0.0f, 1.0f);
-        }
-        return view;
-    }
-
-    if (heldSeconds >= kHoldDelaySec) {
-        view.holdSweep = std::clamp(
-            static_cast<float>((heldSeconds - kHoldDelaySec) / (plugin::kHoldInitialSeconds - kHoldDelaySec)),
-            0.0f, 1.0f);
+    } else if (frac >= settle) {
         view.comingPartIndex = (partIndex + 1) % numParts;
     }
     return view;
