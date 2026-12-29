@@ -141,9 +141,8 @@ function tierKind(tier, numParts) {
 function computeHoldView(canMove) {
   const numParts = beat.parts.length;
   const holding = pressed.has('main') && canMove;
-  const bpm = currentTempo || beat.bpm;
   const heldSec = holding ? Math.max(0, (performance.now() - mainDownTime) / 1000) : 0;
-  const progress = holdProgress(heldSec, bpm, numParts);
+  const progress = holdProgress(heldSec, currentTempo, numParts);
   const tier = holding ? holdTier(progress, numParts) : 0;
   const sweep = holding ? holdSweep(progress, tier, numParts) : 0;
   const moves = holding && tier >= 1 && tier < numParts;
@@ -236,7 +235,7 @@ document.addEventListener('visibilitychange', () => keepAwake(status !== STOPPED
 function setTempo(bpm) {
   currentTempo = bpm;
   $('bpm').value = bpm;
-  $('bpm').parentElement.dataset.value = String(bpm);
+  $('bpm').parentElement.dataset.value = bpm;
   // The tempo is in quarters
   const [beats, unit] = beat.signature;
   dial.setBarDuration(beats * (4 / unit) * 60 / bpm);
