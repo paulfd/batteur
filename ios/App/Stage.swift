@@ -15,12 +15,12 @@ struct Stage: View {
     var body: some View {
         GeometryReader { proxy in
             let layout = StageLayout(size: proxy.size)
-            let sidebar = layout == .sidebar
+            let sidebar = layout.hasSidebar
             let landscape = layout == .shortLandscape
             let inset: CGFloat = sidebar ? 24 : 16
             let available = proxy.size.width - 2 * inset
             let width = landscape ? max(288, (available - 20) * 0.55) : available
-            let pads = PadLayout(width: width, columns: sidebar, hasBreak: session.hasBreak)
+            let pads = PadLayout(width: width, layout: layout, hasBreak: session.hasBreak)
             VStack(spacing: sidebar ? 16 : 10) {
                 header(sidebar: sidebar, narrow: proxy.size.width < 380)
                 switch layout {
@@ -33,13 +33,20 @@ struct Stage: View {
                         }
                         .frame(width: width)
                     }
-                case .sidebar:
+                case .sidebar, .wide:
                     HStack(alignment: .bottom, spacing: pads.gap) {
-                        VStack(spacing: 16) {
+                        if layout == .wide {
+                            controls(large: true, narrow: pads.sidebar < 278, stacked: true)
+                                .frame(width: pads.sidebar)
                             Dial(session: session)
-                            controls(large: true)
+                                .overlay(alignment: .bottomTrailing) { StopButton(session: session) }
+                        } else {
+                            VStack(spacing: 16) {
+                                Dial(session: session)
+                                controls(large: true)
+                            }
+                            .frame(width: pads.main)
                         }
-                        .frame(width: pads.main)
                         VStack(alignment: .leading, spacing: 16) {
                             Library(session: session, sidebar: true) {}
                             Divider()
@@ -86,6 +93,10 @@ struct Stage: View {
         }
         .onAppear {
             #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("landscape") {
+                let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+                window?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+            }
             if ProcessInfo.processInfo.arguments.contains("showAudioMIDI") {
                 panel = .connections
             }
@@ -109,10 +120,19 @@ struct Stage: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
-    private func controls(large: Bool = false, narrow: Bool = false) -> some View {
+    private func controls(large: Bool = false, narrow: Bool = false, stacked: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: large ? 14 : 6) {
-            Now(session: session, large: large)
-            Tempo(session: session, large: large, narrow: narrow)
+            if stacked {
+                BeatTitle(session: session, large: large)
+                Tempo(session: session, large: large, narrow: narrow, separateStop: true)
+                PartList(session: session, large: large, vertical: true)
+            } else {
+                VStack(alignment: .leading, spacing: large ? 10 : 6) {
+                    BeatTitle(session: session, large: large)
+                    PartList(session: session, large: large, vertical: false)
+                }
+                Tempo(session: session, large: large, narrow: narrow)
+            }
         }
     }
 
@@ -143,40 +163,45 @@ struct Stage: View {
     }
 }
 
-private struct Now: View {
+private struct BeatTitle: View {
     let session: Session
     let large: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: large ? 10 : 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(session.title).font(.instrument(large ? 28 : 20, strong: true))
-                    .lineLimit(2).minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .contextMenu {
-                        if session.state == 0 {
-                            Button("Skip intro") { session.press(14) }
-                        } else {
-                            if session.parts.count > 1 { Button("Next part") { session.press(17) } }
-                            Button("Ending") { session.press(19) }
-                        }
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(session.title).font(.instrument(large ? 28 : 20, strong: true))
+                .lineLimit(2).minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .contextMenu {
+                    if session.state == 0 {
+                        Button("Skip intro") { session.press(14) }
+                    } else {
+                        if session.parts.count > 1 { Button("Next part") { session.press(17) } }
+                        Button("Ending") { session.press(19) }
                     }
-                if !session.pending.isEmpty {
-                    Button { session.select(session.id) } label: {
-                        Text("Next: \(session.pendingTitle)").foregroundStyle(Color.gold)
-                            .font(.instrument(16, strong: true)).lineLimit(2)
-                    }.accessibilityHint("Cancel the queued beat")
                 }
+            if !session.pending.isEmpty {
+                Button { session.select(session.id) } label: {
+                    Text("Next: \(session.pendingTitle)").foregroundStyle(Color.gold)
+                        .font(.instrument(16, strong: true)).lineLimit(2)
+                }.accessibilityHint("Cancel the queued beat")
             }
-            partList
         }
     }
+}
 
-    private var partList: some View {
+private struct PartList: View {
+    let session: Session
+    let large: Bool
+    let vertical: Bool
+
+    var body: some View {
+        let layout = vertical ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                              : AnyLayout(HStackLayout(spacing: 2))
         ScrollViewReader { reader in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 2) {
+            ScrollView(vertical ? .vertical : .horizontal, showsIndicators: false) {
+                layout {
                     ForEach(session.parts.indices, id: \.self) { i in
                         let current = i == session.part
                         let coming = i == session.feedback.coming
@@ -184,7 +209,9 @@ private struct Now: View {
                             .font(.instrument(large ? 18 : 15, strong: current))
                             .foregroundStyle(current || coming ? Color.ink : .soft)
                             .padding(.horizontal, large ? 10 : 7)
-                            .frame(minHeight: large ? 30 : 23, alignment: .leading)
+                            .lineLimit(1)
+                            .frame(maxWidth: vertical ? .infinity : nil,
+                                   minHeight: large ? 30 : 23, alignment: .leading)
                             .background(current ? Color.raised : .clear, in: RoundedRectangle(cornerRadius: 6))
                             .overlay(RoundedRectangle(cornerRadius: 6)
                                 .strokeBorder(coming ? session.feedback.tierColor : .clear, lineWidth: 1.5))
@@ -193,7 +220,7 @@ private struct Now: View {
                     }
                 }
             }
-            .frame(height: large ? 32 : 25)
+            .frame(height: vertical ? CGFloat(min(4, session.parts.count)) * 32 : (large ? 32 : 25))
             .onChange(of: session.feedback.coming ?? session.part) { _, target in
                 reader.scrollTo(target)
             }
@@ -219,12 +246,13 @@ private struct Tempo: View {
     let session: Session
     let large: Bool
     let narrow: Bool
+    var separateStop = false
     @State private var editing = false
     @State private var bpm = ""
     @GestureState private var adjustment: TempoDrag?
 
     var body: some View {
-        HStack(spacing: large ? 6 : 2) {
+        HStack(spacing: large && !narrow ? 6 : 2) {
             HStack(spacing: 0) {
                 step(-1)
                 value
@@ -235,12 +263,14 @@ private struct Tempo: View {
                     .strokeBorder(adjustment == nil ? Color.edge : .gold)
                     .allowsHitTesting(false)
             }
-            reset
+            reset.frame(maxWidth: separateStop ? .infinity : nil, alignment: .leading)
             Button("Tap") { session.tap() }.buttonStyle(Outline(inset: narrow ? 6 : 10, minHeight: 46))
                 .frame(minWidth: narrow ? 44 : 54)
                 .accessibilityHint("Tap once per number on the dial")
-            Spacer(minLength: 0)
-            StopButton(session: session, inset: narrow ? 6 : 10)
+            if !separateStop {
+                Spacer(minLength: 0)
+                StopButton(session: session, inset: narrow ? 6 : 10)
+            }
         }
         .alert("Tempo", isPresented: $editing) {
             TextField("20–300", text: $bpm).keyboardType(.numberPad)
@@ -308,7 +338,7 @@ private struct Tempo: View {
             session.setTempo(session.tempo + Double(delta))
         } label: {
             Image(systemName: delta < 0 ? "minus" : "plus")
-                .frame(width: narrow ? 40 : 44, height: 46)
+                .frame(width: narrow && !large ? 40 : 44, height: 46)
                 .contentShape(Rectangle())
         }
         .foregroundStyle(Color.soft)

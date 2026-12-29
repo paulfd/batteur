@@ -9,7 +9,7 @@ struct PerformanceTests {
         precondition(StageLayout(size: CGSize(width: 932, height: 430)) == .shortLandscape)
         precondition(StageLayout(size: CGSize(width: 810, height: 1080)) == .sidebar)
         precondition(StageLayout(size: CGSize(width: 834, height: 1194)) == .sidebar)
-        precondition(StageLayout(size: CGSize(width: 1194, height: 834)) == .sidebar)
+        precondition(StageLayout(size: CGSize(width: 900, height: 700)) == .sidebar)
         precondition(StageLayout(size: CGSize(width: 600, height: 1024)) == .compact)
 
         // Check the colors after unpacking the engine's ARGB values for SwiftUI.
@@ -19,12 +19,26 @@ struct PerformanceTests {
 
         for width: CGFloat in [720, 768, 810, 834, 1024, 1194] {
             let available = width - 48
-            let pads = PadLayout(width: available, columns: true, hasBreak: false)
-            let split = PadLayout(width: available, columns: true, hasBreak: true)
+            let pads = PadLayout(width: available, layout: .sidebar, hasBreak: false)
+            let split = PadLayout(width: available, layout: .sidebar, hasBreak: true)
             precondition(pads.sidebar >= 220 && pads.auxiliary == pads.sidebar)
             precondition(abs(pads.main + pads.gap + pads.sidebar - available) < 0.001)
             precondition(split.main == pads.main && split.sidebar == pads.sidebar)
             precondition(abs(2 * split.auxiliary + split.gap - split.sidebar) < 0.001)
+        }
+
+        // Landscape iPads put the dial between equally wide controls and library.
+        for size in [CGSize(width: 1024, height: 768), CGSize(width: 1080, height: 810),
+                     CGSize(width: 1194, height: 834), CGSize(width: 1366, height: 1024)] {
+            let layout = StageLayout(size: size)
+            precondition(layout == .wide && layout.hasSidebar)
+            let width = size.width - 48
+            let pads = PadLayout(width: width, layout: layout, hasBreak: false)
+            let split = PadLayout(width: width, layout: layout, hasBreak: true)
+            let dial = pads.main - pads.gap - pads.sidebar
+            precondition(pads.sidebar >= 244 && dial >= width * 0.46)
+            precondition(abs(2 * (pads.sidebar + pads.gap) + dial - width) < 0.001)
+            precondition(split.main == pads.main && split.sidebar == pads.sidebar)
         }
 
         precondition(beatTitle("Rock 6-8") == "Rock 6/8")

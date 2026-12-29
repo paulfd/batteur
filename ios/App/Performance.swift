@@ -11,12 +11,13 @@ struct PadLayout {
     let columns: Bool
     let gap, main, auxiliary, sidebar: CGFloat
 
-    init(width: CGFloat, columns: Bool, hasBreak: Bool) {
-        self.columns = columns
+    init(width: CGFloat, layout: StageLayout, hasBreak: Bool) {
+        columns = layout.hasSidebar
         gap = columns ? 14 : 12
         if columns {
             // Keep the kit and dial stationary when Accent shares its column with Break.
-            sidebar = max(220, (width - gap) / 3.4)
+            // In landscape, equal side columns leave half the stage for the dial.
+            sidebar = layout == .wide ? max(244, (width - 2 * gap) / 4) : max(220, (width - gap) / 3.4)
             main = width - gap - sidebar
             auxiliary = hasBreak ? (sidebar - gap) / 2 : sidebar
         } else {
@@ -29,12 +30,16 @@ struct PadLayout {
 }
 
 enum StageLayout {
-    case compact, shortLandscape, sidebar
+    case compact, shortLandscape, sidebar, wide
+
+    var hasSidebar: Bool { self == .sidebar || self == .wide }
 
     init(size: CGSize) {
         // A landscape iPhone can be wider than a portrait iPad.
         if size.width > size.height && size.height <= 512 {
             self = .shortLandscape
+        } else if size.width >= 980 && size.width >= 1.25 * size.height {
+            self = .wide
         } else if size.width >= 720 {
             self = .sidebar
         } else {

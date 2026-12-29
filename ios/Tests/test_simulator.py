@@ -90,6 +90,17 @@ class SimulatorSelection(unittest.TestCase):
         simctl.assert_called_with("launch", "--terminate-running-process", "mini",
                                   "com.paulfd.batteur", "showAudioMIDI")
 
+    def test_landscape_ipad(self):
+        self.devices.append(dict(name="iPad Air 11-inch (M3)", udid="air", isAvailable=True, state="Shutdown"))
+        with patch.object(sys, "argv", ["run.sh", "ipad", "--app", "Batteur.app", "--landscape"]), \
+                patch("simulator.simctl", return_value=json.dumps(self.inventory)) as simctl, \
+                patch("simulator.open_simulator"), redirect_stdout(io.StringIO()):
+            main()
+        simctl.assert_called_with("launch", "--terminate-running-process", "air",
+                                  "com.paulfd.batteur", "landscape")
+        self.devices[1]["state"] = "Booted"
+        self.assertEqual(choose_device("ipad", self.inventory, self.create), "pad")
+
     def test_create_mini(self):
         self.assertEqual(choose_device("iphone", self.inventory, self.create), "created")
         self.create.assert_called_once_with("iPhone 13 mini", MINI, self.runtime)

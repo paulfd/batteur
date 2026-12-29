@@ -68,6 +68,9 @@ def choose_device(family, inventory, create):
                 except subprocess.CalledProcessError:
                     continue
         print("iPhone 13 mini unavailable. Using an installed iPhone instead.", file=sys.stderr)
+    if family == "ipad":
+        # Prefer an 11-inch model when there is no active iPad.
+        devices.sort(key=lambda d: "11-inch" not in d["name"])
     if not devices:
         sys.exit(f"No {family} simulator available. Check xcrun simctl list devices available.")
     return next((d["udid"] for d in devices if d["state"] == "Booted"), devices[0]["udid"])
@@ -79,6 +82,7 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--no-build", action="store_true", help="reuse the existing simulator build")
     source.add_argument("--app", type=Path, help="install a specific simulator .app bundle")
+    parser.add_argument("--landscape", action="store_true", help="request landscape orientation at launch")
     parser.add_argument("--audio-midi", action="store_true", help="open the Audio & MIDI sheet on launch")
     parser.add_argument("--screenshot", type=Path, help="capture a PNG instead of opening Simulator")
     args = parser.parse_args()
@@ -96,6 +100,8 @@ def main():
     simctl("bootstatus", device, "-b")
     simctl("install", device, str(app.resolve()))
     launch_args = ["showAudioMIDI"] if args.audio_midi else []
+    if args.landscape:
+        launch_args.append("landscape")
     simctl("launch", "--terminate-running-process", device, "com.paulfd.batteur", *launch_args)
     if not args.screenshot:
         open_simulator(device)

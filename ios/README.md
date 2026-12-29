@@ -19,6 +19,7 @@ Run these commands from the repository root.
 | `./ios/run.sh iphone` | Build and open the app in Device Hub or Simulator. This is also the default for `./ios/run.sh`. |
 | `./ios/run.sh iphone --audio-midi` | Open the Audio & MIDI sheet directly. |
 | `./ios/run.sh ipad` | Build and open the iPad simulator. |
+| `./ios/run.sh ipad --landscape` | Open in landscape, preferring an 11-inch simulator if no iPad is booted. |
 | `./ios/build.sh` | Generate the Xcode project and build the unsigned simulator app. |
 | `./ios/test.sh` | Run simulator selection, Swift control and native audio tests. |
 
@@ -78,7 +79,10 @@ Use `./ios/build.sh --fresh` to restore the shared pin.
   (0.85–1.2 seconds). The pad alternates gold and teal, and the matching
   outline marks the part you'll get if you release now. After the last choice,
   release on grey **Cancel** to stay on the current part.
-- The beat title and parts sit just above the tempo controls.
+- In wide iPad windows, the dial fills the center between the controls
+  and the library. The beat title, tempo and parts stack on the left,
+  with **Stop** at the lower right of the dial. In other layouts the beat
+  title and parts sit above the tempo controls.
   The tempo selector, reset arrow and **Tap** are on the left. **Stop** is
   on the right. Hold the BPM number until it highlights, then drag right or
   up to speed up and left or down to slow down.
