@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -181,5 +182,67 @@ inline std::vector<BeatFamilyGroup> groupBeatsByFamily(const std::vector<plugin:
 
     return result;
 }
+
+/// Mirrors the tempo scrubbing logic in web/site/main.js; keep both in step.
+struct TempoScrubber {
+    static constexpr float kThresholdPx = 8.0f;
+    static constexpr double kCoarseBpmPerPx = 0.45;
+    static constexpr double kFineBpmPerPx = 0.15;
+
+    bool active = false;
+    bool dragging = false;
+    float startX = 0.0f;
+    float startY = 0.0f;
+    float lastX = 0.0f;
+    float lastY = 0.0f;
+    float scale = 1.0f;
+    double bpm = plugin::kDefaultTempo;
+
+    void begin(float x, float y, int currentBpm, float uiScale = 1.0f) noexcept
+    {
+        active = true;
+        dragging = false;
+        startX = x;
+        startY = y;
+        lastX = x;
+        lastY = y;
+        scale = uiScale > 0.0f ? uiScale : 1.0f;
+        bpm = plugin::clampTempo(currentBpm);
+    }
+
+    std::optional<int> move(float x, float y) noexcept
+    {
+        if (!active)
+            return std::nullopt;
+
+        if (!dragging) {
+            if (std::hypot(x - startX, y - startY) < kThresholdPx * scale)
+                return std::nullopt;
+
+            dragging = true;
+        }
+
+        const double dx = static_cast<double>(x - lastX) / static_cast<double>(scale);
+        const double dy = static_cast<double>(lastY - y) / static_cast<double>(scale);
+        lastX = x;
+        lastY = y;
+
+        const double ax = std::abs(dx);
+        const double ay = std::abs(dy);
+        const double deltaX = (ay > ax * 2.0) ? 0.0 : dx * kCoarseBpmPerPx;
+        const double deltaY = (ax > ay * 2.0) ? 0.0 : dy * kFineBpmPerPx;
+        // Guard against <= 0 before clampTempo(), which resets non-positive values to kDefaultTempo.
+        bpm = plugin::clampTempo(std::max<double>(plugin::kMinTempo, bpm + deltaX + deltaY));
+        return static_cast<int>(std::lround(bpm));
+    }
+
+    bool end() noexcept
+    {
+        const bool wasDragging = dragging;
+        active = false;
+        dragging = false;
+        return wasDragging;
+    }
+};
 
 } // namespace batteur::ui

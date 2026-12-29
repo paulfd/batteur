@@ -13,7 +13,7 @@ The UI depends only on `EditorHost` (`EditorHost.h`), optional
   `PlaybackState::barPosition`, sweeping trail, ring labels, and live hits drained from `EditorHost::drainHits()`.
 - **Beat browser** (`BeatBrowser.cpp`): `EditorHost::bundledBeats()` grouped by `BundledBeat::family`,
   next-beat bar-line badge, click-active-to-cancel, plus external `.json` / `.sty` / `.prs` files via `loadBeatFile()`.
-- **Now panel** (`NowPanel.cpp`): beat title, tempo stepper/editor/slider, reset-to-beat-tempo icon,
+- **Now panel** (`NowPanel.cpp`): beat title, tempo stepper/scrubber/editor, reset-to-beat-tempo icon,
   tap tempo (`TapTempo.h`, `T`), and parts strip highlighting current & coming parts.
 - **Gesture switch bar** (`GestureLogic.h`, `SwitchBar.cpp`): main single-switch gesture pad (`Space`)
   with press/hold/double-press legends, tempo-clamped stepped hold sweep (0.75 s initial hold,
