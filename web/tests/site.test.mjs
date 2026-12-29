@@ -236,6 +236,17 @@ test('fits on a phone, with the beats and the sound in panels', () => open(async
   await page.locator('#sound-panel').getByRole('button', { name: 'Close' }).tap();
   await page.locator('#main').tap();
   await status(page, 'Playing');
+  await page.locator('#tempo').waitFor({ state: 'hidden' });
+  const dialBox = await page.locator('#dial').boundingBox();
+  const beatBox = await page.locator('#beat-name').boundingBox();
+  const tempoBox = await page.locator('.tempo .value').boundingBox();
+  const tapBox = await page.locator('#tap').boundingBox();
+  const stopBox = await page.locator('#stop').boundingBox();
+  assert.ok(beatBox.y >= dialBox.y + dialBox.height - 1, 'beat info below dial');
+  assert.ok(tapBox.x >= tempoBox.x + tempoBox.width - 1, 'tap next to tempo');
+  assert.ok(stopBox.x > tapBox.x + tapBox.width, 'stop flushed right');
+  assert.ok(Math.abs(stopBox.y - tapBox.y) < 12, 'stop aligned with tempo row');
+  assert.ok(await fits(), 'fits while playing with stop visible');
 }, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
 
 test('resumes the audio at the next touch when the system stopped it', () => open(async (page) => {
