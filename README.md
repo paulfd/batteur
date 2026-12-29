@@ -146,12 +146,11 @@ grouped under `"Yamaha"`. The test styles are generated on the fly by
 
 ## Bundled beats
 
-The [beats](beats) directory holds beats to play and to build upon. The ones with
-`"license": "CC-BY-4.0"` are cut from the
-[Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove) by Google LLC, and are
-under the [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/)
-license instead of the one of the code: you can share and change them, as long as you
-credit the dataset. Keeping their `"author"`, `"license"` and `"source"` does that.
+The [beats](beats) directory holds 16 curated beats to play and to build upon
+(original `CC0-1.0` beats plus `Funk.json`, which is cut from the
+[Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove) by Google LLC under
+[Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/)).
+When sharing or modifying `CC-BY-4.0` beats, keep their `"author"`, `"license"` and `"source"` fields.
 
 ## LV2 plugin behavior
 

@@ -4,6 +4,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <array>
 #include <atomic>
+#include <filesystem>
+#include <fstream>
 #include <thread>
 #include <vector>
 
@@ -87,7 +89,7 @@ public:
 TEST_CASE("All bundled beats are embedded and parse cleanly", "[plugin][core]")
 {
     const auto& beats = bundledBeats();
-    REQUIRE(beats.size() >= 40);
+    REQUIRE(beats.size() >= 16);
 
     MockHost host;
     Core core(host);
@@ -120,7 +122,7 @@ TEST_CASE("Single-switch gestures drive start, fill, next part, and ending", "[p
     Core core(host);
     host.core = &core;
     core.setSampleRate(48000.0);
-    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Driving.json"));
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock.json"));
     const auto info = core.beatInfo();
     REQUIRE(info != nullptr);
 
@@ -180,7 +182,7 @@ TEST_CASE("Stepped hold selects part tier, scales with tempo, and cancels on fin
     Core core(host);
     host.core = &core;
     core.setSampleRate(48000.0);
-    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Half-Time.json"));
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock.json"));
     REQUIRE(core.beatInfo()->parts.size() == 3);
 
     core.setParam(ParamId::Tempo, 120.0f); // initial = 0.75s, step = 1.00s (48000 samples)
@@ -389,7 +391,7 @@ TEST_CASE("AllOff, transport stop, and beat change flush active notes", "[plugin
     // 3. Beat change while playing
     core.setTransport(true, 120.0, true);
     runUntilNotesActive();
-    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Jazz Ballad.json"));
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Jazz Swing.json"));
     core.process(16);
     // Note: beat swap flushes old active notes before loading the new beat
     core.triggerAction(Action::AllOff);
@@ -469,8 +471,8 @@ TEST_CASE("Rapid sequential loadBeat calls never let an older beat replace a new
     core.setSampleRate(48000.0);
 
     REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Rock.json"));
-    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Jazz Ballad.json"));
-    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Funk Fast.json"));
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Jazz Swing.json"));
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Funk.json"));
 
     core.process(512);
     host.runQueuedWork();
@@ -478,9 +480,9 @@ TEST_CASE("Rapid sequential loadBeat calls never let an older beat replace a new
     REQUIRE(core.takeBeatChanged());
     const auto info = core.beatInfo();
     REQUIRE(info != nullptr);
-    REQUIRE(info->idOrPath == "Funk Fast.json");
+    REQUIRE(info->idOrPath == "Funk.json");
     REQUIRE(core.activeBeatInfo() != nullptr);
-    REQUIRE(core.activeBeatInfo()->idOrPath == "Funk Fast.json");
+    REQUIRE(core.activeBeatInfo()->idOrPath == "Funk.json");
 }
 
 TEST_CASE("Queued file request is superseded by newer loadBeat and old beats retire", "[plugin][core]")
@@ -493,14 +495,14 @@ TEST_CASE("Queued file request is superseded by newer loadBeat and old beats ret
 
     // Simulate a newer bundled load arriving right after a queued file request
     core.queueFileLoad("/nonexistent/old.json");
-    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Funk Fast.json"));
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Funk.json"));
     core.process(512);
     const uint8_t loadTag = static_cast<uint8_t>(WorkTag::Load);
     core.work(&loadTag, sizeof(loadTag));
     host.runQueuedWork();
 
     REQUIRE(core.activeBeatInfo() != nullptr);
-    REQUIRE(core.activeBeatInfo()->idOrPath == "Funk Fast.json");
+    REQUIRE(core.activeBeatInfo()->idOrPath == "Funk.json");
 }
 
 TEST_CASE("SwapMode::NextBarLine waits for the bar line and supports cancelPendingBeat", "[plugin][core]")
@@ -509,7 +511,7 @@ TEST_CASE("SwapMode::NextBarLine waits for the bar line and supports cancelPendi
     Core core(host);
     host.core = &core;
     core.setSampleRate(48000.0);
-    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Driving.json"));
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock.json"));
 
     core.setParam(ParamId::Tempo, 60.0f); // 4-second bars
     core.triggerAction(Action::StartWithoutIntro);
@@ -519,7 +521,7 @@ TEST_CASE("SwapMode::NextBarLine waits for the bar line and supports cancelPendi
     REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Jazz Waltz.json", SwapMode::NextBarLine, false));
     core.process(2400); // still well inside the first bar
     auto status = core.beatStatus();
-    REQUIRE(status.idOrPath == "Rock Driving.json");
+    REQUIRE(status.idOrPath == "Rock.json");
     REQUIRE(status.hasPending);
     REQUIRE(status.pendingIdOrPath == "Jazz Waltz.json");
 
@@ -528,7 +530,7 @@ TEST_CASE("SwapMode::NextBarLine waits for the bar line and supports cancelPendi
     core.process(2400);
     status = core.beatStatus();
     REQUIRE(!status.hasPending);
-    REQUIRE(status.idOrPath == "Rock Driving.json");
+    REQUIRE(status.idOrPath == "Rock.json");
 
     // Re-queue and advance past the bar line
     REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Jazz Waltz.json", SwapMode::NextBarLine, false));
@@ -549,7 +551,7 @@ TEST_CASE("Tempo carries over while playing, resets when stopped, and resetTempo
     Core core(host);
     host.core = &core;
     core.setSampleRate(48000.0);
-    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Driving.json"));
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock.json"));
 
     core.triggerAction(Action::StartWithoutIntro);
     core.process(4800);
@@ -575,9 +577,9 @@ TEST_CASE("Tempo carries over while playing, resets when stopped, and resetTempo
     core.triggerAction(Action::AllOff);
     core.process(512);
     REQUIRE(core.playbackState().status == Status::Stopped);
-    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Samba.json", SwapMode::Immediate, true));
+    REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Motown Soul.json", SwapMode::Immediate, true));
     core.process(512);
-    REQUIRE(core.activeBeatInfo()->idOrPath == "Samba.json");
+    REQUIRE(core.activeBeatInfo()->idOrPath == "Motown Soul.json");
     REQUIRE(!core.playbackState().tempoCustomized);
     REQUIRE(core.playbackState().effectiveTempo == 116.0f);
 }
@@ -588,7 +590,7 @@ TEST_CASE("Ending finishes before a queued NextBarLine beat takes over", "[plugi
     Core core(host);
     host.core = &core;
     core.setSampleRate(48000.0);
-    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Driving.json"));
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock.json"));
 
     core.setParam(ParamId::Tempo, 240.0f);
     core.triggerAction(Action::StartWithoutIntro);
@@ -617,7 +619,14 @@ TEST_CASE("Single-part beat hold triggers a fill instead of advancing part", "[p
     Core core(host);
     host.core = &core;
     core.setSampleRate(48000.0);
-    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Straight.json"));
+    const auto singlePartPath = std::filesystem::temp_directory_path() / "batteur_single_part_test.json";
+    {
+        std::ofstream out(singlePartPath);
+        out << R"({"name":"Single","bpm":120,"signature":[4,4],"parts":[{"name":"Main","sequence":{"bars":1,"notes":[[0,0.25,36,0.8],[1,0.25,38,0.8]]},"fills":[{"notes":[[3,0.25,38,0.8]]}]}]})";
+    }
+
+    REQUIRE(host.loadAndApply(core, BeatOrigin::File, singlePartPath.string()));
+    std::filesystem::remove(singlePartPath);
     REQUIRE(core.beatInfo()->parts.size() == 1);
 
     core.triggerAction(Action::StartWithoutIntro);
@@ -659,14 +668,18 @@ TEST_CASE("Mid-block NextBarLine beat swap never emits note-offs before their no
     core.setSampleRate(48000.0);
 
     for (int blockSize : { 64, 128, 256, 512, 1024, 2048 }) {
+        std::array<bool, 128> active {};
         host.notes.clear();
-        REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Driving.json"));
+        REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock.json"));
         core.setParam(ParamId::Tempo, 240.0f);
         core.triggerAction(Action::StartWithoutIntro);
         core.process(512);
+        batteur::plugin::insertionSortByTime(host.notes, [](const RecordedNote& n) { return n.delay; });
+        for (const auto& n : host.notes)
+            active[n.note] = (n.velocity > 0.0f);
+
         REQUIRE(core.loadBeat(BeatOrigin::Bundled, "Punk.json", SwapMode::NextBarLine, false));
 
-        std::array<bool, 128> active {};
         bool swapped = false;
         for (int total = 0; total < 48000 * 3 && !swapped; total += blockSize) {
             host.notes.clear();
@@ -702,11 +715,11 @@ TEST_CASE("Core defers incoming beat safely when retire queue has only one free 
     Core core(host);
     host.core = &core;
     core.setSampleRate(48000.0);
-    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Driving.json"));
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock.json"));
 
     // Fill 15 of 16 retire slots without flushing.
     for (int i = 0; i < 15; ++i) {
-        const char* id = (i % 2 == 0) ? "Punk.json" : "Rock Driving.json";
+        const char* id = (i % 2 == 0) ? "Punk.json" : "Rock.json";
         REQUIRE(core.loadBeat(BeatOrigin::Bundled, id, SwapMode::Immediate, false));
         core.process(64);
     }

@@ -285,7 +285,7 @@ TEST_CASE("CLAP preset discovery lists all bundled beats and loads them", "[plug
     receiver.set_description = [](const clap_preset_discovery_metadata_receiver*, const char*) {};
 
     REQUIRE(provider->get_metadata(provider, CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, &receiver));
-    REQUIRE(indexed.presetIds.size() >= 40);
+    REQUIRE(indexed.presetIds.size() >= 16);
     provider->destroy(provider);
 
     // Load discovered presets into plugin
@@ -695,7 +695,7 @@ TEST_CASE("CLAP concurrent process, preset loading, and state save/load", "[plug
     std::thread mainThread([&]() {
         int iter = 0;
         while (!done.load(std::memory_order_acquire)) {
-            const char* id = (iter % 2 == 0) ? "Rock Driving.json" : "Jazz Ballad.json";
+            const char* id = (iter % 2 == 0) ? "Rock.json" : "Jazz Swing.json";
             plugin.presetLoadFromLocation(CLAP_PRESET_DISCOVERY_LOCATION_PLUGIN, nullptr, id);
             MemoryStream st;
             auto os = st.ostream();
@@ -730,7 +730,7 @@ TEST_CASE("CLAP EditorHost emits param gestures, handles bar-line swap/cancel, r
     REQUIRE(!plugin.isStandalone());
     REQUIRE(plugin.hasParam(batteur::plugin::ParamId::Tempo));
     REQUIRE(plugin.hasParam(batteur::plugin::ParamId::MainSwitch));
-    REQUIRE(plugin.bundledBeats().size() >= 40);
+    REQUIRE(plugin.bundledBeats().size() >= 16);
 
     // Parameter gesture emitted as begin/value/end in out_events
     plugin.beginEdit(batteur::plugin::ParamId::Tempo);

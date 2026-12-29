@@ -48,7 +48,7 @@ inline int holdTier(double progress, int numParts) noexcept
     return numParts > 1 ? std::min(std::max(0, static_cast<int>(progress)), numParts) : 0;
 }
 
-constexpr const char* kDefaultBeatId = "Rock Driving.json";
+constexpr const char* kDefaultBeatId = "Rock.json";
 
 /// Keyswitch MIDI trigger notes (C0..G#0), clear of GM/AVL drum ranges (26..87).
 constexpr uint8_t kTriggerMain = 12; // C0 (momentary press/release)

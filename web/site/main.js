@@ -5,7 +5,7 @@ import { Engine } from './engine.js';
 import { holdProgress, holdSweep, holdTier } from './hold.js';
 import { MidiInput, describe } from './midi.js';
 
-const FIRST_BEAT = 'Rock Driving.json';
+const FIRST_BEAT = 'Rock.json';
 const KITS = {
   Tiny_Black_Pearl: 'Tiny Black Pearl',
   Tiny_Red_Zeppelin: 'Tiny Red Zeppelin',
@@ -706,7 +706,8 @@ function showBeats(beats) {
     const license = Object.assign(document.createElement('a'), {
       href: 'https://creativecommons.org/licenses/by/4.0/', textContent: 'CC BY 4.0',
     });
-    $('beat-credit').append(`Beats: ${dataset.length} of the ${beats.length} are cut from the `, link, ' by Google LLC, edited, ', license, '.');
+    const verb = dataset.length === 1 ? 'is' : 'are';
+    $('beat-credit').append(`Beats: ${dataset.length} of the ${beats.length} ${verb} cut from the `, link, ' by Google LLC, edited, ', license, '.');
   }
 }
 

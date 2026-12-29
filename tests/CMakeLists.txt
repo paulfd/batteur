@@ -61,11 +61,11 @@ if(BATTEUR_LV2)
     endforeach()
 
     add_test(NAME lv2_plugin_test
-        COMMAND lv2_plugin_test "$<TARGET_FILE:batteur_lv2>" "${CMAKE_CURRENT_SOURCE_DIR}/../beats/Rock Driving.json")
+        COMMAND lv2_plugin_test "$<TARGET_FILE:batteur_lv2>" "${CMAKE_CURRENT_SOURCE_DIR}/../beats/Rock.json")
     add_test(NAME lv2_stress_test
         COMMAND lv2_stress_test "$<TARGET_FILE:batteur_lv2>"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../beats/Rock Driving.json"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../beats/Jazz Ballad.json")
+            "${CMAKE_CURRENT_SOURCE_DIR}/../beats/Rock.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../beats/Jazz Swing.json")
 endif()
 
 if(BATTEUR_CLAP)

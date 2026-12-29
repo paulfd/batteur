@@ -331,7 +331,7 @@ int main(int argc, char** argv)
         // Bug #6: Quick A -> B -> A change of mind before B loads finishes on A
         const size_t slashPos = beatPath.find_last_of("/\\");
         const std::string beatDir = (slashPos == std::string::npos) ? "." : beatPath.substr(0, slashPos);
-        const std::string otherBeatPath = beatDir + "/Jazz Ballad.json";
+        const std::string otherBeatPath = beatDir + "/Jazz Swing.json";
         inst.sendPatchSetPath(batteur::lv2::kBeatDescriptionUri, otherBeatPath);
         inst.sendPatchSetPath(batteur::lv2::kBeatDescriptionUri, beatPath);
         inst.run(256);
