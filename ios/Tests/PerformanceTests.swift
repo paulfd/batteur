@@ -1,0 +1,64 @@
+import Foundation
+
+@main
+struct PerformanceTests {
+    static func main() throws {
+        // The kit lives in Audio & MIDI whenever the beat sidebar is absent.
+        precondition(StageLayout(size: CGSize(width: 375, height: 812)) == .compact)
+        precondition(StageLayout(size: CGSize(width: 812, height: 375)) == .shortLandscape)
+        precondition(StageLayout(size: CGSize(width: 932, height: 430)) == .shortLandscape)
+        precondition(StageLayout(size: CGSize(width: 810, height: 1080)) == .sidebar)
+        precondition(StageLayout(size: CGSize(width: 834, height: 1194)) == .sidebar)
+        precondition(StageLayout(size: CGSize(width: 1194, height: 834)) == .sidebar)
+        precondition(StageLayout(size: CGSize(width: 600, height: 1024)) == .compact)
+
+        // Check the colors after unpacking the engine's ARGB values for SwiftUI.
+        precondition(rgbComponents(0xfff2c14e) == rgbComponents(0xf2c14e))
+        precondition(rgbComponents(0xff6fc3b2) == (111.0 / 255, 195.0 / 255, 178.0 / 255))
+        precondition(rgbComponents(0xffc9d6e2) == rgbComponents(0xc9d6e2))
+
+        for width: CGFloat in [720, 768, 810, 834, 1024, 1194] {
+            let available = width - 48
+            let pads = PadLayout(width: available, columns: true, hasBreak: false)
+            let split = PadLayout(width: available, columns: true, hasBreak: true)
+            precondition(pads.sidebar >= 220 && pads.auxiliary == pads.sidebar)
+            precondition(abs(pads.main + pads.gap + pads.sidebar - available) < 0.001)
+            precondition(split.main == pads.main && split.sidebar == pads.sidebar)
+            precondition(abs(2 * split.auxiliary + split.gap - split.sidebar) < 0.001)
+        }
+
+        precondition(beatTitle("Rock 6-8") == "Rock 6/8")
+        precondition(beatTitle("Hip-Hop") == "Hip-Hop")
+
+        let drag = TempoDrag(start: 132, dx: 40, dy: 0)
+        precondition(drag.bpm == 142)
+        precondition(TempoDrag(start: drag.start, dx: 0, dy: 0).bpm == 132)
+        precondition(TempoDrag(start: 132, dx: -40, dy: 0).bpm == 122)
+        precondition(TempoDrag(start: 132, dx: 0, dy: 40).bpm == 122)
+        precondition(TempoDrag(start: 132, dx: 0, dy: -40).bpm == 142)
+        precondition(TempoDrag(start: 132, dx: 8, dy: -8).bpm == 136)
+        precondition(TempoDrag(start: 21, dx: -40, dy: 40).bpm == 20)
+        precondition(TempoDrag(start: 299, dx: 40, dy: -40).bpm == 300)
+
+        var taps = TapTempo()
+        precondition(taps.record(0, denominator: 8) == nil)
+        precondition(taps.record(0.5, denominator: 8) == 60)
+        precondition(taps.record(3, denominator: 4) == nil)
+        precondition(taps.record(3.5, denominator: 4) == 120)
+        for i in 1...5 { _ = taps.record(3.5 + Double(i) / 4, denominator: 4) }
+        precondition(taps.record(5, denominator: 4) == 240)
+
+        let pedal = PedalInput(controller: true, number: 64, channel: 2)
+        var bindings = PedalMap()
+        precondition(bindings.action(for: pedal) == .main)
+        bindings.assign(.accent, input: pedal)
+        precondition(bindings.mappings[.main] == nil)
+        precondition(bindings.action(for: pedal) == .accent)
+        precondition(bindings.action(for: PedalInput(controller: true, number: 64, channel: 1)) == nil)
+        let saved = try JSONEncoder().encode(bindings)
+        var restored = try JSONDecoder().decode(PedalMap.self, from: saved)
+        precondition(restored.action(for: pedal) == .accent)
+        restored.assign(.accent, input: nil)
+        precondition(restored.action(for: pedal) == nil)
+    }
+}

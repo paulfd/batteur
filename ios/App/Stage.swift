@@ -1,0 +1,318 @@
+import SwiftUI
+
+private enum Panel: String, Identifiable {
+    case beats, connections
+    var id: String { rawValue }
+}
+
+struct Stage: View {
+    let session: Session
+    @Environment(\.scenePhase) private var scene
+    @State private var panel: Panel?
+    @FocusState private var keyboard: Bool
+    @State private var keys: Set<KeyEquivalent> = []
+
+    var body: some View {
+        GeometryReader { proxy in
+            let layout = StageLayout(size: proxy.size)
+            let sidebar = layout == .sidebar
+            let landscape = layout == .shortLandscape
+            let inset: CGFloat = sidebar ? 24 : 16
+            let available = proxy.size.width - 2 * inset
+            let width = landscape ? max(288, (available - 20) * 0.55) : available
+            let pads = PadLayout(width: width, columns: sidebar, hasBreak: session.hasBreak)
+            VStack(spacing: sidebar ? 16 : 10) {
+                header(sidebar: sidebar, narrow: proxy.size.width < 380)
+                switch layout {
+                case .shortLandscape:
+                    HStack(spacing: 20) {
+                        Dial(session: session)
+                        VStack(spacing: 10) {
+                            controls(narrow: width < 328)
+                            Switches(session: session, pads: pads, height: 0)
+                        }
+                        .frame(width: width)
+                    }
+                case .sidebar:
+                    HStack(alignment: .bottom, spacing: pads.gap) {
+                        VStack(spacing: 16) {
+                            Dial(session: session)
+                            controls(large: true)
+                        }
+                        .frame(width: pads.main)
+                        VStack(alignment: .leading, spacing: 16) {
+                            Library(session: session, sidebar: true) {}
+                            Divider()
+                            DrumKitPicker(session: session)
+                        }
+                        .frame(width: pads.sidebar)
+                    }
+                    Switches(session: session, pads: pads, height: proxy.size.height < 720 ? 88 : 110)
+                case .compact:
+                    Dial(session: session)
+                    controls(narrow: width < 328)
+                    Switches(session: session, pads: pads, height: proxy.size.height < 720 ? 110 : 128)
+                }
+            }
+            .padding(.horizontal, inset)
+            .padding(.vertical, sidebar ? 20 : (landscape ? 4 : 12))
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .sheet(item: $panel) { item in
+                switch item {
+                case .beats:
+                    Library(session: session) { panel = nil }
+                case .connections:
+                    Connections(session: session, showsKit: !sidebar)
+                }
+            }
+        }
+        .background(Color.navy.ignoresSafeArea())
+        .focusable()
+        .focused($keyboard)
+        .focusEffectDisabled()
+        .onKeyPress(keys: [.space, "a", "b", "t", .escape], phases: [.down, .up]) { event in
+            guard panel == nil, !session.kit.isEmpty, event.modifiers.isEmpty else { return .ignored }
+            let down = event.phase == .down
+            if down { keys.insert(event.key) } else { keys.remove(event.key) }
+            switch event.key {
+            case .space: session.note(12, down ? 110 : 0)
+            case "a": session.note(18, down ? 110 : 0)
+            case "b": if down && session.hasBreak { session.press(16) }
+            case "t": if down { session.tap() }
+            case .escape: if down { session.press(20) }
+            default: return .ignored
+            }
+            return .handled
+        }
+        .onAppear {
+            #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("showAudioMIDI") {
+                panel = .connections
+            }
+            #endif
+            keyboard = panel == nil
+        }
+        .onChange(of: panel) { _, value in keyboard = value == nil }
+        .onChange(of: keyboard) { _, active in
+            if !active {
+                if keys.contains(.space) { session.note(12, 0) }
+                if keys.contains("a") { session.note(18, 0) }
+                keys.removeAll()
+            }
+        }
+        .onChange(of: scene) { _, phase in
+            if phase == .active { session.startAudio() }
+        }
+        .onChange(of: scene == .active && session.state != 0, initial: true) { _, playing in
+            UIApplication.shared.isIdleTimerDisabled = playing
+        }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    private func controls(large: Bool = false, narrow: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: large ? 14 : 6) {
+            Now(session: session, large: large)
+            Tempo(session: session, large: large, narrow: narrow)
+        }
+    }
+
+    private func header(sidebar: Bool, narrow: Bool) -> some View {
+        HStack(alignment: sidebar ? .top : .center, spacing: narrow ? 5 : 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("batteur").font(.instrument(sidebar ? 24 : 18, strong: true)).foregroundStyle(Color.ink)
+                if sidebar {
+                    Text("A drummer that follows your foot.")
+                }
+            }
+            .font(.instrument(15)).foregroundStyle(Color.soft)
+            .lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+            if !sidebar {
+                Button("Beats") { panel = .beats }
+            }
+            Button { panel = .connections } label: {
+                HStack(spacing: 5) {
+                    if session.input != 0 || session.output != 0 {
+                        Circle().fill(Color.mintDrum).frame(width: 9, height: 9)
+                    }
+                    Text("Audio & MIDI")
+                }
+            }
+        }
+        .buttonStyle(Outline(inset: narrow ? 8 : 12))
+    }
+}
+
+private struct Now: View {
+    let session: Session
+    let large: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: large ? 10 : 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(session.title).font(.instrument(large ? 28 : 20, strong: true))
+                    .lineLimit(2).minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        if session.state == 0 {
+                            Button("Skip intro") { session.press(14) }
+                        } else {
+                            if session.parts.count > 1 { Button("Next part") { session.press(17) } }
+                            Button("Ending") { session.press(19) }
+                        }
+                    }
+                if !session.pending.isEmpty {
+                    Button { session.select(session.id) } label: {
+                        Text("Next: \(session.pendingTitle)").foregroundStyle(Color.gold)
+                            .font(.instrument(16, strong: true)).lineLimit(2)
+                    }.accessibilityHint("Cancel the queued beat")
+                }
+            }
+            partList
+        }
+    }
+
+    private var partList: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach(session.parts.indices, id: \.self) { i in
+                        let current = i == session.part
+                        let coming = i == session.feedback.coming
+                        Text(session.parts[i])
+                            .font(.instrument(large ? 18 : 15, strong: current))
+                            .foregroundStyle(current || coming ? Color.ink : .soft)
+                            .padding(.horizontal, large ? 10 : 7)
+                            .frame(minHeight: large ? 30 : 23, alignment: .leading)
+                            .background(current ? Color.raised : .clear, in: RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6)
+                                .strokeBorder(coming ? session.feedback.tierColor : .clear, lineWidth: 1.5))
+                            .accessibilityAddTraits(current ? .isSelected : [])
+                            .id(i)
+                    }
+                }
+            }
+            .frame(height: large ? 32 : 25)
+            .onChange(of: session.feedback.coming ?? session.part) { _, target in
+                reader.scrollTo(target)
+            }
+        }
+    }
+}
+
+private struct StopButton: View {
+    let session: Session
+    var inset: CGFloat = 10
+
+    var body: some View {
+        Button("Stop") { session.press(20) }
+            .buttonStyle(Outline(inset: inset, minHeight: 46))
+            .accessibilityHint("Stop immediately")
+            .opacity(session.state == 0 ? 0 : 1)
+            .disabled(session.state == 0)
+            .accessibilityHidden(session.state == 0)
+    }
+}
+
+private struct Tempo: View {
+    let session: Session
+    let large: Bool
+    let narrow: Bool
+    @State private var editing = false
+    @State private var bpm = ""
+    @GestureState private var adjustment: TempoDrag?
+
+    var body: some View {
+        HStack(spacing: large ? 6 : 2) {
+            HStack(spacing: 0) {
+                step(-1)
+                value
+                step(1)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(adjustment == nil ? Color.edge : .gold)
+                    .allowsHitTesting(false)
+            }
+            reset
+            Button("Tap") { session.tap() }.buttonStyle(Outline(inset: narrow ? 6 : 10, minHeight: 46))
+                .frame(minWidth: narrow ? 44 : 54)
+                .accessibilityHint("Tap once per number on the dial")
+            Spacer(minLength: 0)
+            StopButton(session: session, inset: narrow ? 6 : 10)
+        }
+        .alert("Tempo", isPresented: $editing) {
+            TextField("20–300", text: $bpm).keyboardType(.numberPad)
+            Button("Cancel", role: .cancel) {}
+            Button("Set") { if let value = Int(bpm) { session.setTempo(Double(value)) } }
+        } message: { Text("Quarter notes per minute, 20–300") }
+    }
+
+    private var value: some View {
+        let displayed = adjustment?.bpm ?? session.tempo
+        return HStack(spacing: 3) {
+            Image(systemName: "music.note").foregroundStyle(adjustment == nil ? Color.soft : .gold)
+            Text("\(Int(displayed.rounded()))")
+                .font(.instrument(large ? 23 : 22, strong: true))
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .frame(width: narrow ? 60 : (large ? 80 : 72), height: 46)
+        .foregroundStyle(adjustment == nil ? Color.ink : .gold)
+        .contentShape(Rectangle())
+        .gesture(scrub.exclusively(before: TapGesture().onEnded { edit() }))
+        .onChange(of: adjustment?.bpm) { _, value in
+            if let value, value != session.tempo { session.setTempo(value) }
+        }
+        .sensoryFeedback(.selection, trigger: adjustment != nil) { _, active in active }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Tempo")
+        .accessibilityValue("\(Int(displayed)) quarter notes per minute")
+        .accessibilityHint("Double tap to enter a number")
+        .accessibilityAction { edit() }
+        .accessibilityAdjustableAction { direction in
+            session.setTempo(session.tempo + (direction == .increment ? 1 : -1))
+        }
+    }
+
+    private var scrub: some Gesture {
+        LongPressGesture(minimumDuration: 0.3, maximumDistance: 12)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .updating($adjustment) { phase, state, _ in
+                guard case .second(true, let drag) = phase else { return }
+                let offset = drag?.translation ?? .zero
+                state = TempoDrag(start: state?.start ?? session.tempo,
+                                  dx: Double(offset.width), dy: Double(offset.height))
+            }
+    }
+
+    private func edit() {
+        bpm = String(Int(session.tempo.rounded()))
+        editing = true
+    }
+
+    private var reset: some View {
+        Button { session.resetTempo() } label: {
+            Image(systemName: "arrow.counterclockwise")
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Reset tempo")
+        .foregroundStyle(Color.soft)
+        .opacity(session.tempoCustomized ? 1 : 0)
+        .disabled(!session.tempoCustomized)
+        .accessibilityHidden(!session.tempoCustomized)
+    }
+
+    private func step(_ delta: Int) -> some View {
+        Button {
+            session.setTempo(session.tempo + Double(delta))
+        } label: {
+            Image(systemName: delta < 0 ? "minus" : "plus")
+                .frame(width: narrow ? 40 : 44, height: 46)
+                .contentShape(Rectangle())
+        }
+        .foregroundStyle(Color.soft)
+        .accessibilityLabel(delta < 0 ? "Slower" : "Faster")
+        .buttonRepeatBehavior(.enabled)
+    }
+}

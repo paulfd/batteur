@@ -107,6 +107,28 @@
             }
         },
         {
+            "name": "ios",
+            "displayName": "Batteur for iPhone and iPad",
+            "generator": "Xcode",
+            "binaryDir": "${sourceDir}/ios/build/xcode",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Darwin"
+            },
+            "cacheVariables": {
+                "BATTEUR_IOS": "ON",
+                "BATTEUR_SHARED": "OFF",
+                "BATTEUR_INSTALL": "OFF",
+                "BATTEUR_EXAMPLES": "OFF",
+                "ENABLE_LTO": "OFF",
+                "CMAKE_SYSTEM_NAME": "iOS",
+                "CMAKE_OSX_DEPLOYMENT_TARGET": "17.0",
+                "CMAKE_TRY_COMPILE_TARGET_TYPE": "STATIC_LIBRARY",
+                "CMAKE_Swift_LANGUAGE_VERSION": "5"
+            }
+        },
+        {
             "name": "macos",
             "displayName": "macOS",
             "inherits": "base",
