@@ -42,4 +42,10 @@
       <circle cy="-182.5" r="18" transform="rotate(225)"/>
     </g>
   </g>
+  <!-- Capital B from Instrument Sans SemiBold, outlined for portable rendering. -->
+  <path fill="#eef3f7" fill-rule="evenodd" transform="translate(4 0) scale(.25 -.25) translate(-337 -360)"
+        d="M62 0 V720 H378 Q475 720 533.5 671.5 T592 540 Q592 481 560.5 439.5 T479 380
+           Q537 362 574.5 313 T612 195 Q612 136 584.5 92 T507.5 24 T391 0 Z
+           M354 624 H192 V425 H350 Q404 425 433 451 T462 526 Q462 624 354 624 Z
+           M359 329 H192 V96 H365 Q420 96 450 126.5 T480 210 Q480 265 448 297 T359 329 Z"/>
 </svg>
