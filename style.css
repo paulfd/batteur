@@ -147,21 +147,34 @@ label { display: block; color: var(--soft); }
 #parts .coming { box-shadow: inset 0 0 0 1px var(--cymbals); color: var(--text); }
 #parts .coming.tier-even { box-shadow: inset 0 0 0 1px var(--toms); }
 
-.tempo { grid-area: tempo; display: grid; grid-template: 'bpm reset tap' auto 'slider slider slider' auto / auto 1fr auto; gap: 0.375rem; align-items: center; }
+.tempo { grid-area: tempo; display: grid; grid-template: 'bpm reset tap' auto / auto 1fr auto; gap: 0.375rem; align-items: center; }
 .tempo .value { grid-area: bpm; display: flex; align-items: center; border: 1px solid var(--edge); border-radius: 0.5rem; }
-.tempo .value.scrubbing { border-color: var(--cymbals); }
-.bpm-readout { display: flex; align-items: center; align-self: stretch; }
-.bpm-readout.scrubbing { background: var(--raised); }
-.quarter { flex: none; margin: 0 0.25rem 0 0.125rem; width: 0.625rem; height: 1.25rem; fill: var(--soft); stroke: var(--soft); stroke-width: 1.5; }
+.tempo .value.scrubbing { border-color: var(--cymbals); background: var(--raised); }
+.tempo .value.scrubbing, .tempo .value.scrubbing * { cursor: grabbing; }
+.tempo .value.scrubbing .bpm-readout { background: none; border-inline-color: transparent; }
+.bpm-readout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  min-width: 4rem;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.quarter { flex: none; margin-left: 0.3125rem; width: 0.5625rem; height: 1.25rem; fill: var(--soft); stroke: var(--soft); stroke-width: 1.5; }
+.bpm-field { display: inline-grid; align-items: center; font-size: 1.25rem; font-weight: 600; }
+.bpm-field::after { content: attr(data-value); grid-area: 1 / 1; padding-inline: 0.3125rem; visibility: hidden; white-space: pre; pointer-events: none; }
 .step { width: 2.25rem; height: 2.375rem; padding: 0; border: 0; border-radius: 0.375rem; background: none; color: var(--soft); font-size: 1.25rem; line-height: 1; }
 .step:hover { background: var(--raised); color: var(--text); }
-#bpm { width: 3rem; font-size: 1.25rem; font-weight: 600; padding: 0; border: 0; border-radius: 0.25rem; background: none; color: inherit; font-family: inherit; text-align: left; font-variant-numeric: inherit; -moz-appearance: textfield; appearance: textfield; }
+#bpm { grid-area: 1 / 1; width: 0; min-width: 100%; font: inherit; padding: 0; border: 0; border-radius: 0.25rem; background: none; color: inherit; text-align: center; font-variant-numeric: inherit; cursor: inherit; -moz-appearance: textfield; appearance: textfield; }
+#bpm:focus { cursor: text; user-select: text; -webkit-user-select: text; }
 #bpm::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 #reset-tempo { grid-area: reset; width: 2rem; height: 2rem; padding: 0.3125rem; border: 0; border-radius: 0.375rem; background: none; color: var(--soft); }
 #reset-tempo:hover { background: var(--raised); color: var(--text); }
 #reset-tempo svg { display: block; fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #reset-tempo.unused { visibility: hidden; }
-.tempo input[type='range'] { grid-area: slider; }
 #tap { grid-area: tap; padding-inline: 0.75rem; white-space: nowrap; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #tap.pressed { background: var(--edge); }
 #tap kbd, #stop kbd { margin-left: 0.25rem; }
@@ -316,18 +329,11 @@ dialog td button + button { margin-left: 0.5rem; }
   .gestures { margin-right: -0.375rem; }
 }
 
-@media (hover: none), (pointer: coarse), (max-width: 62rem) {
+@media (hover: none), (pointer: coarse) {
   .bpm-readout {
-    padding-inline: 0.25rem;
     border-inline: 1px solid var(--groove);
     background: var(--band);
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
   }
-  .bpm-readout.scrubbing { cursor: grabbing; }
-  .bpm-readout #bpm { cursor: inherit; touch-action: none; }
 }
 
 /* Phones and small tablets: the dial and the switches, with the panels on top */
@@ -363,9 +369,8 @@ dialog td button + button { margin-left: 0.5rem; }
   #parts { grid-area: parts; display: flex; flex-wrap: wrap; row-gap: 0.25rem; margin: 0 0 0.75rem -0.4375rem; font-size: 0.9375rem; }
   #parts li { padding: 0 0.4375rem; }
   .tempo { grid-area: tempo; grid-template: 'bpm reset tap' auto / auto auto auto; justify-content: start; margin-bottom: 1rem; }
-  .tempo input[type='range'] { display: none; }
-  #bpm { width: 2.75rem; font-size: 1.125rem; }
-  .quarter { margin-left: 0; }
+  .bpm-readout { min-width: 3.75rem; }
+  .bpm-field { font-size: 1.125rem; }
   #stop { grid-area: stop; place-self: center end; margin-bottom: 1rem; }
   .dial { margin: 0.25rem 0 0.75rem; }
   .switches { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0.75rem; }
