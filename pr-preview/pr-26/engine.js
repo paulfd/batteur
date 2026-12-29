@@ -66,12 +66,10 @@ async function downloadKit(file, onprogress, signal) {
 export class Engine {
   /**
    * @param {object} options
-   * @param {number} options.holdDuration of the main switch, to move to the next part, in seconds
    * @param {(state) => void} options.onstate the state of the player, see processor.js
    * @param {(error: Error) => void} options.onfail the audio cannot go on
    */
-  constructor({ holdDuration, onstate, onfail }) {
-    this.holdDuration = holdDuration;
+  constructor({ onstate, onfail }) {
     this.onstate = onstate;
     this.onfail = onfail;
     this.requests = new Map();
@@ -126,7 +124,7 @@ export class Engine {
     this.node = new AudioWorkletNode(context, 'batteur', {
       numberOfInputs: 0,
       outputChannelCount: [2],
-      processorOptions: { wasm, holdDuration: this.holdDuration },
+      processorOptions: { wasm },
     });
     this.node.connect(this.volume).connect(context.destination);
     this.node.port.onmessage = ({ data }) => this.receive(data);

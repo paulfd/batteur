@@ -2,6 +2,7 @@
 // messages, and those with an id get an answer. It gets the state of the player back.
 
 import createBatteur from './batteur.js';
+import { DOUBLE_TAP_SEC, holdProgress, holdTier } from './hold.js';
 
 const BLOCK_SIZE = 128;
 const BLOCKS_PER_REPORT = 8;
@@ -15,7 +16,6 @@ globalThis.performance ??= { now: () => currentTime * 1000 };
 class BatteurProcessor extends AudioWorkletProcessor {
   constructor({ processorOptions }) {
     super();
-    this.holdDuration = processorOptions.holdDuration; // In seconds
     this.blocks = 0;
     this.hits = [];
     this.hasKit = false;
@@ -152,20 +152,13 @@ class BatteurProcessor extends AudioWorkletProcessor {
     }
 
     const totalParts = module._engine_total_parts();
-    const bpm = module._engine_tempo ? module._engine_tempo() : 120;
-    const held = currentTime - this.pressTime;
-    const step = Math.min(1.20, Math.max(0.85, 120 / (bpm > 0 ? bpm : 120)));
-    const tier = (totalParts > 1 && held + 1e-9 >= this.holdDuration)
-      ? 1 + Math.floor((held - this.holdDuration + 1e-9) / step)
-      : 0;
+    const tier = holdTier(holdProgress(currentTime - this.pressTime, module._engine_tempo(), totalParts), totalParts);
     if (tier >= 1 && tier < totalParts) {
-      const target = (module._engine_part() + tier) % totalParts;
-      module._engine_go_to_part(target);
+      module._engine_go_to_part((module._engine_part() + tier) % totalParts);
       this.releaseTime = currentTime;
     } else if (tier >= totalParts && totalParts > 1) {
-      // Canceled hold: keep double-tap window expired so a subsequent tap plays a fill
-      this.releaseTime = -Infinity;
-    } else if (currentTime - this.releaseTime < this.holdDuration) {
+      return; // Canceled hold: double-tap window already expired
+    } else if (currentTime - this.releaseTime < DOUBLE_TAP_SEC) {
       module._engine_end();
       this.releaseTime = currentTime;
     } else {

@@ -2,6 +2,7 @@
 
 import { Dial } from './dial.js';
 import { Engine } from './engine.js';
+import { holdProgress, holdSweep, holdTier } from './hold.js';
 import { MidiInput, describe } from './midi.js';
 
 const FIRST_BEAT = 'Rock Driving.json';
@@ -13,12 +14,6 @@ const KITS = {
 };
 const STATUS = ['Ready', 'Intro', 'Playing', 'Fill', 'Moving on', 'Ending'];
 const [STOPPED, , PLAYING, FILL, NEXT, ENDING] = STATUS.keys();
-const DOUBLE_TAP = 750; // Double-tap stop window, in milliseconds
-const HOLD_INITIAL = 750; // Initial hold before Tier 1 arms, in milliseconds
-const HOLD_DELAY = 300; // Before hold sweep starts visually, in milliseconds
-const HOLD_STEP_MIN = 850; // Clamped 2-beat hold step bounds per tier, in milliseconds
-const HOLD_STEP_MAX = 1200;
-const HOLD_TIER_SETTLE = 0.30; // Solid-color dwell before next-tier sweep starts
 const CONTROLS = { main: 'Main switch', accent: 'Accent switch', break: 'Break switch', tap: 'Tap tempo' };
 const KEYS = { Space: 'main', KeyA: 'accent', KeyB: 'break', KeyT: 'tap' };
 const LONGEST_TAP = 2000; // Between two taps, in milliseconds
@@ -73,7 +68,6 @@ function showError(error) {
 }
 
 const engine = new Engine({
-  holdDuration: DOUBLE_TAP / 1000,
   onstate(state) {
     dial.setState({ ...state, playing: state.status !== STOPPED });
     showState(state);
@@ -127,20 +121,57 @@ function showState({ status: newStatus, part: newPart, fill }) {
   $('main').classList.toggle('playing', playing);
   $('stop').hidden = !playing;
   if (kitReady) {
-    $('main-hint').textContent = needsClick ? 'Click the page once to allow the sound' : 'Press to play the intro';
     $('status').textContent = STATUS[status];
     $('count').textContent = status === FILL ? `${fill + 1} of ${beat.parts[part].fills}` : '';
   }
   showGestures();
 }
 
-function holdStepMs() {
-  const bpm = Number($('tempo').value) || (beat ? beat.bpm : 120);
-  return Math.min(HOLD_STEP_MAX, Math.max(HOLD_STEP_MIN, 120000 / (bpm > 0 ? bpm : 120)));
+function tierKind(tier, numParts) {
+  if (tier <= 0)
+    return '';
+
+  if (tier >= numParts)
+    return 'cancel';
+
+  return tier % 2 === 1 ? 'odd' : 'even';
 }
 
-function tierColor(tier) {
-  return tier % 2 === 1 ? 'var(--cymbals)' : 'var(--toms)';
+function computeHoldView(canMove) {
+  const numParts = beat.parts.length;
+  const holding = pressed.has('main') && canMove;
+  const bpm = Number($('tempo').value) || beat.bpm;
+  const heldSec = holding ? Math.max(0, (performance.now() - mainDownTime) / 1000) : 0;
+  const progress = holdProgress(heldSec, bpm, numParts);
+  const tier = holding ? holdTier(progress, numParts) : 0;
+  const sweep = holding ? holdSweep(progress, tier, numParts) : 0;
+  const moves = holding && tier >= 1 && tier < numParts;
+  const cancels = holding && tier >= numParts;
+  const coming = moves ? (part + tier) % numParts : (holding && sweep > 0 ? (part + 1) % numParts : -1);
+
+  let label = 'Start';
+  let hint = needsClick ? 'Click the page once to allow the sound' : 'Press to play the intro';
+  if (cancels) {
+    label = 'Cancel';
+    hint = `Release to stay on ${beat.parts[part].name}`;
+  } else if (moves) {
+    label = `Release for ${beat.parts[coming].name}`;
+    hint = tier + 1 < numParts
+      ? `Keep holding for ${beat.parts[(part + tier + 1) % numParts].name}`
+      : 'Keep holding to cancel';
+  }
+
+  return {
+    tier,
+    sweep,
+    moves,
+    cancels,
+    coming,
+    label,
+    hint,
+    tierAttr: holding ? tierKind(tier, numParts) : '',
+    nextTierAttr: holding && !cancels ? tierKind(tier + 1, numParts) : '',
+  };
 }
 
 // What the main switch does, and which gesture it recognized
@@ -149,76 +180,31 @@ function showGestures() {
     return;
 
   const playing = status !== STOPPED;
-  const numParts = beat.parts.length;
-  const canMove = numParts > 1 && [PLAYING, FILL].includes(status);
-  const holding = pressed.has('main') && canMove;
-  const step = holdStepMs();
-  const heldMs = holding ? Math.max(0, performance.now() - mainDownTime) : 0;
-  const tier = (holding && heldMs + 1e-6 >= HOLD_INITIAL)
-    ? 1 + Math.floor((heldMs - HOLD_INITIAL + 1e-6) / step)
-    : 0;
-  const moves = holding && tier >= 1 && tier < numParts;
-  const cancels = holding && tier >= numParts;
-
-  let coming = -1;
-  let baseBg = (pressed.has('main') && !canMove) ? '#c9d6e2' : 'var(--text)';
-  let sweepBg = 'var(--cymbals)';
-  let sweep = 0;
-
-  if (cancels) {
-    baseBg = '#c9d6e2';
-  } else if (moves) {
-    coming = (part + tier) % numParts;
-    baseBg = tierColor(tier);
-    const nextTier = tier + 1;
-    sweepBg = nextTier >= numParts ? '#c9d6e2' : tierColor(nextTier);
-    const tierStart = HOLD_INITIAL + (tier - 1) * step;
-    const tierFrac = (heldMs - tierStart) / step;
-    if (tierFrac > HOLD_TIER_SETTLE)
-      sweep = Math.min(1, Math.max(0, (tierFrac - HOLD_TIER_SETTLE) / (1 - HOLD_TIER_SETTLE)));
-  } else if (holding && heldMs >= HOLD_DELAY) {
-    coming = (part + 1) % numParts;
-    sweepBg = tierColor(1);
-    sweep = Math.min(1, Math.max(0, (heldMs - HOLD_DELAY) / (HOLD_INITIAL - HOLD_DELAY)));
-  }
+  const canMove = beat.parts.length > 1 && [PLAYING, FILL].includes(status);
+  const view = computeHoldView(canMove);
 
   const mainBtn = $('main');
   mainBtn.classList.toggle('can-move', canMove);
-  mainBtn.style.setProperty('--base-bg', baseBg);
-  mainBtn.style.setProperty('--sweep-bg', sweepBg);
-  mainBtn.style.setProperty('--held', `${(sweep * 100).toFixed(2)}%`);
+  mainBtn.dataset.tier = view.tierAttr;
+  mainBtn.dataset.nextTier = view.nextTierAttr;
+  mainBtn.style.setProperty('--held', `${(view.sweep * 100).toFixed(2)}%`);
 
-  if (cancels) {
-    $('main-label').textContent = 'Cancel';
-    $('main-hint').textContent = `Release to stay on ${beat.parts[part].name}`;
-  } else if (moves) {
-    $('main-label').textContent = `Release for ${beat.parts[coming].name}`;
-    if (tier + 1 < numParts) {
-      const nextComing = (part + tier + 1) % numParts;
-      $('main-hint').textContent = `Keep holding for ${beat.parts[nextComing].name}`;
-    } else {
-      $('main-hint').textContent = 'Keep holding to cancel';
-    }
-  } else {
-    $('main-label').textContent = 'Start';
-    if (kitReady)
-      $('main-hint').textContent = needsClick ? 'Click the page once to allow the sound' : 'Press to play the intro';
-  }
+  $('main-label').textContent = view.label;
+  if (kitReady || view.moves || view.cancels)
+    $('main-hint').textContent = view.hint;
 
-  $('main-label').hidden = playing && !moves && !cancels;
-  $('main-hint').hidden = playing && !moves && !cancels;
-  $('gestures').hidden = !playing || moves || cancels;
-  $('hold').hidden = numParts === 1;
-  $('hold').innerHTML = `<small>Hold</small> ${numParts > 2 ? 'Pick part' : 'Next part'}`;
-  $('break').hidden = !beat.hasBreak;
+  const showPrompt = !playing || view.moves || view.cancels;
+  $('main-label').hidden = !showPrompt;
+  $('main-hint').hidden = !showPrompt;
+  $('gestures').hidden = showPrompt;
   for (const [id, itsStatus] of [['press', FILL], ['hold', NEXT], ['twice', ENDING]])
     $(id).classList.toggle('recognized', status === itsStatus);
 
   for (const [index, item] of [...$('parts').children].entries()) {
     index === part ? item.setAttribute('aria-current', 'true') : item.removeAttribute('aria-current');
-    const isComing = index === coming;
+    const isComing = index === view.coming;
     item.classList.toggle('coming', isComing);
-    item.classList.toggle('tier-even', isComing && tier >= 2 && tier % 2 === 0);
+    item.classList.toggle('tier-even', isComing && view.tier >= 2 && view.tier % 2 === 0);
   }
 }
 
@@ -285,6 +271,9 @@ async function selectBeat(entry) {
   beatText = text;
   $('beat-name').textContent = titleOf(beat);
   $('parts').replaceChildren(...beat.parts.map(({ name }) => Object.assign(document.createElement('li'), { textContent: name })));
+  $('hold').hidden = beat.parts.length === 1;
+  $('hold').lastChild.textContent = beat.parts.length > 2 ? ' Pick part' : ' Next part';
+  $('break').hidden = !beat.hasBreak;
   dial.setBeat(beat.signature, previewOf(JSON.parse(text)));
   setTempo(tempoOf(beat));
   document.querySelector('.tempo').inert = false;
@@ -557,16 +546,16 @@ $('bpm').addEventListener('change', () => {
 $('bpm').addEventListener('focus', () => $('bpm').select());
 $('bpm').addEventListener('keydown', ({ key }) => key === 'Enter' && $('bpm').blur());
 
-// On touch interfaces, tap the tempo readout to type a number or slide to scrub it:
+// Tap/click the tempo readout to type a number, or slide/drag to scrub it:
 // left/down slows down, right/up speeds up, with coarse horizontal and fine vertical sensitivity.
 const tempoValue = document.querySelector('.tempo .value');
 const bpmReadout = document.querySelector('.bpm-readout');
-const SCRUB_THRESHOLD = 8; // px before a touch becomes a slide
+const SCRUB_THRESHOLD = 8; // px before a press becomes a slide
 const SCRUB_COARSE_BPM_PER_PX = 0.45; // horizontal (left/right)
 const SCRUB_FINE_BPM_PER_PX = 0.15; // vertical (down/up)
 let tempoScrub = null;
 bpmReadout.addEventListener('pointerdown', (event) => {
-  if (event.pointerType !== 'touch' || !event.isPrimary)
+  if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0))
     return;
 
   event.preventDefault();
