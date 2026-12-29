@@ -1,5 +1,6 @@
 import io
 import json
+import plistlib
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 import unittest
@@ -60,6 +61,11 @@ class SimulatorSelection(unittest.TestCase):
             devicetypes=[dict(identifier=MINI)],
         )
         self.create = Mock(return_value="created")
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.app = Path(folder.name) / "Batteur.app"
+        self.app.mkdir()
+        (self.app / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "test.dev.batteur"}))
 
     def test_launch_precedes_window(self):
         events = []
@@ -69,7 +75,7 @@ class SimulatorSelection(unittest.TestCase):
             if command == "list":
                 return json.dumps(self.inventory)
 
-        with patch.object(sys, "argv", ["run.sh", "ipad", "--app", "Batteur.app"]), \
+        with patch.object(sys, "argv", ["run.sh", "ipad", "--app", str(self.app)]), \
                 patch("simulator.simctl", side_effect=fake_simctl), \
                 patch("simulator.open_simulator", side_effect=lambda device: events.append(device)), \
                 redirect_stdout(io.StringIO()):
@@ -83,21 +89,21 @@ class SimulatorSelection(unittest.TestCase):
 
     def test_audio_midi_shortcut(self):
         self.devices.append(dict(name="iPhone 13 mini", udid="mini", isAvailable=True, state="Booted"))
-        with patch.object(sys, "argv", ["run.sh", "iphone", "--app", "Batteur.app", "--audio-midi"]), \
+        with patch.object(sys, "argv", ["run.sh", "iphone", "--app", str(self.app), "--audio-midi"]), \
                 patch("simulator.simctl", return_value=json.dumps(self.inventory)) as simctl, \
                 patch("simulator.open_simulator"), redirect_stdout(io.StringIO()):
             main()
         simctl.assert_called_with("launch", "--terminate-running-process", "mini",
-                                  "com.paulfd.batteur", "showAudioMIDI")
+                                  "test.dev.batteur", "showAudioMIDI")
 
     def test_landscape_ipad(self):
         self.devices.append(dict(name="iPad Air 11-inch (M3)", udid="air", isAvailable=True, state="Shutdown"))
-        with patch.object(sys, "argv", ["run.sh", "ipad", "--app", "Batteur.app", "--landscape"]), \
+        with patch.object(sys, "argv", ["run.sh", "ipad", "--app", str(self.app), "--landscape"]), \
                 patch("simulator.simctl", return_value=json.dumps(self.inventory)) as simctl, \
                 patch("simulator.open_simulator"), redirect_stdout(io.StringIO()):
             main()
         simctl.assert_called_with("launch", "--terminate-running-process", "air",
-                                  "com.paulfd.batteur", "landscape")
+                                  "test.dev.batteur", "landscape")
         self.devices[1]["state"] = "Booted"
         self.assertEqual(choose_device("ipad", self.inventory, self.create), "pad")
 

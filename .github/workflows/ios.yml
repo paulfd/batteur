@@ -10,7 +10,7 @@ permissions:
 jobs:
   simulator:
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: ios
@@ -66,3 +66,13 @@ jobs:
           name: Batteur-Screenshots
           path: ios/build/screenshots/*.png
           if-no-files-found: error
+      - name: Check an unsigned Release archive for iOS devices
+        run: |
+          set -eo pipefail
+          ./archive.sh --unsigned 2>&1 | tee "$RUNNER_TEMP/archive.log" || {
+            awk '/error:|^The following build commands failed:/ && count++ < 12 {
+              gsub(/%/, "%25")
+              print "::error::" substr($0, 1, 1000)
+            }' "$RUNNER_TEMP/archive.log"
+            exit 1
+          }

@@ -69,6 +69,60 @@ inkscape ios/App/AppIcon.svg --export-png-color-mode=RGB_8 \
   --export-filename=ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
 ```
 
+## Release archives
+
+The app defaults to `cc.ferrand.batteur.ios`, version 1.0, build 1. Register that
+explicit identifier with your publishing team and use it in App Store Connect.
+A build under the previous ID is a separate installation with its own preferences
+and imported files. Keep the originals in Files if you need to import them again.
+
+While waiting for enrollment, check a device Release build without signing.
+This needs full Xcode on a Mac but no connected device.
+
+```sh
+./ios/archive.sh --unsigned
+```
+
+For a signed archive, add the publishing account in Xcode Settings. Replace
+`YOUR_TEAM_ID` below with its Apple Developer team ID. The command allows Xcode
+to manage provisioning and checks the resulting signature locally. It does
+not upload the build.
+
+```sh
+./ios/archive.sh -DBATTEUR_IOS_TEAM=YOUR_TEAM_ID -DBATTEUR_IOS_VERSION=1.0 -DBATTEUR_IOS_BUILD=1
+```
+
+These settings and any `-DBATTEUR_IOS_BUNDLE_ID=...` development override
+persist in the local CMake cache across builds until changed or reset with
+`--fresh`. Verify the identifier printed by the script before distribution.
+Increment the build number for a replacement upload, e.g.
+`./ios/archive.sh -DBATTEUR_IOS_BUILD=2`. Open the printed `.xcarchive` path
+in Xcode Organizer for validation, the privacy report and distribution.
+The script checks the archive layout, app identity, version, device families,
+icon, privacy manifest, licenses, fonts and kit samples. CI runs the unsigned
+check alongside simulator tests.
+
+### Privacy and distribution review
+
+The [privacy policy](../web/site/ios/privacy.html) and
+[support page](../web/site/ios/support.html) deploy with the web demo.
+Check the public links in **Audio & MIDI → About and credits** after deployment.
+The [manifest](App/PrivacyInfo.xcprivacy) declares no tracking or data collection.
+Review the final archive against Apple's
+[required reasons](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api)
+before submission.
+
+| Category | Reason | Usage |
+| --- | --- | --- |
+| UserDefaults | CA92.1 | Session stores the app's beat, kit and pedal settings. |
+| SystemBootTime | 35F9.1 | Session and Dial use elapsed time for tempo, gestures and animation. |
+| FileTimestamp | C617.1 | KitFiles uses fstat for size and sfizz checks file changes inside the app container. Imported samples are copied before playback. |
+
+Review rights for App Store distribution, particularly whether the store's
+usage restrictions and DRM are compatible with the AVL kit terms. The credits
+and bundled notices document attribution. They cannot establish permission
+for a specific distribution channel.
+
 ## Play and connect
 
 - Pick one of 16 built-in beats from **Beats** or the sidebar. Batteur opens
@@ -159,4 +213,5 @@ of the [Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove)
 by Google LLC under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 The AVL Drumkits Balanced samples are modified versions of Glen MacArthur’s kits
 under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
-The app bundles the engine licenses, kit notice and modification history.
+The app bundles the engine licenses, kit notice, modification history and
+[third-party notices](cmake/Notices.cmake) generated from dependency sources.

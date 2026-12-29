@@ -249,10 +249,17 @@ struct Connections: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("A drummer that follows your foot.").font(.instrument(22, strong: true))
             Text("Batteur by Paul Ferrand and contributors · sfizz by the SFZTools contributors")
+            Link("Privacy policy", destination: URL(string: "https://paulfd.github.io/batteur/ios/privacy.html")!)
+            Link("Support", destination: URL(string: "https://paulfd.github.io/batteur/ios/support.html")!)
             if !session.credit.isEmpty { Text(session.credit) }
             Link("AVL Drumkits by Glen MacArthur · CC BY-SA 3.0",
                  destination: URL(string: "https://creativecommons.org/licenses/by-sa/3.0/")!)
             Text("Balanced editions with adjusted mixes, reduced sample sets and FLAC encoding.")
+            Link("Funk 95 B · Groove MIDI Dataset, Drummer 8 · Google LLC",
+                 destination: URL(string: "https://magenta.tensorflow.org/datasets/groove")!)
+            Text("Adapted for Funk with timing edits, three parts, intro, fills and ending.")
+            Link("Creative Commons Attribution 4.0",
+                 destination: URL(string: "https://creativecommons.org/licenses/by/4.0/")!)
             NavigationLink("Licenses") { Notices() }
         }
     }
@@ -262,7 +269,7 @@ struct Notices: View {
     var body: some View {
         ScrollView {
             ForEach(["Batteur.txt", "sfizz.txt", "kits/README.md", "kits/LICENSE-AVL-Drumkits.txt",
-                     "OFL-instrument-sans.txt"], id: \.self) { file in
+                     "OFL-instrument-sans.txt", "ThirdParty.txt"], id: \.self) { file in
                 if let url = Bundle.main.resourceURL?.appendingPathComponent(file),
                    let notice = try? String(contentsOf: url, encoding: .utf8) {
                     Text(verbatim: notice).font(.footnote).padding()

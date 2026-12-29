@@ -1,0 +1,35 @@
+# Use the license texts from the same checkouts as the code in the app.
+set(notices "Batteur for iOS — third-party notices\n\n")
+macro(append_notice name path)
+    if(EXISTS "${path}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+        file(READ "${path}" license)
+    else()
+        # A development build can use system packages without a CPM checkout.
+        message(WARNING "Missing notice for ${name}. Use the pinned sources for distribution.")
+        set(license "Missing notice for ${name}")
+    endif()
+    string(APPEND notices "\n${name}\n--------------------\n${license}\n")
+endmacro()
+
+append_notice("atomic_queue" "${PROJECT_SOURCE_DIR}/external/atomic_queue/LICENSE")
+append_notice("fmidi" "${PROJECT_SOURCE_DIR}/external/fmidi/LICENSE.md")
+append_notice("JSON for Modern C++" "${CPM_PACKAGE_nlohmann_json_SOURCE_DIR}/LICENSE.MIT")
+append_notice("tl::expected" "${CPM_PACKAGE_expected_SOURCE_DIR}/COPYING")
+append_notice("Abseil" "${CPM_PACKAGE_absl_SOURCE_DIR}/LICENSE")
+append_notice("SIMDe" "${CPM_PACKAGE_SIMDE_SOURCE_DIR}/COPYING")
+append_notice("dr_libs" "${CPM_PACKAGE_dr_libs_SOURCE_DIR}/LICENSE")
+append_notice("libaiff" "${CPM_PACKAGE_libaiff_SOURCE_DIR}/LICENSE")
+append_notice("WavPack" "${CPM_PACKAGE_WavPack_SOURCE_DIR}/license.txt")
+append_notice("pugixml" "${CPM_PACKAGE_pugixml_SOURCE_DIR}/LICENSE.md")
+append_notice("sfizz contributors" "${sfizz_SOURCE_DIR}/AUTHORS.md")
+set(external "${sfizz_SOURCE_DIR}/external")
+foreach(path IN ITEMS atomic_queue/LICENSE cephes/LICENSE.txt cpuid/LICENSE.rst
+        cpuid/platform/LICENSE.rst fmidi/LICENSE.md hiir/license.txt jsl/LICENSE.md
+        kiss_fft/COPYING mda/LICENSE spline/LICENSE st_audiofile/LICENSE.md
+        st_audiofile/thirdparty/stb_vorbis/LICENSE tunings/LICENSE.md)
+    get_filename_component(component "${path}" DIRECTORY)
+    append_notice("sfizz / ${component}" "${external}/${path}")
+endforeach()
+string(APPEND notices "\nsfizz / ThreadPool.h — zlib license\n")
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ThirdParty.txt" CONTENT "@notices@" @ONLY)

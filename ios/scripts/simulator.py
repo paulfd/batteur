@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import plistlib
 from pathlib import Path
 import subprocess
 import sys
@@ -92,6 +93,7 @@ def main():
     if not args.no_build and not args.app:
         subprocess.run(["./build.sh"], check=True)
     app = args.app or simulator_app(Path("build"))
+    bundle_id = plistlib.loads((app / "Info.plist").read_bytes())["CFBundleIdentifier"]
     launched = json.loads(simctl("list", "devices", "available", "-j", capture=True))
     name = next(d["name"] for entries in launched["devices"].values()
                 for d in entries if d["udid"] == device)
@@ -102,13 +104,13 @@ def main():
     launch_args = ["showAudioMIDI"] if args.audio_midi else []
     if args.landscape:
         launch_args.append("landscape")
-    simctl("launch", "--terminate-running-process", device, "com.paulfd.batteur", *launch_args)
+    simctl("launch", "--terminate-running-process", device, bundle_id, *launch_args)
     if not args.screenshot:
         open_simulator(device)
     else:
         time.sleep(5)
         simctl("io", device, "screenshot", str(args.screenshot))
-        simctl("terminate", device, "com.paulfd.batteur")
+        simctl("terminate", device, bundle_id)
         was_running = any(d["udid"] == device and d["state"] == "Booted"
                           for devices in inventory["devices"].values() for d in devices)
         if not was_running:

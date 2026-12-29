@@ -22,30 +22,46 @@ def verify(destination, prefix):
         if prefix:
             info = plistlib.loads(archive.read(prefix + "Info.plist"))
             primary = info.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {})
-            if primary.get("CFBundleIconName") != "AppIcon" or not archive.read(prefix + "Assets.car"):
+            if primary.get("CFBundleIconName") != "AppIcon":
                 raise ValueError("Missing compiled Batteur app icon")
             executable = archive.getinfo(prefix + "Batteur")
             if not executable.external_attr >> 16 & stat.S_IXUSR:
                 raise ValueError("Archived simulator executable lost its execute bit")
-        kits = prefix + "kits/"
-        for notice in ("LICENSE-AVL-Drumkits.txt", "README.md"):
-            if not archive.read(kits + notice):
-                raise ValueError(f"Empty kit notice: {notice}")
+        verify_resources(lambda path: archive.read(prefix + path), destination.name, bool(prefix))
 
-        # These four Balanced instruments use one default_path per SFZ.
-        for name in ("Black_Pearl", "Red_Zeppelin", "Blonde_Bop", "Buskman"):
-            base = f"Tiny_{name}"
-            sfz = archive.read(kits + base + "_Balanced.sfz").decode()
-            folder = re.search(r"default_path=(\S+)", sfz)
-            samples = set(re.findall(r"sample=(.+?\.flac)", sfz))
-            if not folder or folder[1] != base + "/" or not samples:
-                raise ValueError(f"Invalid instrument or sample path for {base}")
-            for sample in samples:
-                path = kits + folder[1] + sample
-                # Reading through EOF also checks the ZIP entry's CRC.
-                if not archive.read(path).startswith(b"fLaC"):
-                    raise ValueError(f"Invalid FLAC file: {path}")
-            print(f"{destination.name}: verified {base} and {len(samples)} samples")
+
+def verify_resources(read, product, app=True):
+    if app:
+        for resource in ("InstrumentSans-Regular.ttf", "InstrumentSans-SemiBold.ttf",
+                         "OFL-instrument-sans.txt", "Batteur.txt", "sfizz.txt", "Assets.car"):
+            if not read(resource):
+                raise ValueError(f"Empty app resource: {resource}")
+        notices = read("ThirdParty.txt").decode()
+        if "Missing notice for" in notices or "sfizz / st_audiofile" not in notices:
+            raise ValueError("Incomplete third-party notices")
+        manifest = plistlib.loads(read("PrivacyInfo.xcprivacy"))
+        source = Path(__file__).resolve().parents[1] / "App/PrivacyInfo.xcprivacy"
+        if manifest != plistlib.loads(source.read_bytes()):
+            raise ValueError("The bundled privacy manifest differs from the app source")
+    kits = "kits/"
+    for notice in ("LICENSE-AVL-Drumkits.txt", "README.md"):
+        if not read(kits + notice):
+            raise ValueError(f"Empty kit notice: {notice}")
+
+    # These four Balanced instruments use one default_path per SFZ.
+    for name in ("Black_Pearl", "Red_Zeppelin", "Blonde_Bop", "Buskman"):
+        base = f"Tiny_{name}"
+        sfz = read(kits + base + "_Balanced.sfz").decode()
+        folder = re.search(r"default_path=(\S+)", sfz)
+        samples = set(re.findall(r"sample=(.+?\.flac)", sfz))
+        if not folder or folder[1] != base + "/" or not samples:
+            raise ValueError(f"Invalid instrument or sample path for {base}")
+        for sample in samples:
+            path = kits + folder[1] + sample
+            # Reading through EOF also checks the ZIP entry's CRC.
+            if not read(path).startswith(b"fLaC"):
+                raise ValueError(f"Invalid FLAC file: {path}")
+        print(f"{product}: verified {base} and {len(samples)} samples")
 
 
 def simulator_app(build):

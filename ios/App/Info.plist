@@ -6,14 +6,14 @@
   <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
   <key>CFBundleName</key><string>Batteur</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+  <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
   <key>NSBluetoothAlwaysUsageDescription</key>
   <string>Connect a Bluetooth MIDI pedal, controller or sound module to Batteur.</string>
   <key>UTImportedTypeDeclarations</key>
   <array>
     <dict>
-      <key>UTTypeIdentifier</key><string>com.paulfd.batteur.sfz</string>
+      <key>UTTypeIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER).sfz</string>
       <key>UTTypeDescription</key><string>SFZ instrument</string>
       <key>UTTypeConformsTo</key><array><string>public.data</string></array>
       <key>UTTypeTagSpecification</key>
