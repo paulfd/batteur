@@ -2,6 +2,7 @@
 
 import { Dial } from './dial.js';
 import { Engine } from './engine.js';
+import { holdProgress, holdSweep, holdTier } from './hold.js';
 import { MidiInput, describe } from './midi.js';
 
 const FIRST_BEAT = 'Rock Driving.json';
@@ -13,7 +14,6 @@ const KITS = {
 };
 const STATUS = ['Ready', 'Intro', 'Playing', 'Fill', 'Moving on', 'Ending'];
 const [STOPPED, , PLAYING, FILL, NEXT, ENDING] = STATUS.keys();
-const HOLD = 750; // To move to the next part, in milliseconds, as in the LV2 plug-in
 const CONTROLS = { main: 'Main switch', accent: 'Accent switch', break: 'Break switch', tap: 'Tap tempo' };
 const KEYS = { Space: 'main', KeyA: 'accent', KeyB: 'break', KeyT: 'tap' };
 const LONGEST_TAP = 2000; // Between two taps, in milliseconds
@@ -54,7 +54,8 @@ let beat; // The entry of the current beat in the index
 let beatText; // Its content
 let status = STOPPED;
 let part = 0;
-let heldEnough = false; // Releasing the main switch moves to the next part
+let mainDownTime = 0;
+let holdFrame = 0;
 let chosenTempo = null; // By the visitor, until another beat is chosen while stopped
 let kitReady = false; // The first one is there
 let audioReady = false; // The engine has a kit and the current beat, and it runs
@@ -66,9 +67,7 @@ function showError(error) {
   $('error').hidden = false;
 }
 
-$('main').style.setProperty('--hold', `${HOLD}ms`);
 const engine = new Engine({
-  holdDuration: HOLD / 1000,
   onstate(state) {
     dial.setState({ ...state, playing: state.status !== STOPPED });
     showState(state);
@@ -122,11 +121,57 @@ function showState({ status: newStatus, part: newPart, fill }) {
   $('main').classList.toggle('playing', playing);
   $('stop').hidden = !playing;
   if (kitReady) {
-    $('main-hint').textContent = needsClick ? 'Click the page once to allow the sound' : 'Press to play the intro';
     $('status').textContent = STATUS[status];
     $('count').textContent = status === FILL ? `${fill + 1} of ${beat.parts[part].fills}` : '';
   }
   showGestures();
+}
+
+function tierKind(tier, numParts) {
+  if (tier <= 0)
+    return '';
+
+  if (tier >= numParts)
+    return 'cancel';
+
+  return tier % 2 === 1 ? 'odd' : 'even';
+}
+
+function computeHoldView(canMove) {
+  const numParts = beat.parts.length;
+  const holding = pressed.has('main') && canMove;
+  const bpm = Number($('tempo').value) || beat.bpm;
+  const heldSec = holding ? Math.max(0, (performance.now() - mainDownTime) / 1000) : 0;
+  const progress = holdProgress(heldSec, bpm, numParts);
+  const tier = holding ? holdTier(progress, numParts) : 0;
+  const sweep = holding ? holdSweep(progress, tier, numParts) : 0;
+  const moves = holding && tier >= 1 && tier < numParts;
+  const cancels = holding && tier >= numParts;
+  const coming = moves ? (part + tier) % numParts : (holding && sweep > 0 ? (part + 1) % numParts : -1);
+
+  let label = 'Start';
+  let hint = needsClick ? 'Click the page once to allow the sound' : 'Press to play the intro';
+  if (cancels) {
+    label = 'Cancel';
+    hint = `Release to stay on ${beat.parts[part].name}`;
+  } else if (moves) {
+    label = `Release for ${beat.parts[coming].name}`;
+    hint = tier + 1 < numParts
+      ? `Keep holding for ${beat.parts[(part + tier + 1) % numParts].name}`
+      : 'Keep holding to cancel';
+  }
+
+  return {
+    tier,
+    sweep,
+    moves,
+    cancels,
+    coming,
+    label,
+    hint,
+    tierAttr: holding ? tierKind(tier, numParts) : '',
+    nextTierAttr: holding && !cancels ? tierKind(tier + 1, numParts) : '',
+  };
 }
 
 // What the main switch does, and which gesture it recognized
@@ -135,22 +180,31 @@ function showGestures() {
     return;
 
   const playing = status !== STOPPED;
-  const nextPart = (part + 1) % beat.parts.length;
   const canMove = beat.parts.length > 1 && [PLAYING, FILL].includes(status);
-  const moves = heldEnough && canMove;
-  $('main').classList.toggle('can-move', canMove);
-  $('main-label').textContent = moves ? `Release for ${beat.parts[nextPart].name}` : 'Start';
-  $('main-label').hidden = playing && !moves;
-  $('main-hint').hidden = playing;
-  $('gestures').hidden = !playing || moves;
-  $('hold').hidden = beat.parts.length === 1;
-  $('break').hidden = !beat.hasBreak;
+  const view = computeHoldView(canMove);
+
+  const mainBtn = $('main');
+  mainBtn.classList.toggle('can-move', canMove);
+  mainBtn.dataset.tier = view.tierAttr;
+  mainBtn.dataset.nextTier = view.nextTierAttr;
+  mainBtn.style.setProperty('--held', `${(view.sweep * 100).toFixed(2)}%`);
+
+  $('main-label').textContent = view.label;
+  if (kitReady || view.moves || view.cancels)
+    $('main-hint').textContent = view.hint;
+
+  const showPrompt = !playing || view.moves || view.cancels;
+  $('main-label').hidden = !showPrompt;
+  $('main-hint').hidden = !showPrompt;
+  $('gestures').hidden = showPrompt;
   for (const [id, itsStatus] of [['press', FILL], ['hold', NEXT], ['twice', ENDING]])
     $(id).classList.toggle('recognized', status === itsStatus);
 
   for (const [index, item] of [...$('parts').children].entries()) {
     index === part ? item.setAttribute('aria-current', 'true') : item.removeAttribute('aria-current');
-    item.classList.toggle('coming', pressed.has('main') && canMove && index === nextPart);
+    const isComing = index === view.coming;
+    item.classList.toggle('coming', isComing);
+    item.classList.toggle('tier-even', isComing && view.tier >= 2 && view.tier % 2 === 0);
   }
 }
 
@@ -217,6 +271,9 @@ async function selectBeat(entry) {
   beatText = text;
   $('beat-name').textContent = titleOf(beat);
   $('parts').replaceChildren(...beat.parts.map(({ name }) => Object.assign(document.createElement('li'), { textContent: name })));
+  $('hold').hidden = beat.parts.length === 1;
+  $('hold').lastChild.textContent = beat.parts.length > 2 ? ' Pick part' : ' Next part';
+  $('break').hidden = !beat.hasBreak;
   dial.setBeat(beat.signature, previewOf(JSON.parse(text)));
   setTempo(tempoOf(beat));
   document.querySelector('.tempo').inert = false;
@@ -303,7 +360,15 @@ const pressed = new Set();
 const early = new Set(); // Pressed before the audio was ready, and not released yet
 const waiting = new Set(); // To play when the audio is ready
 
-let holdTimer;
+function tickHold() {
+  holdFrame = 0;
+  if (!pressed.has('main'))
+    return;
+
+  showGestures();
+  holdFrame = requestAnimationFrame(tickHold);
+}
+
 function onSwitch(control, down, time) {
   if (down && control === 'break' && !beat?.hasBreak)
     return;
@@ -321,13 +386,11 @@ function onSwitch(control, down, time) {
   }
 
   if (control === 'main') {
-    clearTimeout(holdTimer);
-    heldEnough = false;
+    cancelAnimationFrame(holdFrame);
+    holdFrame = 0;
     if (down) {
-      holdTimer = setTimeout(() => {
-        heldEnough = true;
-        showGestures();
-      }, HOLD);
+      mainDownTime = performance.now();
+      holdFrame = requestAnimationFrame(tickHold);
     }
     showGestures();
   }
@@ -395,7 +458,7 @@ function releaseFocus({ target }) {
   if (withPointer && !target.closest('dialog, .panel.open'))
     document.activeElement?.blur();
 }
-addEventListener('click', (event) => event.target.closest('select, #bpm') || releaseFocus(event));
+addEventListener('click', (event) => event.target.closest('select, #bpm, .bpm-readout') || releaseFocus(event));
 addEventListener('change', releaseFocus);
 
 // The keys act on the switches from anywhere, but keep working in the controls
@@ -482,6 +545,78 @@ $('bpm').addEventListener('change', () => {
 });
 $('bpm').addEventListener('focus', () => $('bpm').select());
 $('bpm').addEventListener('keydown', ({ key }) => key === 'Enter' && $('bpm').blur());
+
+// Tap/click the tempo readout to type a number, or slide/drag to scrub it:
+// left/down slows down, right/up speeds up, with coarse horizontal and fine vertical sensitivity.
+const tempoValue = document.querySelector('.tempo .value');
+const bpmReadout = document.querySelector('.bpm-readout');
+const SCRUB_THRESHOLD = 8; // px before a press becomes a slide
+const SCRUB_COARSE_BPM_PER_PX = 0.45; // horizontal (left/right)
+const SCRUB_FINE_BPM_PER_PX = 0.15; // vertical (down/up)
+let tempoScrub = null;
+bpmReadout.addEventListener('pointerdown', (event) => {
+  if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0))
+    return;
+
+  event.preventDefault();
+  try {
+    bpmReadout.setPointerCapture?.(event.pointerId);
+  } catch {
+    // Synthetic pointer events have no active pointer capture
+  }
+  tempoScrub = {
+    id: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    lastX: event.clientX,
+    lastY: event.clientY,
+    bpm: Number($('tempo').value),
+    dragging: false,
+  };
+});
+bpmReadout.addEventListener('pointermove', (event) => {
+  if (!tempoScrub || event.pointerId !== tempoScrub.id)
+    return;
+
+  if (!tempoScrub.dragging) {
+    if (Math.hypot(event.clientX - tempoScrub.startX, event.clientY - tempoScrub.startY) < SCRUB_THRESHOLD)
+      return;
+
+    tempoScrub.dragging = true;
+    tempoValue.classList.add('scrubbing');
+    bpmReadout.classList.add('scrubbing');
+    $('bpm').blur();
+  }
+
+  const dx = event.clientX - tempoScrub.lastX;
+  const dy = tempoScrub.lastY - event.clientY; // up is faster, down is slower
+  tempoScrub.lastX = event.clientX;
+  tempoScrub.lastY = event.clientY;
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  const deltaX = ay > ax * 2 ? 0 : dx * SCRUB_COARSE_BPM_PER_PX;
+  const deltaY = ax > ay * 2 ? 0 : dy * SCRUB_FINE_BPM_PER_PX;
+  const { min, max } = $('tempo');
+  tempoScrub.bpm = Math.min(Math.max(tempoScrub.bpm + deltaX + deltaY, Number(min)), Number(max));
+  changeTempo(tempoScrub.bpm);
+});
+function endTempoScrub(event, cancelled) {
+  if (!tempoScrub || event.pointerId !== tempoScrub.id)
+    return;
+
+  const wasDragging = tempoScrub.dragging;
+  tempoScrub = null;
+  tempoValue.classList.remove('scrubbing');
+  bpmReadout.classList.remove('scrubbing');
+  if (!wasDragging && !cancelled) {
+    $('bpm').focus();
+    $('bpm').select();
+  }
+}
+bpmReadout.addEventListener('pointerup', (event) => endTempoScrub(event, false));
+bpmReadout.addEventListener('pointercancel', (event) => endTempoScrub(event, true));
+bpmReadout.addEventListener('lostpointercapture', (event) => endTempoScrub(event, true));
+
 $('volume').addEventListener('input', () => engine.setVolume(Number($('volume').value)));
 $('volume').addEventListener('change', () => remember({ volume: Number($('volume').value) }));
 
