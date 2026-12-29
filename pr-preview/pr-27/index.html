@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>batteur, a drummer under your foot</title>
+  <meta name="description" content="Play with batteur in your browser: a backing drummer that follows a single switch.">
+  <meta name="theme-color" content="#12263a">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <header>
+    <div class="title">
+      <h1>batteur</h1>
+      <p>A drummer that follows your foot.<br><a href="https://github.com/paulfd/batteur">Get the plugin</a><br><button class="link opens-about" type="button">About and credits</button></p>
+    </div>
+    <!-- Small screens only show one of the panels at a time -->
+    <button class="outline opens-panel" type="button" aria-controls="beats-panel" aria-expanded="false">Beats</button>
+    <button class="outline opens-panel" type="button" aria-controls="sound-panel" aria-expanded="false">Sound</button>
+    <button id="connect" class="outline" type="button"><i id="midi-light" class="light" hidden></i><span id="connect-label"><span class="wide">Connect </span>MIDI</span></button>
+  </header>
+
+  <main>
+    <section class="now" aria-label="Now">
+      <div class="beat"><h2 id="beat-name">&nbsp;</h2><p id="beat-next" role="status"></p></div>
+      <ol id="parts" aria-label="Parts"></ol>
+      <div class="tempo" inert>
+        <span class="value">
+          <button id="slower" class="step" type="button" aria-label="Slower">−</button>
+          <span class="bpm-readout">
+            <svg class="quarter" viewBox="0 0 12 24" role="img" aria-label="Quarter notes per minute"><ellipse cx="4.5" cy="19" rx="4" ry="3" transform="rotate(-20 4.5 19)"/><path d="M7.5 18V3"/></svg>
+            <input id="bpm" type="number" inputmode="numeric" min="20" max="300" value="120" aria-label="Quarter notes per minute">
+          </span>
+          <button id="quicker" class="step" type="button" aria-label="Faster">+</button>
+        </span>
+        <button id="reset-tempo" class="unused" type="button" aria-label="Back to the tempo of the beat">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v5h5M5.500 10a7.500 7.500 0 1 1-1 4"/></svg>
+        </button>
+        <button id="tap" class="outline" type="button" title="Tap once per number of the dial">Tap <kbd>T</kbd></button>
+        <input id="tempo" type="range" aria-label="Tempo" min="20" max="300" step="1" value="120">
+      </div>
+    </section>
+
+    <div class="dial">
+      <canvas id="dial" aria-hidden="true"></canvas>
+      <p class="center"><strong id="status" role="status">Loading</strong><span id="count"></span></p>
+    </div>
+    <button id="stop" class="outline" type="button" hidden>Stop <kbd>Esc</kbd></button>
+
+    <section id="beats-panel" class="panel" aria-label="Beats">
+      <div class="panel-title"><h2>Beats</h2><span class="unit">bpm</span><button class="outline closes-panel" type="button">Close</button></div>
+      <div id="beats" class="beats"></div>
+    </section>
+
+    <section id="sound-panel" class="panel sound" aria-label="Sound">
+      <div class="panel-title"><h2>Sound</h2><button class="outline closes-panel" type="button">Close</button></div>
+      <div>
+        <label for="volume">Volume</label>
+        <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8">
+      </div>
+      <div>
+        <label for="kit">Drum kit</label>
+        <select id="kit" autocomplete="off"></select>
+        <output id="kit-progress" class="kit-progress" for="kit"></output>
+      </div>
+      <button class="link opens-about" type="button">About and credits</button>
+    </section>
+
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <div class="switches">
+      <button id="main" type="button" aria-describedby="main-hint"><span id="main-label">Start</span><small id="main-hint">Loading the drums</small><kbd>Space</kbd>
+        <span id="gestures" class="gestures" hidden>
+          <span id="press"><small>Press</small> Fill</span>
+          <span id="hold"><small>Hold</small> Next part</span>
+          <span id="twice"><small>Press twice</small> End</span>
+        </span>
+      </button>
+      <button id="accent" type="button"><span>Accent</span><small>Play a crash on top</small><kbd>A</kbd></button>
+      <button id="break" type="button" hidden><span>Break</span><small>Play the break</small><kbd>B</kbd></button>
+    </div>
+  </main>
+
+  <dialog id="midi" aria-labelledby="midi-title">
+    <h2 id="midi-title">MIDI pedal</h2>
+    <p id="midi-hint">Allow the access to your MIDI devices to press the switches with a pedal or a keyboard.</p>
+    <div id="midi-panel" hidden>
+      <label class="device">Input <select id="device"></select></label>
+      <table>
+        <tbody id="mappings"></tbody>
+      </table>
+      <p id="midi-message" role="status">Waiting for a message.</p>
+      <p>To hold the switch, the pedal has to send a message when you release it too. Set it to “momentary” if it has the choice.</p>
+    </div>
+    <form method="dialog"><button class="outline">Close</button></form>
+  </dialog>
+
+  <dialog id="about" aria-labelledby="about-title">
+    <h2 id="about-title">A drummer that follows your foot</h2>
+    <p>Pick a beat, press the switch, and play along: it brings the fills, the changes and the ending when you ask.</p>
+    <p><a href="https://github.com/paulfd/batteur">Get the library and the LV2 plug-in</a></p>
+    <p>Drums: AVL Drumkits Balanced, made from the <a href="http://www.bandshed.net/avldrumkits/">AVL Drumkits</a> by Glen MacArthur, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>, played by <a href="https://sfz.tools/sfizz/">sfizz</a>.</p>
+    <p id="beat-credit"></p>
+    <form method="dialog"><button class="outline">Close</button></form>
+  </dialog>
+</body>
+</html>
