@@ -1,50 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-500 -500 1000 1000">
   <title>Batteur</title>
+  <defs>
+    <linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="0" y1="-305" x2="248" y2="-167">
+      <stop stop-color="#b3d8ff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#b3d8ff" stop-opacity=".45"/>
+    </linearGradient>
+  </defs>
   <rect x="-500" y="-500" width="1000" height="1000" fill="#12263a"/>
-  <g opacity=".60">
-    <!-- Dial.swift uses radii relative to half the available width. -->
-    <g fill="none" stroke="#23415c" stroke-width="40">
-      <circle r="392.5"/>
-      <circle r="340"/>
-      <circle r="287.5"/>
-      <circle r="235"/>
-      <circle r="182.5"/>
-    </g>
-    <g stroke="#eef3f7" stroke-width="10">
-      <path d="M0 -458v28 M458 0h-28 M0 458v-28 M-458 0h28"/>
-    </g>
-    <g stroke="#5b7590" stroke-width="5">
-      <path transform="rotate(22.5)" d="M0 -448v15 M448 0h-15 M0 448v-15 M-448 0h15"/>
-      <path transform="rotate(-22.5)" d="M0 -448v15 M448 0h-15 M0 448v-15 M-448 0h15"/>
-    </g>
-    <!-- Rotate the hits around the origin so they stay on their instrument tracks. -->
-    <g fill="#8ab8ff">
-      <circle cy="-340" r="18"/>
-      <circle cy="-340" r="18" transform="rotate(90)"/>
-      <circle cy="-340" r="18" transform="rotate(180)"/>
-      <circle cy="-340" r="18" transform="rotate(270)"/>
-      <g opacity=".82" transform="rotate(45)">
-        <circle cy="-340" r="15"/>
-        <circle cy="-340" r="15" transform="rotate(90)"/>
-        <circle cy="-340" r="15" transform="rotate(180)"/>
-        <circle cy="-340" r="15" transform="rotate(270)"/>
-      </g>
-    </g>
-    <g fill="#eef3f7">
-      <circle cx="-235" r="19"/>
-      <circle cx="235" r="19"/>
-    </g>
-    <g fill="#ff7a59">
-      <circle cy="-182.5" r="14"/>
-      <g opacity=".86">
-        <circle cy="-182.5" r="14" transform="rotate(180)"/>
-      </g>
-    </g>
+  <!-- The five drum tracks and four counts of the live dial. -->
+  <g fill="none" stroke="#264965" stroke-width="38">
+    <circle r="392.5"/>
+    <circle r="340"/>
+    <circle r="287.5"/>
+    <circle r="235"/>
+    <circle r="182.5"/>
   </g>
-  <!-- Capital B from Instrument Sans SemiBold, outlined for portable rendering. -->
-  <path fill="#eef3f7" stroke="#eef3f7" stroke-width="12" fill-rule="evenodd" transform="translate(8 0) scale(.77 -.77) translate(-337 -360)"
-        d="M62 0 V720 H378 Q475 720 533.5 671.5 T592 540 Q592 481 560.5 439.5 T479 380
-           Q537 362 574.5 313 T612 195 Q612 136 584.5 92 T507.5 24 T391 0 Z
-           M354 624 H192 V425 H350 Q404 425 433 451 T462 526 Q462 624 354 624 Z
-           M359 329 H192 V96 H365 Q420 96 450 126.5 T480 210 Q480 265 448 297 T359 329 Z"/>
+  <path stroke="#eef3f7" stroke-width="16" d="M0 -462v34 M462 0h-34 M0 462v-34 M-462 0h34"/>
+  <!-- The fading sector ends at the leading edge of the playhead. -->
+  <path fill="url(#tail)" d="M0 -411.5 A411.5 411.5 0 0 1 342.135 -228.641
+    L135.943 -90.836 A163.5 163.5 0 0 0 0 -163.5 Z"/>
+  <g fill="#8ab8ff">
+    <circle cy="-340" r="36"/>
+    <circle cy="-340" r="29" transform="rotate(90)"/>
+    <circle cy="-340" r="34" transform="rotate(135)"/>
+    <circle cy="-340" r="29" transform="rotate(225)"/>
+    <circle cy="-340" r="33" transform="rotate(315)"/>
+  </g>
+  <g fill="#eef3f7">
+    <circle cx="-235" r="37"/>
+    <circle cx="235" r="37"/>
+  </g>
+  <g fill="#ff7a59">
+    <circle cy="-182.5" r="41"/>
+    <circle cy="182.5" r="38"/>
+    <circle cy="182.5" r="30" transform="rotate(45)"/>
+  </g>
+  <path transform="rotate(56.25)" stroke="#f8fbff" stroke-width="23" d="M0 -426 V-151"/>
 </svg>
