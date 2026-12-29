@@ -500,6 +500,46 @@ test('sets the tempo with the buttons and the keyboard', () => open(async (page)
   assert.equal(await bpm.inputValue(), '300');
 }));
 
+test('scrubs the tempo with a touch slide, coarse horizontally and fine vertically', () => open(async (page) => {
+  const bpm = () => page.locator('#bpm').inputValue().then(Number);
+  const scrub = (dx, dy) => page.evaluate(([mx, my]) => {
+    const el = document.querySelector('.bpm-readout');
+    const r = el.getBoundingClientRect();
+    const x0 = r.left + r.width / 2;
+    const y0 = r.top + r.height / 2;
+    const fire = (type, clientX, clientY) => el.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', isPrimary: true, clientX, clientY,
+    }));
+    fire('pointerdown', x0, y0);
+    if (mx || my) {
+      fire('pointermove', x0 + mx / 2, y0 + my / 2);
+      fire('pointermove', x0 + mx, y0 + my);
+    }
+    fire('pointerup', x0 + mx, y0 + my);
+  }, [dx, dy]);
+
+  const start = await bpm();
+  await scrub(80, 0); // Right -> up (coarse)
+  const afterRight = await bpm();
+  assert.ok(afterRight > start + 25, `expected coarse increase, got ${start} -> ${afterRight}`);
+
+  await scrub(-80, 0); // Left -> down (coarse)
+  const afterLeft = await bpm();
+  assert.equal(afterLeft, start);
+
+  await scrub(0, -80); // Up -> up (fine)
+  const afterUp = await bpm();
+  assert.ok(afterUp > start && afterUp - start < afterRight - start,
+    `expected fine increase smaller than coarse, got +${afterUp - start} vs +${afterRight - start}`);
+
+  await scrub(0, 80); // Down -> down (fine)
+  assert.equal(await bpm(), start);
+
+  // Quick tap without sliding focuses the BPM input
+  await scrub(0, 0);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'bpm');
+}, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
+
 test('keeps the tempo of the visitor for the other beats while it plays', () => open(async (page) => {
   const bpm = () => page.locator('#bpm').inputValue();
   const choose = async (name) => {
