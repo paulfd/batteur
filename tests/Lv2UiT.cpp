@@ -75,7 +75,7 @@ TEST_CASE("Lv2UiBridge round-trips state, beat info, hits, actions, and touch wi
 
     // Activate UI, load a bundled beat, and request snapshot -> chunked BeatInfo reassembly + BeatStatus
     bridge.setUiActive(true);
-    bridge.loadBundledBeat("Rock Driving.json");
+    bridge.loadBundledBeat("Rock.json");
     bridge.requestSnapshot();
     REQUIRE(!ctx.pendingAtoms.empty());
     pump(12, 1024);
@@ -83,7 +83,7 @@ TEST_CASE("Lv2UiBridge round-trips state, beat info, hits, actions, and touch wi
     REQUIRE(bridge.beatInfo() != nullptr);
     REQUIRE(!bridge.beatInfo()->parts.empty());
     REQUIRE(!bridge.beatStatus().idOrPath.empty());
-    REQUIRE(bridge.bundledBeats().size() >= 40);
+    REQUIRE(bridge.bundledBeats().size() >= 16);
 
     // Begin/end edit emit LV2UI_Touch notifications and update control port
     bridge.beginEdit(batteur::plugin::ParamId::Tempo);

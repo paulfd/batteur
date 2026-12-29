@@ -85,11 +85,11 @@ test('follows the gestures on the main switch', () => open(async (page) => {
   await faster(page);
   await status(page, 'Playing');
   assert.ok(await page.evaluate(() => window.peak()) > 0.01);
-  await partIs(page, 'Ride');
+  await partIs(page, 'Cross-stick');
 
   await main.click();
   await status(page, 'Fill');
-  await count(page, '1 of 6');
+  await count(page, '1 of 2');
   await page.locator('#press.recognized').waitFor();
   await status(page, 'Playing');
 
@@ -107,45 +107,45 @@ test('follows the gestures on the main switch', () => open(async (page) => {
     const hint = document.getElementById('main-hint');
     const coming = document.querySelector('#parts .coming');
     return !label.hidden
-      && label.textContent === 'Release for Ride 2'
-      && hint.textContent === 'Keep holding for Hats'
-      && coming?.textContent === 'Ride 2';
+      && label.textContent === 'Release for Hats'
+      && hint.textContent === 'Keep holding for Ride'
+      && coming?.textContent === 'Hats';
   });
   await page.waitForTimeout(80);
   await page.mouse.up();
   await status(page, 'Moving on');
   await page.locator('#hold.recognized').waitFor();
-  await partIs(page, 'Ride 2');
+  await partIs(page, 'Hats');
   await status(page, 'Playing');
 
-  // Tier 2 hold skips directly over Hats to Hats 2
+  // Tier 2 hold skips directly over Ride to Cross-stick
   await page.waitForTimeout(800);
   await main.hover();
   await page.mouse.down();
   await page.waitForFunction(() => {
     const label = document.getElementById('main-label');
     const coming = document.querySelector('#parts .coming.tier-even');
-    return !label.hidden && label.textContent === 'Release for Hats 2' && coming?.textContent === 'Hats 2';
+    return !label.hidden && label.textContent === 'Release for Cross-stick' && coming?.textContent === 'Cross-stick';
   });
   await page.waitForTimeout(80);
   await page.mouse.up();
   await status(page, 'Moving on');
-  await partIs(page, 'Hats 2');
+  await partIs(page, 'Cross-stick');
   await status(page, 'Playing');
 
-  // Holding all the way to the cancel tier stays on Hats 2
+  // Holding all the way to the cancel tier stays on Cross-stick
   await page.waitForTimeout(800);
   await main.hover();
   await page.mouse.down();
   await page.waitForFunction(() => {
     const label = document.getElementById('main-label');
     const hint = document.getElementById('main-hint');
-    return !label.hidden && label.textContent === 'Cancel' && hint.textContent === 'Release to stay on Hats 2';
+    return !label.hidden && label.textContent === 'Cancel' && hint.textContent === 'Release to stay on Cross-stick';
   });
   await page.waitForTimeout(80);
   await page.mouse.up();
   await status(page, 'Playing');
-  await partIs(page, 'Hats 2');
+  await partIs(page, 'Cross-stick');
 
   await main.dblclick();
   await status(page, 'Ending');
@@ -177,13 +177,29 @@ test('stops the sound at once, with the button and with Escape', () => open(asyn
 }));
 
 test('plays a fill when the beat has no other part', () => open(async (page) => {
-  await page.getByRole('button', { name: 'Rock Straight' }).click();
+  await page.getByRole('button', { name: 'Rock Ballad' }).click();
   await page.locator('#main').click();
   await faster(page);
   await status(page, 'Playing');
   await page.locator('#hold').waitFor({ state: 'hidden' });
   await page.locator('#main').click({ delay: 900 });
   await status(page, 'Fill');
+}, {}, async (page) => {
+  await page.route('**/beats/index.json', async (route) => {
+    const response = await route.fetch();
+    const beats = await response.json();
+    const target = beats.find(({ file }) => file === 'Rock Ballad.json');
+    if (target)
+      target.parts = [target.parts[0]];
+
+    await route.fulfill({ response, json: beats });
+  });
+  await page.route('**/beats/Rock%20Ballad.json', async (route) => {
+    const response = await route.fetch();
+    const beat = await response.json();
+    beat.parts = [beat.parts[0]];
+    await route.fulfill({ response, json: beat });
+  });
 }));
 
 test('keeps the screen on while it plays', () => open(async (page) => {
@@ -264,8 +280,8 @@ test('keeps the space bar for the main switch after a click elsewhere', () => op
   await status(page, 'Playing');
   const clicks = [
     async () => {
-      await page.getByRole('button', { name: 'Rock Half-Time' }).click();
-      await page.locator('#beat-name', { hasText: 'Rock Half-Time' }).waitFor();
+      await page.getByRole('button', { name: 'Rock Ballad' }).click();
+      await page.locator('#beat-name', { hasText: 'Rock Ballad' }).waitFor();
     },
     () => page.locator('#tap').click(),
     () => page.locator('#accent').click(),
@@ -404,8 +420,8 @@ test('taps the tempo, with a key and with MIDI', () => open(async (page) => {
   await page.locator('#midi').getByRole('button', { name: 'Close' }).click();
 
   // Along with the six numbers of the dial, which are eighths
-  await page.getByRole('button', { name: 'Rock 6/8' }).click();
-  await page.locator('#beat-name', { hasText: 'Rock 6/8' }).waitFor();
+  await page.getByRole('button', { name: 'Rock Ballad' }).click();
+  await page.locator('#beat-name', { hasText: 'Rock Ballad' }).waitFor();
   const eighth = 60000 / 70 / 2;
   assert.equal(await bpm([0, 1, 2, 3, 4, 5].map((beat) => 50000 + beat * eighth), 'KeyT'), '70');
 }));
@@ -422,11 +438,11 @@ test('changes the beat on the next bar line', () => open(async (page) => {
   await page.getByRole('button', { name: 'Jazz Waltz' }).click(); // Takes its place
   await next.getByText('Next: Jazz Waltz').waitFor();
   await page.locator('.beats .next', { hasText: 'Jazz Waltz' }).waitFor();
-  await page.getByRole('button', { name: 'Rock Driving' }).click(); // Stays with the current one
+  await page.locator('.beats button[data-file="Rock.json"]').click(); // Stays with the current one
   await page.locator('#beat-next:empty').waitFor({ state: 'attached' });
   await page.getByRole('button', { name: 'Jazz Waltz' }).click();
   await next.getByText('Next: Jazz Waltz').waitFor();
-  assert.equal(await name.textContent(), 'Rock Driving');
+  assert.equal(await name.textContent(), 'Rock');
 
   await name.getByText('Jazz Waltz').waitFor();
   assert.equal(await next.textContent(), '');
@@ -574,7 +590,7 @@ test('keeps the tempo of the visitor for the other beats while it plays', () => 
   await page.locator('#stop').click();
   await status(page, 'Ready');
   assert.equal(await bpm(), '200');
-  await choose('Samba');
+  await choose('Motown Soul');
   assert.equal(await bpm(), '116');
   await reset.waitFor({ state: 'hidden' });
 }));
@@ -666,8 +682,8 @@ test('has a drum for all the notes of the beats', async () => {
 
 test('shows and triggers the break button only when the beat has a break', () => open(async (page) => {
   await page.locator('#break').waitFor({ state: 'hidden' });
-  await page.getByRole('button', { name: 'Rock Half-Time' }).click();
-  await page.locator('#beat-name', { hasText: 'Rock Half-Time' }).waitFor();
+  await page.getByRole('button', { name: 'Rock Ballad' }).click();
+  await page.locator('#beat-name', { hasText: 'Rock Ballad' }).waitFor();
   await page.locator('#break').waitFor({ state: 'visible' });
 
   await page.locator('#main').click();
@@ -688,13 +704,13 @@ test('shows and triggers the break button only when the beat has a break', () =>
   await page.route('**/beats/index.json', async (route) => {
     const response = await route.fetch();
     const beats = await response.json();
-    const target = beats.find(({ file }) => file === 'Rock Half-Time.json');
+    const target = beats.find(({ file }) => file === 'Rock Ballad.json');
     if (target)
       target.hasBreak = true;
 
     await route.fulfill({ response, json: beats });
   });
-  await page.route('**/beats/Rock%20Half-Time.json', async (route) => {
+  await page.route('**/beats/Rock%20Ballad.json', async (route) => {
     const response = await route.fetch();
     const beat = await response.json();
     beat.break = beat.parts[0].fills[0];
