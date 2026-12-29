@@ -469,7 +469,7 @@ function releaseFocus({ target }) {
   if (withPointer && !target.closest('dialog, .panel.open'))
     document.activeElement?.blur();
 }
-addEventListener('click', (event) => event.target.closest('select, #bpm') || releaseFocus(event));
+addEventListener('click', (event) => event.target.closest('select, #bpm, .bpm-readout') || releaseFocus(event));
 addEventListener('change', releaseFocus);
 
 // The keys act on the switches from anywhere, but keep working in the controls
@@ -556,6 +556,78 @@ $('bpm').addEventListener('change', () => {
 });
 $('bpm').addEventListener('focus', () => $('bpm').select());
 $('bpm').addEventListener('keydown', ({ key }) => key === 'Enter' && $('bpm').blur());
+
+// On touch interfaces, tap the tempo readout to type a number or slide to scrub it:
+// left/down slows down, right/up speeds up, with coarse horizontal and fine vertical sensitivity.
+const tempoValue = document.querySelector('.tempo .value');
+const bpmReadout = document.querySelector('.bpm-readout');
+const SCRUB_THRESHOLD = 8; // px before a touch becomes a slide
+const SCRUB_COARSE_BPM_PER_PX = 0.45; // horizontal (left/right)
+const SCRUB_FINE_BPM_PER_PX = 0.15; // vertical (down/up)
+let tempoScrub = null;
+bpmReadout.addEventListener('pointerdown', (event) => {
+  if (event.pointerType !== 'touch' || !event.isPrimary)
+    return;
+
+  event.preventDefault();
+  try {
+    bpmReadout.setPointerCapture?.(event.pointerId);
+  } catch {
+    // Synthetic pointer events have no active pointer capture
+  }
+  tempoScrub = {
+    id: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    lastX: event.clientX,
+    lastY: event.clientY,
+    bpm: Number($('tempo').value),
+    dragging: false,
+  };
+});
+bpmReadout.addEventListener('pointermove', (event) => {
+  if (!tempoScrub || event.pointerId !== tempoScrub.id)
+    return;
+
+  if (!tempoScrub.dragging) {
+    if (Math.hypot(event.clientX - tempoScrub.startX, event.clientY - tempoScrub.startY) < SCRUB_THRESHOLD)
+      return;
+
+    tempoScrub.dragging = true;
+    tempoValue.classList.add('scrubbing');
+    bpmReadout.classList.add('scrubbing');
+    $('bpm').blur();
+  }
+
+  const dx = event.clientX - tempoScrub.lastX;
+  const dy = tempoScrub.lastY - event.clientY; // up is faster, down is slower
+  tempoScrub.lastX = event.clientX;
+  tempoScrub.lastY = event.clientY;
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  const deltaX = ay > ax * 2 ? 0 : dx * SCRUB_COARSE_BPM_PER_PX;
+  const deltaY = ax > ay * 2 ? 0 : dy * SCRUB_FINE_BPM_PER_PX;
+  const { min, max } = $('tempo');
+  tempoScrub.bpm = Math.min(Math.max(tempoScrub.bpm + deltaX + deltaY, Number(min)), Number(max));
+  changeTempo(tempoScrub.bpm);
+});
+function endTempoScrub(event, cancelled) {
+  if (!tempoScrub || event.pointerId !== tempoScrub.id)
+    return;
+
+  const wasDragging = tempoScrub.dragging;
+  tempoScrub = null;
+  tempoValue.classList.remove('scrubbing');
+  bpmReadout.classList.remove('scrubbing');
+  if (!wasDragging && !cancelled) {
+    $('bpm').focus();
+    $('bpm').select();
+  }
+}
+bpmReadout.addEventListener('pointerup', (event) => endTempoScrub(event, false));
+bpmReadout.addEventListener('pointercancel', (event) => endTempoScrub(event, true));
+bpmReadout.addEventListener('lostpointercapture', (event) => endTempoScrub(event, true));
+
 $('volume').addEventListener('input', () => engine.setVolume(Number($('volume').value)));
 $('volume').addEventListener('change', () => remember({ volume: Number($('volume').value) }));
 
