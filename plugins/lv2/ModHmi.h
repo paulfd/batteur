@@ -20,6 +20,11 @@ struct HmiSnapshot {
     bool hasError = false;
     std::string errorMessage;
     uint32_t loadSerial = 0;
+    bool mainHeld = false;
+    plugin::HoldAction holdAction = plugin::HoldAction::Fill;
+    int holdTier = 0;
+    int holdTargetPart = -1;
+    std::string holdTargetName;
 };
 
 /// Hardware feedback on MOD devices (LED color, display value, bar indicator,

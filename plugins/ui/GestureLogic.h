@@ -11,8 +11,8 @@
 
 namespace batteur::ui {
 
-inline constexpr double kHoldDelaySec = 0.30; // Before hold sweep starts visually (matches CSS transition delay)
-inline constexpr double kHoldTotalSec = plugin::kHoldDurationSeconds; // 0.75s
+inline constexpr double kHoldDelaySec = 0.22; // Before hold sweep starts visually
+inline constexpr double kHoldTotalSec = plugin::kHoldDurationSeconds; // Double-tap window (0.75s)
 
 /// Converts trailing time signature "6-8" -> "6/8", matching web/site/main.js titleOf().
 inline std::string formatBeatTitle(std::string_view name)
@@ -71,8 +71,11 @@ struct MainSwitchView {
     bool playing = false;
     bool canMove = false;
     bool moves = false;
+    bool cancels = false;
     bool showHoldLegend = false;
-    float holdSweep = 0.0f; // 0 before 300ms, linear 0..1 from 300ms to 750ms
+    bool multiPartPick = false;
+    int holdTier = 0;       // 0 = charging +1, 1..N-1 = armed for +tier, N = Cancel
+    float holdSweep = 0.0f; // 0..1 sweep progress toward the next tier (0 when canceled)
     int comingPartIndex = -1;
     std::string label;
     std::string hint;
@@ -82,7 +85,10 @@ struct MainSwitchView {
         return playing == other.playing
             && canMove == other.canMove
             && moves == other.moves
+            && cancels == other.cancels
             && showHoldLegend == other.showHoldLegend
+            && multiPartPick == other.multiPartPick
+            && holdTier == other.holdTier
             && holdSweep == other.holdSweep
             && comingPartIndex == other.comingPartIndex
             && label == other.label
@@ -97,7 +103,9 @@ inline double mainHeldSeconds(bool pressedHere, double heldHere, const plugin::P
     if (pressedHere)
         return std::max(0.0, heldHere);
 
-    return state.mainHeld ? static_cast<double>(state.mainHoldProgress) * kHoldTotalSec : 0.0;
+    return state.mainHeld
+        ? static_cast<double>(state.mainHoldProgress) * plugin::holdStepSeconds(state.effectiveTempo)
+        : 0.0;
 }
 
 inline MainSwitchView computeMainSwitchView(
@@ -105,29 +113,60 @@ inline MainSwitchView computeMainSwitchView(
     int partIndex,
     const std::vector<plugin::PartInfo>& parts,
     bool mainPressed,
-    double heldSeconds)
+    double heldSeconds,
+    double effectiveBpm = plugin::kDefaultTempo)
 {
     MainSwitchView view;
     const int numParts = static_cast<int>(parts.size());
     view.playing = (status != plugin::Status::Stopped);
     view.showHoldLegend = (numParts > 1);
+    view.multiPartPick = (numParts > 2);
     view.canMove = numParts > 1 && (status == plugin::Status::Playing || status == plugin::Status::Fill);
-    view.moves = view.canMove && mainPressed && (heldSeconds >= kHoldTotalSec);
+    view.label = "Start";
+    view.hint = "Press to play the intro";
 
-    if (mainPressed && view.canMove && heldSeconds >= kHoldDelaySec) {
+    if (!mainPressed || !view.canMove)
+        return view;
+
+    const double step = plugin::holdStepSeconds(effectiveBpm);
+    const auto hold = plugin::evaluateHold(heldSeconds, effectiveBpm, numParts);
+    view.holdTier = hold.tier;
+
+    if (hold.action == plugin::HoldAction::Cancel) {
+        view.cancels = true;
+        view.holdSweep = 0.0f;
+        view.comingPartIndex = -1;
+        view.label = "Cancel";
+        if (partIndex >= 0 && partIndex < numParts)
+            view.hint = "Release to stay on " + parts[static_cast<size_t>(partIndex)].name;
+        else
+            view.hint = "Release to stay on this part";
+
+        return view;
+    }
+
+    if (hold.action == plugin::HoldAction::SwitchPart) {
+        view.moves = true;
+        const int targetPart = (partIndex + hold.partOffset) % numParts;
+        view.comingPartIndex = targetPart;
+        view.label = "Release for " + parts[static_cast<size_t>(targetPart)].name;
+        if (hold.tier + 1 < numParts) {
+            const int nextTarget = (partIndex + hold.partOffset + 1) % numParts;
+            view.hint = "Keep holding for " + parts[static_cast<size_t>(nextTarget)].name;
+        } else {
+            view.hint = "Keep holding to cancel";
+        }
         view.holdSweep = std::clamp(
-            static_cast<float>((heldSeconds - kHoldDelaySec) / (kHoldTotalSec - kHoldDelaySec)),
-            0.0f, 1.0f);
+            static_cast<float>((heldSeconds - hold.tier * step) / step), 0.0f, 1.0f);
+        return view;
+    }
+
+    const double delay = std::min(kHoldDelaySec, step * 0.55);
+    if (heldSeconds >= delay) {
+        view.holdSweep = std::clamp(
+            static_cast<float>((heldSeconds - delay) / (step - delay)), 0.0f, 1.0f);
         view.comingPartIndex = (partIndex + 1) % numParts;
     }
-
-    if (view.moves) {
-        const int nextPart = (partIndex + 1) % numParts;
-        view.label = "Release for " + parts[static_cast<size_t>(nextPart)].name;
-    } else {
-        view.label = "Start";
-    }
-    view.hint = "Press to play the intro";
     return view;
 }
 

@@ -17,7 +17,7 @@ public:
 
     void setScale(float scale);
     void setBeat(const std::shared_ptr<const plugin::BeatInfo>& info, const plugin::BeatStatus& status);
-    void setPlayback(const plugin::PlaybackState& state, int comingPartIndex, bool tempoSynced);
+    void setPlayback(const plugin::PlaybackState& state, int comingPartIndex, bool tempoSynced, int comingHoldTier = 1);
     void setTapPressedVisual(bool pressed);
     bool isEditingBpm() const noexcept { return editingBpm_; }
     void finishBpmEdit(bool commit);
@@ -59,6 +59,7 @@ private:
     std::vector<plugin::PartInfo> parts_;
     int currentPart_ = 0;
     int comingPart_ = -1;
+    int comingTier_ = 1;
     int bpm_ = 120;
     int beatOwnBpm_ = 120;
     bool tempoCustomized_ = false;

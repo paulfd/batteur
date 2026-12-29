@@ -253,9 +253,27 @@ void batteur_next(batteur_player_t* player)
 {
     if (!player)
         return;
-    
+
     auto self = reinterpret_cast<batteur::Player*>(player);
     self->next();
+}
+
+void batteur_previous(batteur_player_t* player)
+{
+    if (!player)
+        return;
+
+    auto self = reinterpret_cast<batteur::Player*>(player);
+    self->previous();
+}
+
+void batteur_go_to_part(batteur_player_t* player, int part_index)
+{
+    if (!player)
+        return;
+
+    auto self = reinterpret_cast<batteur::Player*>(player);
+    self->goToPart(part_index);
 }
 
 void batteur_stop(batteur_player_t* player)

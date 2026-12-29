@@ -10,12 +10,51 @@
 
 namespace batteur::plugin {
 
-constexpr double kHoldDurationSeconds = 0.75;
+constexpr double kDoubleTapSeconds = 0.75;
+constexpr double kHoldStepMinSeconds = 0.40;
+constexpr double kHoldStepMaxSeconds = 0.65;
+constexpr double kHoldDurationSeconds = kDoubleTapSeconds;
 constexpr uint8_t kDefaultAccentNote = 49;
 constexpr float kDefaultAccentVelocity = 0.787f;
 constexpr float kMinTempo = 20.0f;
 constexpr float kMaxTempo = 300.0f;
 constexpr float kDefaultTempo = 120.0f;
+
+/// Tempo-clamped hold step (one quarter beat, clamped to [0.40s, 0.65s]).
+inline double holdStepSeconds(double bpm) noexcept
+{
+    const double safeBpm = (std::isfinite(bpm) && bpm > 0.0) ? bpm : static_cast<double>(kDefaultTempo);
+    return std::clamp(60.0 / safeBpm, kHoldStepMinSeconds, kHoldStepMaxSeconds);
+}
+
+enum class HoldAction {
+    Fill = 0,
+    SwitchPart = 1,
+    Cancel = 2
+};
+
+struct HoldSelection {
+    HoldAction action = HoldAction::Fill;
+    int tier = 0; // 0 = Fill, 1..numParts-1 = SwitchPart offset, numParts = Cancel
+    int partOffset = 0;
+};
+
+/// Evaluates how a main-switch release maps to Fill, SwitchPart (+1..+N-1), or Cancel (tier >= N).
+inline HoldSelection evaluateHold(double heldSeconds, double bpm, int numParts) noexcept
+{
+    if (numParts <= 1 || heldSeconds < 0.0)
+        return {};
+
+    const double step = holdStepSeconds(bpm);
+    const int tier = static_cast<int>(std::floor((heldSeconds + 1e-9) / step));
+    if (tier <= 0)
+        return {};
+
+    if (tier >= numParts)
+        return { HoldAction::Cancel, numParts, 0 };
+
+    return { HoldAction::SwitchPart, tier, tier };
+}
 constexpr const char* kDefaultBeatId = "Rock Driving.json";
 
 /// Keyswitch MIDI trigger notes (C0..G#0), clear of GM/AVL drum ranges (26..87).

@@ -24,12 +24,14 @@ void SwitchBar::setScale(float scale)
 void SwitchBar::updateState(plugin::Status status, int partIndex,
     const std::vector<plugin::PartInfo>& parts,
     bool hasBreak, bool mainPressed, bool accentPressed, bool breakPressed,
-    double heldSeconds)
+    double heldSeconds, double effectiveBpm)
 {
-    const MainSwitchView newView = computeMainSwitchView(status, partIndex, parts, mainPressed, heldSeconds);
+    const MainSwitchView newView = computeMainSwitchView(status, partIndex, parts, mainPressed, heldSeconds, effectiveBpm);
+    const int newNumParts = static_cast<int>(parts.size());
     const bool breakChanged = (hasBreak != hasBreak_);
     const bool changed = breakChanged
         || (status != status_)
+        || (newNumParts != numParts_)
         || (mainPressed != mainPressed_)
         || (accentPressed != accentPressed_)
         || (breakPressed != breakPressed_)
@@ -38,6 +40,7 @@ void SwitchBar::updateState(plugin::Status status, int partIndex,
         return;
 
     status_ = status;
+    numParts_ = newNumParts;
     hasBreak_ = hasBreak;
     mainPressed_ = mainPressed;
     accentPressed_ = accentPressed;
@@ -114,15 +117,27 @@ void SwitchBar::mouseUp(const visage::MouseEvent&)
 void SwitchBar::drawMain(Canvas& canvas, const visage::Bounds& b)
 {
     const float r = 12.0f * scale_;
-    const uint32_t bg = (mainPressed_ && !mainView_.canMove) ? theme::kMainPressed : theme::kText;
+    const auto tierColor = [](int tier) noexcept -> uint32_t {
+        return (tier % 2 == 1) ? theme::kCymbals : theme::kToms;
+    };
+
+    uint32_t bg = (mainPressed_ && !mainView_.canMove) ? theme::kMainPressed : theme::kText;
+    if (mainView_.cancels)
+        bg = theme::kMainPressed;
+    else if (mainView_.moves)
+        bg = tierColor(mainView_.holdTier);
+
     canvas.setColor(bg);
     canvas.roundedRectangle(b.x(), b.y(), b.width(), b.height(), r);
 
-    // Yellow hold sweep (300ms..750ms) across the switch when holding can move parts
-    if (mainView_.holdSweep > 0.0f) {
+    // Stepped hold sweep across the switch: gold (+1), teal (+2), silver (approaching cancel)
+    if (mainView_.holdSweep > 0.0f && !mainView_.cancels) {
+        const int nextTier = mainView_.holdTier + 1;
+        const bool sweepingToCancel = (numParts_ > 1 && nextTier >= numParts_);
+        const uint32_t sweepColor = sweepingToCancel ? theme::kMainPressed : tierColor(nextTier);
         canvas.saveState();
         canvas.trimClampBounds(b.x(), b.y(), b.width() * mainView_.holdSweep, b.height());
-        canvas.setColor(theme::kCymbals);
+        canvas.setColor(sweepColor);
         canvas.roundedRectangle(b.x(), b.y(), b.width(), b.height(), r);
         canvas.restoreState();
     }
@@ -131,21 +146,21 @@ void SwitchBar::drawMain(Canvas& canvas, const visage::Bounds& b)
     const float padY = 14.0f * scale_;
     paintKeyCap(canvas, "Space", b.right() - padX, b.y() + padY, scale_, theme::kBack, 0.75f);
 
-    if (!mainView_.playing || mainView_.moves) {
+    if (!mainView_.playing || mainView_.moves || mainView_.cancels) {
         const Font lf = makeFont(Weight::SemiBold, 24.0f * scale_, canvas.dpiScale());
         const Font hf = makeFont(Weight::Regular, 15.0f * scale_, canvas.dpiScale());
         canvas.setColor(theme::kBack);
         const float textW = b.width() - padX * 2.0f - 62.0f * scale_;
         canvas.text(elideText(mainView_.label, lf, textW), lf, Font::kLeft,
             b.x() + padX, b.y() + padY, textW, 32.0f * scale_);
-        if (!mainView_.playing) {
-            canvas.text(mainView_.hint, hf, Font::kLeft,
+        if (!mainView_.hint.empty()) {
+            canvas.text(elideText(mainView_.hint, hf, b.width() - padX * 2.0f), hf, Font::kLeft,
                 b.x() + padX, b.bottom() - padY - 22.0f * scale_, b.width() - padX * 2.0f, 22.0f * scale_);
         }
         return;
     }
 
-    // Playing: 2 or 3 gesture columns (Press Fill / Hold Next part / Press twice End)
+    // Playing: 2 or 3 gesture columns (Press Fill / Hold Next or Pick part / Press twice End)
     struct Item {
         const char* hint;
         const char* action;
@@ -154,7 +169,7 @@ void SwitchBar::drawMain(Canvas& canvas, const visage::Bounds& b)
     std::vector<Item> items;
     items.push_back({ "Press", "Fill", plugin::Status::Fill });
     if (mainView_.showHoldLegend)
-        items.push_back({ "Hold", "Next part", plugin::Status::Next });
+        items.push_back({ "Hold", mainView_.multiPartPick ? "Pick part" : "Next part", plugin::Status::Next });
 
     items.push_back({ "Press twice", "End", plugin::Status::Ending });
 

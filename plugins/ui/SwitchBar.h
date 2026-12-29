@@ -16,7 +16,7 @@ public:
     void updateState(plugin::Status status, int partIndex,
         const std::vector<plugin::PartInfo>& parts,
         bool hasBreak, bool mainPressed, bool accentPressed, bool breakPressed,
-        double heldSeconds);
+        double heldSeconds, double effectiveBpm = plugin::kDefaultTempo);
 
     std::function<void(bool down)> onMain;
     std::function<void(bool down)> onAccent;
@@ -37,6 +37,7 @@ private:
 
     float scale_ = 1.0f;
     plugin::Status status_ = plugin::Status::Stopped;
+    int numParts_ = 0;
     MainSwitchView mainView_;
     bool hasBreak_ = false;
     bool mainPressed_ = false;

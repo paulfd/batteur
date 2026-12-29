@@ -138,23 +138,37 @@ class BatteurProcessor extends AudioWorkletProcessor {
     this.beatLoaded = null;
   }
 
-  // The same gestures as the main switch of the LV2 plug-in
+  // The same gestures as the main switch of the plug-in
   pressMain() {
     this.pressTime = currentTime;
   }
 
   releaseMain() {
     const { module } = this;
-    if (module._engine_status() === STOPPED)
+    if (module._engine_status() === STOPPED) {
       module._engine_start();
-    else if (currentTime - this.releaseTime < this.holdDuration)
-      module._engine_end();
-    else if (currentTime - this.pressTime < this.holdDuration || module._engine_total_parts() === 1)
-      module._engine_fill_in();
-    else
-      module._engine_next();
+      this.releaseTime = currentTime;
+      return;
+    }
 
-    this.releaseTime = currentTime;
+    const totalParts = module._engine_total_parts();
+    const bpm = module._engine_tempo ? module._engine_tempo() : 120;
+    const step = Math.min(0.65, Math.max(0.40, 60 / (bpm > 0 ? bpm : 120)));
+    const tier = totalParts > 1 ? Math.floor((currentTime - this.pressTime + 1e-9) / step) : 0;
+    if (tier >= 1 && tier < totalParts) {
+      const target = (module._engine_part() + tier) % totalParts;
+      module._engine_go_to_part(target);
+      this.releaseTime = currentTime;
+    } else if (tier >= totalParts && totalParts > 1) {
+      // Canceled hold: keep double-tap window expired so a subsequent tap plays a fill
+      this.releaseTime = -Infinity;
+    } else if (currentTime - this.releaseTime < this.holdDuration) {
+      module._engine_end();
+      this.releaseTime = currentTime;
+    } else {
+      module._engine_fill_in();
+      this.releaseTime = currentTime;
+    }
   }
 
   accent(pressed) { this.module._engine_accent(pressed); }

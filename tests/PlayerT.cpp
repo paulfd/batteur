@@ -50,3 +50,35 @@ TEST_CASE("[Player] Commands are refused rather than waited for when too many ar
     CHECK( accepted > 0 );
     CHECK( accepted < 128 );
 }
+
+TEST_CASE("[Player] goToPart and previous select arbitrary parts and wrap cleanly")
+{
+    BeatDescription beat = makeBeat();
+    for (int i = 1; i < 3; ++i) {
+        Part part;
+        part.name = "Part " + std::to_string(i + 1);
+        part.mainLoop.emplace_back(0.0, 0.25, static_cast<uint8_t>(36 + i), 0.8f);
+        beat.parts.push_back(part);
+    }
+
+    Player player;
+    player.setSampleRate(48000.0);
+    REQUIRE( player.loadBeatDescription(beat) );
+    REQUIRE( player.startWithoutIntro() );
+    player.tick(24000); // 0.5s into bar 0 (2s bar at 120 BPM)
+    CHECK( player.getPartIndex() == 0 );
+
+    CHECK( !player.goToPart(-1) );
+    REQUIRE( player.goToPart(2) );
+    player.tick(96000); // advance past bar line
+    CHECK( player.getPartIndex() == 2 );
+
+    REQUIRE( player.previous() );
+    player.tick(96000);
+    CHECK( player.getPartIndex() == 1 );
+
+    // Wrapping beyond numParts lands on partIndex % numParts
+    REQUIRE( player.goToPart(4) );
+    player.tick(96000);
+    CHECK( player.getPartIndex() == 1 );
+}

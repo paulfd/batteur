@@ -95,40 +95,98 @@ TEST_CASE("GestureLogic formats titles, details, labels, counters, and main swit
         { "Ride", 6, false, false, 49, 0.8f },
         { "Ride 2", 4, false, false, 49, 0.8f }
     };
-    auto v0 = computeMainSwitchView(Status::Playing, 0, parts, true, 0.1);
+    // At 120 BPM: step = 0.50s, delay = 0.22s
+    auto v0 = computeMainSwitchView(Status::Playing, 0, parts, true, 0.1, 120.0);
     REQUIRE(v0.canMove);
+    REQUIRE(v0.showHoldLegend);
+    REQUIRE(!v0.multiPartPick);
     REQUIRE(v0.holdSweep == 0.0f);
     REQUIRE(v0.comingPartIndex == -1);
     REQUIRE(!v0.moves);
+    REQUIRE(!v0.cancels);
 
-    auto v1 = computeMainSwitchView(Status::Playing, 0, parts, true, 0.525);
+    auto v1 = computeMainSwitchView(Status::Playing, 0, parts, true, 0.36, 120.0);
     REQUIRE(v1.holdSweep == Catch::Approx(0.5f));
     REQUIRE(v1.comingPartIndex == 1);
     REQUIRE(!v1.moves);
 
-    auto v2 = computeMainSwitchView(Status::Playing, 0, parts, true, 0.76);
+    auto v2 = computeMainSwitchView(Status::Playing, 0, parts, true, 0.55, 120.0);
     REQUIRE(v2.moves);
-    REQUIRE(v2.holdSweep == Catch::Approx(1.0f));
+    REQUIRE(!v2.cancels);
+    REQUIRE(v2.holdTier == 1);
+    REQUIRE(v2.holdSweep == Catch::Approx(0.1f));
+    REQUIRE(v2.comingPartIndex == 1);
     REQUIRE(v2.label == "Release for Ride 2");
+    REQUIRE(v2.hint == "Keep holding to cancel");
+
+    auto vCancel = computeMainSwitchView(Status::Playing, 0, parts, true, 1.05, 120.0);
+    REQUIRE(vCancel.cancels);
+    REQUIRE(!vCancel.moves);
+    REQUIRE(vCancel.holdTier == 2);
+    REQUIRE(vCancel.comingPartIndex == -1);
+    REQUIRE(vCancel.label == "Cancel");
+    REQUIRE(vCancel.hint == "Release to stay on Ride");
+
+    // 3-part beat at fast tempo (220 BPM -> step clamped to 0.40s)
+    std::vector<PartInfo> threeParts = {
+        { "Hats", 4, false, false, 49, 0.8f },
+        { "Open hats", 4, false, false, 49, 0.8f },
+        { "Ride", 4, false, false, 49, 0.8f }
+    };
+    auto t1 = computeMainSwitchView(Status::Playing, 0, threeParts, true, 0.45, 220.0);
+    REQUIRE(t1.multiPartPick);
+    REQUIRE(t1.moves);
+    REQUIRE(t1.holdTier == 1);
+    REQUIRE(t1.comingPartIndex == 1);
+    REQUIRE(t1.label == "Release for Open hats");
+    REQUIRE(t1.hint == "Keep holding for Ride");
+
+    auto t2 = computeMainSwitchView(Status::Playing, 0, threeParts, true, 0.85, 220.0);
+    REQUIRE(t2.moves);
+    REQUIRE(t2.holdTier == 2);
+    REQUIRE(t2.comingPartIndex == 2);
+    REQUIRE(t2.label == "Release for Ride");
+    REQUIRE(t2.hint == "Keep holding to cancel");
+
+    auto t3 = computeMainSwitchView(Status::Playing, 0, threeParts, true, 1.25, 220.0);
+    REQUIRE(t3.cancels);
+    REQUIRE(!t3.moves);
+    REQUIRE(t3.holdTier == 3);
+    REQUIRE(t3.comingPartIndex == -1);
+    REQUIRE(t3.label == "Cancel");
+    REQUIRE(t3.hint == "Release to stay on Hats");
+
+    // Slow tempo (75 BPM -> step clamped to 0.65s): 0.55s is still sweeping toward Tier 1
+    auto slow = computeMainSwitchView(Status::Playing, 0, threeParts, true, 0.55, 75.0);
+    REQUIRE(!slow.moves);
+    REQUIRE(slow.comingPartIndex == 1);
+    REQUIRE(slow.holdSweep > 0.0f);
 
     // A pedal holds the switch without any press in the window
     PlaybackState pedal;
+    pedal.effectiveTempo = 120.0f;
     REQUIRE(mainHeldSeconds(false, 0.0, pedal) == 0.0);
     pedal.mainHeld = true;
-    pedal.mainHoldProgress = 0.7f;
-    auto vp = computeMainSwitchView(Status::Playing, 0, parts, true, mainHeldSeconds(false, 100.0, pedal));
+    pedal.mainHoldProgress = 0.72f; // 0.36s at 120 BPM (step 0.50s)
+    auto vp = computeMainSwitchView(Status::Playing, 0, parts, true, mainHeldSeconds(false, 100.0, pedal), pedal.effectiveTempo);
     REQUIRE(vp.holdSweep == Catch::Approx(0.5f));
     REQUIRE(!vp.moves);
-    pedal.mainHoldProgress = 1.0f;
-    vp = computeMainSwitchView(Status::Playing, 0, parts, true, mainHeldSeconds(false, 100.0, pedal));
+    pedal.mainHoldProgress = 1.1f;
+    vp = computeMainSwitchView(Status::Playing, 0, parts, true, mainHeldSeconds(false, 100.0, pedal), pedal.effectiveTempo);
     REQUIRE(vp.moves);
+    REQUIRE(vp.holdTier == 1);
+    pedal.mainHoldProgress = 2.1f;
+    vp = computeMainSwitchView(Status::Playing, 0, parts, true, mainHeldSeconds(false, 100.0, pedal), pedal.effectiveTempo);
+    REQUIRE(vp.cancels);
     REQUIRE(mainHeldSeconds(true, 0.2, pedal) == Catch::Approx(0.2));
 
     std::vector<PartInfo> single = { { "Main", 4, false, false, 49, 0.8f } };
-    auto vs = computeMainSwitchView(Status::Playing, 0, single, true, 0.9);
+    auto vs = computeMainSwitchView(Status::Playing, 0, single, true, 0.9, 120.0);
     REQUIRE(!vs.canMove);
     REQUIRE(!vs.showHoldLegend);
+    REQUIRE(!vs.multiPartPick);
     REQUIRE(!vs.moves);
+    REQUIRE(!vs.cancels);
 
     const auto groups = groupBeatsByFamily(bundledBeats());
     REQUIRE(!groups.empty());

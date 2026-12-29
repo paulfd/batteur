@@ -174,6 +174,7 @@ private:
     uint32_t lastHmiSerial_ = 0;
     int lastHmiStatus_ = -1;
     int lastHmiPart_ = -1;
+    int lastHmiHoldTier_ = -1;
 
     // Owned by host UI/display thread
     std::mutex displayMutex_;

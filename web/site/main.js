@@ -13,7 +13,10 @@ const KITS = {
 };
 const STATUS = ['Ready', 'Intro', 'Playing', 'Fill', 'Moving on', 'Ending'];
 const [STOPPED, , PLAYING, FILL, NEXT, ENDING] = STATUS.keys();
-const HOLD = 750; // To move to the next part, in milliseconds, as in the LV2 plug-in
+const DOUBLE_TAP = 750; // Double-tap stop window, in milliseconds
+const HOLD_DELAY = 220; // Before hold sweep starts visually, in milliseconds
+const HOLD_STEP_MIN = 400; // Clamped 1-beat hold step bounds, in milliseconds
+const HOLD_STEP_MAX = 650;
 const CONTROLS = { main: 'Main switch', accent: 'Accent switch', break: 'Break switch', tap: 'Tap tempo' };
 const KEYS = { Space: 'main', KeyA: 'accent', KeyB: 'break', KeyT: 'tap' };
 const LONGEST_TAP = 2000; // Between two taps, in milliseconds
@@ -54,7 +57,8 @@ let beat; // The entry of the current beat in the index
 let beatText; // Its content
 let status = STOPPED;
 let part = 0;
-let heldEnough = false; // Releasing the main switch moves to the next part
+let mainDownTime = 0;
+let holdFrame = 0;
 let chosenTempo = null; // By the visitor, until another beat is chosen while stopped
 let kitReady = false; // The first one is there
 let audioReady = false; // The engine has a kit and the current beat, and it runs
@@ -66,9 +70,8 @@ function showError(error) {
   $('error').hidden = false;
 }
 
-$('main').style.setProperty('--hold', `${HOLD}ms`);
 const engine = new Engine({
-  holdDuration: HOLD / 1000,
+  holdDuration: DOUBLE_TAP / 1000,
   onstate(state) {
     dial.setState({ ...state, playing: state.status !== STOPPED });
     showState(state);
@@ -129,28 +132,89 @@ function showState({ status: newStatus, part: newPart, fill }) {
   showGestures();
 }
 
+function holdStepMs() {
+  const bpm = Number($('tempo').value) || (beat ? beat.bpm : 120);
+  return Math.min(HOLD_STEP_MAX, Math.max(HOLD_STEP_MIN, 60000 / (bpm > 0 ? bpm : 120)));
+}
+
+function tierColor(tier) {
+  return tier % 2 === 1 ? 'var(--cymbals)' : 'var(--toms)';
+}
+
 // What the main switch does, and which gesture it recognized
 function showGestures() {
   if (!beat)
     return;
 
   const playing = status !== STOPPED;
-  const nextPart = (part + 1) % beat.parts.length;
-  const canMove = beat.parts.length > 1 && [PLAYING, FILL].includes(status);
-  const moves = heldEnough && canMove;
-  $('main').classList.toggle('can-move', canMove);
-  $('main-label').textContent = moves ? `Release for ${beat.parts[nextPart].name}` : 'Start';
-  $('main-label').hidden = playing && !moves;
-  $('main-hint').hidden = playing;
-  $('gestures').hidden = !playing || moves;
-  $('hold').hidden = beat.parts.length === 1;
+  const numParts = beat.parts.length;
+  const canMove = numParts > 1 && [PLAYING, FILL].includes(status);
+  const holding = pressed.has('main') && canMove;
+  const step = holdStepMs();
+  const heldMs = holding ? Math.max(0, performance.now() - mainDownTime) : 0;
+  const tier = holding ? Math.floor((heldMs + 1e-6) / step) : 0;
+  const moves = holding && tier >= 1 && tier < numParts;
+  const cancels = holding && tier >= numParts;
+
+  let coming = -1;
+  let baseBg = (pressed.has('main') && !canMove) ? '#c9d6e2' : 'var(--text)';
+  let sweepBg = 'var(--cymbals)';
+  let sweep = 0;
+
+  if (cancels) {
+    baseBg = '#c9d6e2';
+  } else if (moves) {
+    coming = (part + tier) % numParts;
+    baseBg = tierColor(tier);
+    const nextTier = tier + 1;
+    sweepBg = nextTier >= numParts ? '#c9d6e2' : tierColor(nextTier);
+    sweep = Math.min(1, Math.max(0, (heldMs - tier * step) / step));
+  } else if (holding) {
+    const delay = Math.min(HOLD_DELAY, step * 0.55);
+    if (heldMs >= delay) {
+      coming = (part + 1) % numParts;
+      sweepBg = tierColor(1);
+      sweep = Math.min(1, Math.max(0, (heldMs - delay) / (step - delay)));
+    }
+  }
+
+  const mainBtn = $('main');
+  mainBtn.classList.toggle('can-move', canMove);
+  mainBtn.style.setProperty('--base-bg', baseBg);
+  mainBtn.style.setProperty('--sweep-bg', sweepBg);
+  mainBtn.style.setProperty('--held', `${(sweep * 100).toFixed(2)}%`);
+
+  if (cancels) {
+    $('main-label').textContent = 'Cancel';
+    $('main-hint').textContent = `Release to stay on ${beat.parts[part].name}`;
+  } else if (moves) {
+    $('main-label').textContent = `Release for ${beat.parts[coming].name}`;
+    if (tier + 1 < numParts) {
+      const nextComing = (part + tier + 1) % numParts;
+      $('main-hint').textContent = `Keep holding for ${beat.parts[nextComing].name}`;
+    } else {
+      $('main-hint').textContent = 'Keep holding to cancel';
+    }
+  } else {
+    $('main-label').textContent = 'Start';
+    if (kitReady)
+      $('main-hint').textContent = needsClick ? 'Click the page once to allow the sound' : 'Press to play the intro';
+  }
+
+  $('main-label').hidden = playing && !moves && !cancels;
+  $('main-hint').hidden = playing && !moves && !cancels;
+  $('gestures').hidden = !playing || moves || cancels;
+  $('hold').hidden = numParts === 1;
+  $('hold').innerHTML = `<small>Hold</small> ${numParts > 2 ? 'Pick part' : 'Next part'}`;
   $('break').hidden = !beat.hasBreak;
   for (const [id, itsStatus] of [['press', FILL], ['hold', NEXT], ['twice', ENDING]])
     $(id).classList.toggle('recognized', status === itsStatus);
 
   for (const [index, item] of [...$('parts').children].entries()) {
     index === part ? item.setAttribute('aria-current', 'true') : item.removeAttribute('aria-current');
-    item.classList.toggle('coming', pressed.has('main') && canMove && index === nextPart);
+    const isComing = index === coming;
+    item.classList.toggle('coming', isComing);
+    item.classList.toggle('tier-even', isComing && tier >= 2 && tier % 2 === 0);
   }
 }
 
@@ -303,7 +367,15 @@ const pressed = new Set();
 const early = new Set(); // Pressed before the audio was ready, and not released yet
 const waiting = new Set(); // To play when the audio is ready
 
-let holdTimer;
+function tickHold() {
+  holdFrame = 0;
+  if (!pressed.has('main'))
+    return;
+
+  showGestures();
+  holdFrame = requestAnimationFrame(tickHold);
+}
+
 function onSwitch(control, down, time) {
   if (down && control === 'break' && !beat?.hasBreak)
     return;
@@ -321,13 +393,11 @@ function onSwitch(control, down, time) {
   }
 
   if (control === 'main') {
-    clearTimeout(holdTimer);
-    heldEnough = false;
+    cancelAnimationFrame(holdFrame);
+    holdFrame = 0;
     if (down) {
-      holdTimer = setTimeout(() => {
-        heldEnough = true;
-        showGestures();
-      }, HOLD);
+      mainDownTime = performance.now();
+      holdFrame = requestAnimationFrame(tickHold);
     }
     showGestures();
   }

@@ -362,6 +362,51 @@ TEST_CASE("[Next] Without a transition, a waiting fill leads to the next part")
                                                                         == "A.B.3.4.|a.b.c.d." );
 }
 
+TEST_CASE("[Next] Jumping directly to a chosen part or stepping backwards uses the current transition")
+{
+    const auto beat = Beat()
+        .part("A.B.C.D.").transition("1.2.3.4.")
+        .part("a.b.c.d.").transition("5.6.7.8.")
+        .part("W.X.Y.Z.");
+
+    // Jump directly from part 0 to part 2 (skipping part 1)
+    {
+        Session session { beat };
+        session.press('S');
+        session.playUntil(1.0);
+        batteur_go_to_part(session.player(), 2);
+        session.playUntil(8.0);
+        CHECK( batteur_get_part_index(session.player()) == 2 );
+        CHECK( batteur_get_status(session.player()) == BATTEUR_PLAYING );
+        CHECK( !session.timesOf('W').empty() );
+        CHECK( session.timesOf('a').empty() );
+    }
+
+    // Step backwards from part 0 wraps to part 2, then part 1
+    {
+        Session session { beat };
+        session.press('S');
+        session.playUntil(1.0);
+        batteur_previous(session.player());
+        session.playUntil(5.0);
+        CHECK( batteur_get_part_index(session.player()) == 2 );
+        batteur_previous(session.player());
+        session.playUntil(9.0);
+        CHECK( batteur_get_part_index(session.player()) == 1 );
+        CHECK( !session.timesOf('a').empty() );
+    }
+
+    // Negative part index is ignored
+    {
+        Session session { beat };
+        session.press('S');
+        session.playUntil(1.0);
+        batteur_go_to_part(session.player(), -1);
+        session.playUntil(5.0);
+        CHECK( batteur_get_part_index(session.player()) == 0 );
+    }
+}
+
 TEST_CASE("[Ending] An ending with an explicit length is always heard from its first hit")
 {
     const auto beat = Beat().part("A.B.C.D.").ending(wholeBars("1.2.3.4."));

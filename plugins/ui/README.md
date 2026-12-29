@@ -16,7 +16,8 @@ The UI depends only on `EditorHost` (`EditorHost.h`), optional
 - **Now panel** (`NowPanel.cpp`): beat title, tempo stepper/editor/slider, reset-to-beat-tempo icon,
   tap tempo (`TapTempo.h`, `T`), and parts strip highlighting current & coming parts.
 - **Gesture switch bar** (`GestureLogic.h`, `SwitchBar.cpp`): main single-switch gesture pad (`Space`)
-  with press/hold/double-press legends and 300–750 ms amber hold sweep, accent crash (`A`), and
+  with press/hold/double-press legends, tempo-clamped stepped hold sweep (0.40–0.65 s per part tier with
+  live next-part hints and final cancel tier), accent crash (`A`), and
   conditional break button (`B`, visible only when `BeatInfo::hasBreak` is true).
 - **Dialogs** (`Panels.cpp`): About & credits, MIDI pedal learn/clear (standalone), Audio device/buffer
   settings (standalone), and Settings (UI zoom, transport/tempo sync, MIDI triggers/passthrough, output channel, accent note).

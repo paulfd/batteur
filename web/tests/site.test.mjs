@@ -94,20 +94,43 @@ test('follows the gestures on the main switch', () => open(async (page) => {
   await status(page, 'Playing');
 
   await page.waitForTimeout(800); // Not to press twice
+  await page.locator('#hold', { hasText: 'Pick part' }).waitFor();
   await main.hover();
   const held = () => main.evaluate((button) => parseFloat(getComputedStyle(button).getPropertyValue('--held')));
   await page.mouse.down();
   await page.waitForTimeout(100);
   assert.equal(await held(), 0); // It could still be a short press
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(200);
   assert.ok(await held() > 0);
   await page.locator('#parts .coming', { hasText: 'Ride 2' }).waitFor();
   await page.locator('#main-label', { hasText: 'Release for Ride 2' }).waitFor();
+  await page.locator('#main-hint', { hasText: 'Keep holding for Hats' }).waitFor();
   await page.mouse.up();
   await status(page, 'Moving on');
   await page.locator('#hold.recognized').waitFor();
   await partIs(page, 'Ride 2');
   await status(page, 'Playing');
+
+  // Tier 2 hold skips directly over Hats to Hats 2
+  await page.waitForTimeout(800);
+  await main.hover();
+  await page.mouse.down();
+  await page.locator('#main-label', { hasText: 'Release for Hats 2' }).waitFor();
+  await page.locator('#parts .coming.tier-even', { hasText: 'Hats 2' }).waitFor();
+  await page.mouse.up();
+  await status(page, 'Moving on');
+  await partIs(page, 'Hats 2');
+  await status(page, 'Playing');
+
+  // Holding all the way to the cancel tier stays on Hats 2
+  await page.waitForTimeout(800);
+  await main.hover();
+  await page.mouse.down();
+  await page.locator('#main-label', { hasText: 'Cancel' }).waitFor();
+  await page.locator('#main-hint', { hasText: 'Release to stay on Hats 2' }).waitFor();
+  await page.mouse.up();
+  await status(page, 'Playing');
+  await partIs(page, 'Hats 2');
 
   await main.dblclick();
   await status(page, 'Ending');

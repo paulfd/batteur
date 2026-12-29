@@ -258,13 +258,20 @@ void Core::handleMainSwitch(bool pressed)
     const double sinceLastDown = static_cast<double>(sinceMainDownSamples_) / sampleRate_;
 
     if (player_.isPlaying()) {
-        const bool singlePart = !active_ || !active_->beat || active_->beat->parts.size() <= 1;
-        if (sinceLastDown < kHoldDurationSeconds)
+        const int numParts = active_ && active_->beat ? static_cast<int>(active_->beat->parts.size()) : 0;
+        const auto hold = evaluateHold(sincePressed, player_.getTempo(), numParts);
+        if (hold.action == HoldAction::SwitchPart) {
+            const int target = (player_.getPartIndex() + hold.partOffset) % numParts;
+            player_.goToPart(target);
+        } else if (hold.action == HoldAction::Cancel) {
+            // Canceled hold: keep double-tap window expired so a subsequent tap plays a fill
+            sinceMainDownSamples_ = static_cast<int64_t>(kDoubleTapSeconds * sampleRate_) + 1;
+            return;
+        } else if (sinceLastDown < kDoubleTapSeconds) {
             player_.stop();
-        else if (sincePressed < kHoldDurationSeconds || singlePart)
+        } else {
             player_.fillIn();
-        else
-            player_.next();
+        }
     } else {
         player_.start();
     }
@@ -889,9 +896,12 @@ void Core::publishPlaybackState() noexcept
     stateEffectiveTempo_.store(static_cast<float>(player_.getTempo()), std::memory_order_relaxed);
     stateTempoCustomized_.store(tempoCustomized_, std::memory_order_relaxed);
     stateMainHeld_.store(mainSwitchState_, std::memory_order_relaxed);
+    const double step = holdStepSeconds(player_.getTempo());
+    const int numParts = active_ && active_->beat ? static_cast<int>(active_->beat->parts.size()) : 1;
+    const double maxSteps = static_cast<double>(std::max(1, numParts));
     const float holdRatio = mainSwitchState_ && sampleRate_ > 0.0
         ? static_cast<float>(std::clamp(
-              static_cast<double>(mainHoldSamples_) / (kHoldDurationSeconds * sampleRate_), 0.0, 1.0))
+              static_cast<double>(mainHoldSamples_) / (step * sampleRate_), 0.0, maxSteps))
         : 0.0f;
     stateMainHoldProgress_.store(holdRatio, std::memory_order_relaxed);
 }
