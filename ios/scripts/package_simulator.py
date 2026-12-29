@@ -20,6 +20,10 @@ def package(folder, destination):
 def verify(destination, prefix):
     with ZipFile(destination) as archive:
         if prefix:
+            info = plistlib.loads(archive.read(prefix + "Info.plist"))
+            primary = info.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {})
+            if primary.get("CFBundleIconName") != "AppIcon" or not archive.read(prefix + "Assets.car"):
+                raise ValueError("Missing compiled Batteur app icon")
             executable = archive.getinfo(prefix + "Batteur")
             if not executable.external_attr >> 16 & stat.S_IXUSR:
                 raise ValueError("Archived simulator executable lost its execute bit")

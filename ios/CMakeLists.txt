@@ -9,7 +9,9 @@ target_link_libraries(MobileEngine PRIVATE batteur::plugin_core sfizz::static)
 if(IOS)
     enable_language(Swift OBJCXX)
     target_sources(MobileEngine PRIVATE Engine/MIDI.mm)
-    add_executable(BatteurApp MACOSX_BUNDLE App/Batteur.swift App/Session.swift App/Stage.swift
+    set_source_files_properties(App/Assets.xcassets PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    add_executable(BatteurApp MACOSX_BUNDLE App/Assets.xcassets
+        App/Batteur.swift App/Session.swift App/Stage.swift
         App/Connections.swift App/SFZImport.swift App/Performance.swift App/Dial.swift App/Switches.swift)
     target_link_libraries(BatteurApp PRIVATE MobileEngine "-framework CoreMIDI"
         "-framework CoreAudioKit" "-framework AVFoundation" "-framework AVKit" "-lc++")
@@ -19,6 +21,7 @@ if(IOS)
         OUTPUT_NAME Batteur
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/App/Info.plist"
         XCODE_GENERATE_SCHEME YES
+        XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "com.paulfd.batteur"
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
         XCODE_ATTRIBUTE_SWIFT_VERSION "5.0"

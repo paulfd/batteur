@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-500 -500 1000 1000">
+  <title>Batteur</title>
+  <rect x="-500" y="-500" width="1000" height="1000" fill="#12263a"/>
+  <!-- Dial.swift uses radii relative to half the available width. -->
+  <g fill="none" stroke="#23415c" stroke-width="40">
+    <circle r="392.5"/>
+    <circle r="340"/>
+    <circle r="287.5"/>
+    <circle r="235"/>
+    <circle r="182.5"/>
+  </g>
+  <g stroke="#eef3f7" stroke-width="10">
+    <path d="M0 -458v28 M458 0h-28 M0 458v-28 M-458 0h28"/>
+  </g>
+  <g stroke="#5b7590" stroke-width="5">
+    <path transform="rotate(22.5)" d="M0 -448v15 M448 0h-15 M0 448v-15 M-448 0h15"/>
+    <path transform="rotate(-22.5)" d="M0 -448v15 M448 0h-15 M0 448v-15 M-448 0h15"/>
+  </g>
+  <!-- Rotate the hits around the origin so they stay on their instrument tracks. -->
+  <g fill="#8ab8ff">
+    <circle cy="-340" r="18"/>
+    <circle cy="-340" r="18" transform="rotate(90)"/>
+    <circle cy="-340" r="18" transform="rotate(180)"/>
+    <circle cy="-340" r="18" transform="rotate(270)"/>
+    <g opacity=".82" transform="rotate(45)">
+      <circle cy="-340" r="15"/>
+      <circle cy="-340" r="15" transform="rotate(90)"/>
+      <circle cy="-340" r="15" transform="rotate(180)"/>
+      <circle cy="-340" r="15" transform="rotate(270)"/>
+    </g>
+  </g>
+  <g fill="#eef3f7">
+    <circle cx="235" r="19"/>
+    <circle cx="-235" r="19"/>
+  </g>
+  <g fill="#ff7a59">
+    <circle cy="-182.5" r="20"/>
+    <g opacity=".86">
+      <circle cy="-182.5" r="18" transform="rotate(45)"/>
+      <circle cy="-182.5" r="18" transform="rotate(135)"/>
+      <circle cy="-182.5" r="18" transform="rotate(180)"/>
+      <circle cy="-182.5" r="18" transform="rotate(225)"/>
+    </g>
+  </g>
+</svg>

@@ -61,6 +61,14 @@ automatically includes changes under `beats/` when you rebuild. To try a
 local sfizz checkout, run `./ios/build.sh -DCPM_sfizz_SOURCE=/absolute/path/to/sfizz`.
 Use `./ios/build.sh --fresh` to restore the shared pin.
 
+The [icon source](App/AppIcon.svg) uses the same five concentric tracks as the dial.
+After changing it, export the opaque app icon from the repository root with Inkscape.
+
+```sh
+inkscape ios/App/AppIcon.svg --export-png-color-mode=RGB_8 \
+  --export-filename=ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+```
+
 ## Play and connect
 
 - Pick one of 16 built-in beats from **Beats** or the sidebar. Batteur opens
