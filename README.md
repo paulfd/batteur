@@ -159,7 +159,7 @@ Every beat of the `beats` directory is a preset of the LV2 plugin (organized int
 banks by `"group"`) and is embedded inside the CLAP plugin via Preset Discovery.
 
 Both plugins share the same engine (`plugins/core/`) and behavior:
-- A short press on the main switch triggers a fill; a longer press (0.75 s) moves to the next part.
+- A short press on the main switch triggers a fill; holding (0.75 s to arm, then two beats clamped to 0.85–1.20 s per step) steps through the other parts, and holding one step past the last part cancels back to the current part.
 - Double pressing the main switch triggers the ending, which acts as a fill. A beat without an ending stops on the next bar.
 - If the ending starts late in the bar, the main loop plays up to it, also when asked for during the intro, a fill or a transition.
 - After a fill, a transition or the intro, the part starts from its beginning on the next bar. Without a transition, the next part starts on the next bar too.

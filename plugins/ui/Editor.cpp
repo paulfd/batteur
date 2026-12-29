@@ -532,16 +532,16 @@ namespace {
             dial_.tick(now);
 
             const bool mainHeld = mainPressed_ || pb.mainHeld;
-            const double heldSec = mainHeldSeconds(mainPressed_, now - mainDownTime_, pb);
             const std::vector<plugin::PartInfo> emptyParts;
             const auto& parts = beatInfo_ ? beatInfo_->parts : emptyParts;
-            const auto mainView = computeMainSwitchView(pb.status, pb.partIndex, parts, mainHeld, heldSec);
+            const double progress = mainHoldProgress(mainPressed_, now - mainDownTime_, static_cast<int>(parts.size()), pb);
+            const auto mainView = computeMainSwitchView(pb.status, pb.partIndex, parts, mainHeld, progress);
 
-            nowPanel_.setPlayback(pb, mainView.comingPartIndex, tempoSynced);
+            nowPanel_.setPlayback(pb, mainView.comingPartIndex, tempoSynced, mainView.holdTier);
             beatBrowser_.setStatus(beatStatus_, playing);
             soundOrSync_.refresh();
             switchBar_.updateState(pb.status, pb.partIndex, parts,
-                beatInfo_ && beatInfo_->hasBreak, mainHeld, accentPressed_, breakPressed_, heldSec);
+                beatInfo_ && beatInfo_->hasBreak, mainHeld, accentPressed_, breakPressed_, progress);
 
             if (overlay_.isOpen())
                 overlay_.refreshDialog();

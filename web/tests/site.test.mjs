@@ -94,6 +94,7 @@ test('follows the gestures on the main switch', () => open(async (page) => {
   await status(page, 'Playing');
 
   await page.waitForTimeout(800); // Not to press twice
+  await page.locator('#hold', { hasText: 'Pick part' }).waitFor();
   await main.hover();
   const held = () => main.evaluate((button) => parseFloat(getComputedStyle(button).getPropertyValue('--held')));
   await page.mouse.down();
@@ -101,13 +102,50 @@ test('follows the gestures on the main switch', () => open(async (page) => {
   assert.equal(await held(), 0); // It could still be a short press
   await page.waitForTimeout(400);
   assert.ok(await held() > 0);
-  await page.locator('#parts .coming', { hasText: 'Ride 2' }).waitFor();
-  await page.locator('#main-label', { hasText: 'Release for Ride 2' }).waitFor();
+  await page.waitForFunction(() => {
+    const label = document.getElementById('main-label');
+    const hint = document.getElementById('main-hint');
+    const coming = document.querySelector('#parts .coming');
+    return !label.hidden
+      && label.textContent === 'Release for Ride 2'
+      && hint.textContent === 'Keep holding for Hats'
+      && coming?.textContent === 'Ride 2';
+  });
+  await page.waitForTimeout(80);
   await page.mouse.up();
   await status(page, 'Moving on');
   await page.locator('#hold.recognized').waitFor();
   await partIs(page, 'Ride 2');
   await status(page, 'Playing');
+
+  // Tier 2 hold skips directly over Hats to Hats 2
+  await page.waitForTimeout(800);
+  await main.hover();
+  await page.mouse.down();
+  await page.waitForFunction(() => {
+    const label = document.getElementById('main-label');
+    const coming = document.querySelector('#parts .coming.tier-even');
+    return !label.hidden && label.textContent === 'Release for Hats 2' && coming?.textContent === 'Hats 2';
+  });
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  await status(page, 'Moving on');
+  await partIs(page, 'Hats 2');
+  await status(page, 'Playing');
+
+  // Holding all the way to the cancel tier stays on Hats 2
+  await page.waitForTimeout(800);
+  await main.hover();
+  await page.mouse.down();
+  await page.waitForFunction(() => {
+    const label = document.getElementById('main-label');
+    const hint = document.getElementById('main-hint');
+    return !label.hidden && label.textContent === 'Cancel' && hint.textContent === 'Release to stay on Hats 2';
+  });
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  await status(page, 'Playing');
+  await partIs(page, 'Hats 2');
 
   await main.dblclick();
   await status(page, 'Ending');
@@ -198,6 +236,17 @@ test('fits on a phone, with the beats and the sound in panels', () => open(async
   await page.locator('#sound-panel').getByRole('button', { name: 'Close' }).tap();
   await page.locator('#main').tap();
   await status(page, 'Playing');
+  await page.locator('#tempo').waitFor({ state: 'hidden' });
+  const dialBox = await page.locator('#dial').boundingBox();
+  const beatBox = await page.locator('#beat-name').boundingBox();
+  const tempoBox = await page.locator('.tempo .value').boundingBox();
+  const tapBox = await page.locator('#tap').boundingBox();
+  const stopBox = await page.locator('#stop').boundingBox();
+  assert.ok(beatBox.y >= dialBox.y + dialBox.height - 1, 'beat info below dial');
+  assert.ok(tapBox.x >= tempoBox.x + tempoBox.width - 1, 'tap next to tempo');
+  assert.ok(stopBox.x > tapBox.x + tapBox.width, 'stop flushed right');
+  assert.ok(Math.abs(stopBox.y - tapBox.y) < 12, 'stop aligned with tempo row');
+  assert.ok(await fits(), 'fits while playing with stop visible');
 }, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
 
 test('resumes the audio at the next touch when the system stopped it', () => open(async (page) => {
@@ -450,6 +499,59 @@ test('sets the tempo with the buttons and the keyboard', () => open(async (page)
   await bpm.press('Enter');
   assert.equal(await bpm.inputValue(), '300');
 }));
+
+test('scrubs the tempo with a touch slide, coarse horizontally and fine vertically', () => open(async (page) => {
+  const bpm = () => page.locator('#bpm').inputValue().then(Number);
+  const scrub = (dx, dy) => page.evaluate(([mx, my]) => {
+    const el = document.querySelector('.bpm-readout');
+    const r = el.getBoundingClientRect();
+    const x0 = r.left + r.width / 2;
+    const y0 = r.top + r.height / 2;
+    const fire = (type, clientX, clientY) => el.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', isPrimary: true, clientX, clientY,
+    }));
+    fire('pointerdown', x0, y0);
+    if (mx || my) {
+      fire('pointermove', x0 + mx / 2, y0 + my / 2);
+      fire('pointermove', x0 + mx, y0 + my);
+    }
+    fire('pointerup', x0 + mx, y0 + my);
+  }, [dx, dy]);
+
+  const start = await bpm();
+  await scrub(80, 0); // Right -> up (coarse)
+  const afterRight = await bpm();
+  assert.ok(afterRight > start + 25, `expected coarse increase, got ${start} -> ${afterRight}`);
+
+  await scrub(-80, 0); // Left -> down (coarse)
+  const afterLeft = await bpm();
+  assert.equal(afterLeft, start);
+
+  await scrub(0, -80); // Up -> up (fine)
+  const afterUp = await bpm();
+  assert.ok(afterUp > start && afterUp - start < afterRight - start,
+    `expected fine increase smaller than coarse, got +${afterUp - start} vs +${afterRight - start}`);
+
+  await scrub(0, 80); // Down -> down (fine)
+  assert.equal(await bpm(), start);
+
+  // Quick tap without sliding focuses the BPM input
+  await scrub(0, 0);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'bpm');
+}, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
+
+test('scrubs the tempo with a mouse drag in narrow windows where the slider is hidden', () => open(async (page) => {
+  await page.locator('#tempo').waitFor({ state: 'hidden' });
+  const readout = page.locator('.bpm-readout');
+  const box = await readout.boundingBox();
+  const start = Number(await page.locator('#bpm').inputValue());
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const after = Number(await page.locator('#bpm').inputValue());
+  assert.ok(after > start + 25, `expected mouse drag to raise tempo, got ${start} -> ${after}`);
+}, { viewport: { width: 900, height: 700 } }));
 
 test('keeps the tempo of the visitor for the other beats while it plays', () => open(async (page) => {
   const bpm = () => page.locator('#bpm').inputValue();

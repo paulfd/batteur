@@ -2,6 +2,7 @@
 // messages, and those with an id get an answer. It gets the state of the player back.
 
 import createBatteur from './batteur.js';
+import { DOUBLE_TAP_SEC, holdProgress, holdTier } from './hold.js';
 
 const BLOCK_SIZE = 128;
 const BLOCKS_PER_REPORT = 8;
@@ -15,7 +16,6 @@ globalThis.performance ??= { now: () => currentTime * 1000 };
 class BatteurProcessor extends AudioWorkletProcessor {
   constructor({ processorOptions }) {
     super();
-    this.holdDuration = processorOptions.holdDuration; // In seconds
     this.blocks = 0;
     this.hits = [];
     this.hasKit = false;
@@ -138,23 +138,33 @@ class BatteurProcessor extends AudioWorkletProcessor {
     this.beatLoaded = null;
   }
 
-  // The same gestures as the main switch of the LV2 plug-in
+  // The same gestures as the main switch of the plug-in
   pressMain() {
     this.pressTime = currentTime;
   }
 
   releaseMain() {
     const { module } = this;
-    if (module._engine_status() === STOPPED)
+    if (module._engine_status() === STOPPED) {
       module._engine_start();
-    else if (currentTime - this.releaseTime < this.holdDuration)
-      module._engine_end();
-    else if (currentTime - this.pressTime < this.holdDuration || module._engine_total_parts() === 1)
-      module._engine_fill_in();
-    else
-      module._engine_next();
+      this.releaseTime = currentTime;
+      return;
+    }
 
-    this.releaseTime = currentTime;
+    const totalParts = module._engine_total_parts();
+    const tier = holdTier(holdProgress(currentTime - this.pressTime, module._engine_tempo(), totalParts), totalParts);
+    if (tier >= 1 && tier < totalParts) {
+      module._engine_go_to_part((module._engine_part() + tier) % totalParts);
+      this.releaseTime = currentTime;
+    } else if (tier >= totalParts && totalParts > 1) {
+      return; // Canceled hold: double-tap window already expired
+    } else if (currentTime - this.releaseTime < DOUBLE_TAP_SEC) {
+      module._engine_end();
+      this.releaseTime = currentTime;
+    } else {
+      module._engine_fill_in();
+      this.releaseTime = currentTime;
+    }
   }
 
   accent(pressed) { this.module._engine_accent(pressed); }

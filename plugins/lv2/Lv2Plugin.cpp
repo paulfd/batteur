@@ -741,13 +741,16 @@ void Lv2Plugin::updateDisplays(uint32_t sampleCount)
     if (hmi_ && hmi_->addressed()) {
         framesSinceHmi_ += sampleCount;
         const uint32_t interval = static_cast<uint32_t>(std::max(1.0, sampleRate_ / 10.0));
+        const int holdTier = state.mainHeld ? static_cast<int>(state.mainHoldProgress) : -1;
         const bool changed = (serial != lastHmiSerial_)
             || (statusInt != lastHmiStatus_)
-            || (state.partIndex != lastHmiPart_);
+            || (state.partIndex != lastHmiPart_)
+            || (holdTier != lastHmiHoldTier_);
         if (changed || (playing && framesSinceHmi_ >= interval)) {
             lastHmiSerial_ = serial;
             lastHmiStatus_ = statusInt;
             lastHmiPart_ = state.partIndex;
+            lastHmiHoldTier_ = holdTier;
             framesSinceHmi_ = 0;
             const uint8_t tag = kHmiWorkTag;
             scheduleWork(&tag, sizeof(tag));
@@ -767,6 +770,16 @@ HmiSnapshot Lv2Plugin::buildHmiSnapshot() const
     snap.partTotal = info ? static_cast<int>(info->parts.size()) : 0;
     if (info && snap.partIndex >= 0 && snap.partIndex < snap.partTotal)
         snap.partName = info->parts[static_cast<size_t>(snap.partIndex)].name;
+
+    snap.mainHeld = playback.mainHeld;
+    if (playback.mainHeld && snap.partTotal > 1) {
+        snap.holdTier = plugin::holdTier(playback.mainHoldProgress, snap.partTotal);
+        if (snap.holdTier > 0 && snap.holdTier < snap.partTotal) {
+            snap.holdTargetPart = (snap.partIndex + snap.holdTier) % snap.partTotal;
+            if (info && snap.holdTargetPart >= 0 && snap.holdTargetPart < snap.partTotal)
+                snap.holdTargetName = info->parts[static_cast<size_t>(snap.holdTargetPart)].name;
+        }
+    }
 
     snap.timeNum = info ? info->timeNum : 4;
     snap.barPosition = playback.barPosition;

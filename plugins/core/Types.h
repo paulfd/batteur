@@ -10,12 +10,44 @@
 
 namespace batteur::plugin {
 
-constexpr double kHoldDurationSeconds = 0.75;
+constexpr double kDoubleTapSeconds = 0.75;
+constexpr double kHoldInitialSeconds = 0.75;
+constexpr double kHoldStepMinSeconds = 0.85;
+constexpr double kHoldStepMaxSeconds = 1.20;
 constexpr uint8_t kDefaultAccentNote = 49;
 constexpr float kDefaultAccentVelocity = 0.787f;
 constexpr float kMinTempo = 20.0f;
 constexpr float kMaxTempo = 300.0f;
 constexpr float kDefaultTempo = 120.0f;
+
+/// Tempo-clamped hold step per part tier (two quarter beats, clamped to [0.85s, 1.20s]).
+inline double holdStepSeconds(double bpm) noexcept
+{
+    const double safeBpm = (std::isfinite(bpm) && bpm > 0.0) ? bpm : static_cast<double>(kDefaultTempo);
+    return std::clamp(120.0 / safeBpm, kHoldStepMinSeconds, kHoldStepMaxSeconds);
+}
+
+/// Encodes held duration in tier units (0..1 = initial hold, 1..numParts = stepped part tiers).
+inline float holdProgress(double heldSeconds, double bpm, int numParts) noexcept
+{
+    if (heldSeconds <= 0.0)
+        return 0.0f;
+
+    const double maxSteps = static_cast<double>(std::max(1, numParts));
+    if (heldSeconds < kHoldInitialSeconds)
+        return static_cast<float>(std::clamp(heldSeconds / kHoldInitialSeconds, 0.0, maxSteps));
+
+    const double step = holdStepSeconds(bpm);
+    const double progress = 1.0 + (heldSeconds - kHoldInitialSeconds) / step;
+    return static_cast<float>(std::clamp(progress, 0.0, maxSteps));
+}
+
+/// Maps tier-unit progress to 0 = fill, 1..numParts-1 = part offset, numParts = cancel.
+inline int holdTier(double progress, int numParts) noexcept
+{
+    return numParts > 1 ? std::min(std::max(0, static_cast<int>(progress)), numParts) : 0;
+}
+
 constexpr const char* kDefaultBeatId = "Rock Driving.json";
 
 /// Keyswitch MIDI trigger notes (C0..G#0), clear of GM/AVL drum ranges (26..87).

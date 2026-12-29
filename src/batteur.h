@@ -58,6 +58,14 @@ BATTEUR_EXPORTED_API  void batteur_tick(batteur_player_t* player, int sample_cou
 BATTEUR_EXPORTED_API  void batteur_fill_in(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_break(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_next(batteur_player_t* player);
+/** Move to the previous part, wrapping from the first part to the last. */
+BATTEUR_EXPORTED_API  void batteur_previous(batteur_player_t* player);
+/**
+ * Move to the given 0-based part index via the current part's transition.
+ * Out-of-range indices are ignored. Selecting the current part plays its
+ * transition and restarts it.
+ */
+BATTEUR_EXPORTED_API  void batteur_go_to_part(batteur_player_t* player, int part_index);
 BATTEUR_EXPORTED_API  void batteur_stop(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_start(batteur_player_t* player);
 /** Start with the first part, such as to go on from another beat. */

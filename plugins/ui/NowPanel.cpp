@@ -130,15 +130,17 @@ void NowPanel::setBeat(const std::shared_ptr<const plugin::BeatInfo>& info, cons
     }
 }
 
-void NowPanel::setPlayback(const plugin::PlaybackState& state, int comingPartIndex, bool tempoSynced)
+void NowPanel::setPlayback(const plugin::PlaybackState& state, int comingPartIndex, bool tempoSynced, int comingHoldTier)
 {
     const int newBpm = std::clamp(static_cast<int>(std::lround(state.effectiveTempo)), 20, 300);
     const bool showReset = state.tempoCustomized && !tempoSynced;
     if (newBpm != bpm_ || state.partIndex != currentPart_ || comingPartIndex != comingPart_
+        || comingHoldTier != comingTier_
         || state.tempoCustomized != tempoCustomized_ || tempoSynced != tempoSynced_) {
         bpm_ = newBpm;
         currentPart_ = state.partIndex;
         comingPart_ = comingPartIndex;
+        comingTier_ = comingHoldTier;
         tempoCustomized_ = state.tempoCustomized;
         tempoSynced_ = tempoSynced;
         const bool editable = !tempoSynced_;
@@ -307,7 +309,7 @@ void NowPanel::draw(Canvas& canvas)
             paintOutlineBox(canvas, 0.0f, py, l.w, l.partRowH - 2.0f * scale_, 6.0f * scale_, theme::kRaised, 0u, 0.0f);
 
         if (isComing)
-            paintOutlineBox(canvas, 0.0f, py, l.w, l.partRowH - 2.0f * scale_, 6.0f * scale_, 0u, theme::kCymbals, 1.5f * scale_);
+            paintOutlineBox(canvas, 0.0f, py, l.w, l.partRowH - 2.0f * scale_, 6.0f * scale_, 0u, theme::holdTierColor(comingTier_), 1.5f * scale_);
 
         canvas.setColor((isCurrent || isComing) ? theme::kText : theme::kSoft);
         const Font& f = isCurrent ? pfb : pf;

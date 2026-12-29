@@ -30,8 +30,10 @@
       <div class="tempo" inert>
         <span class="value">
           <button id="slower" class="step" type="button" aria-label="Slower">−</button>
-          <svg class="quarter" viewBox="0 0 12 24" role="img" aria-label="Quarter notes per minute"><ellipse cx="4.5" cy="19" rx="4" ry="3" transform="rotate(-20 4.5 19)"/><path d="M7.5 18V3"/></svg>
-          <input id="bpm" type="number" inputmode="numeric" min="20" max="300" value="120" aria-label="Quarter notes per minute">
+          <span class="bpm-readout">
+            <svg class="quarter" viewBox="0 0 12 24" role="img" aria-label="Quarter notes per minute"><ellipse cx="4.5" cy="19" rx="4" ry="3" transform="rotate(-20 4.5 19)"/><path d="M7.5 18V3"/></svg>
+            <input id="bpm" type="number" inputmode="numeric" min="20" max="300" value="120" aria-label="Quarter notes per minute">
+          </span>
           <button id="quicker" class="step" type="button" aria-label="Faster">+</button>
         </span>
         <button id="reset-tempo" class="unused" type="button" aria-label="Back to the tempo of the beat">
@@ -45,8 +47,8 @@
     <div class="dial">
       <canvas id="dial" aria-hidden="true"></canvas>
       <p class="center"><strong id="status" role="status">Loading</strong><span id="count"></span></p>
-      <button id="stop" class="outline" type="button" hidden>Stop <kbd>Esc</kbd></button>
     </div>
+    <button id="stop" class="outline" type="button" hidden>Stop <kbd>Esc</kbd></button>
 
     <section id="beats-panel" class="panel" aria-label="Beats">
       <div class="panel-title"><h2>Beats</h2><span class="unit">bpm</span><button class="outline closes-panel" type="button">Close</button></div>

@@ -144,15 +144,15 @@ TEST_CASE("Single-switch gestures drive start, fill, next part, and ending", "[p
     core.process(512);
     REQUIRE(core.playbackState().status == Status::Fill);
 
-    // Wait past hold threshold, then hold >= 0.75s -> Next Part
+    // Wait past double-tap window, then hold >= 0.75s -> Tier 1 (Next Part)
     for (int i = 0; i < 40; ++i)
         core.process(4800);
 
     const int partBefore = core.playbackState().partIndex;
     core.setParam(ParamId::MainSwitch, 1.0f);
-    core.process(40000); // > 0.75s at 48 kHz
+    core.process(40000); // 0.833s at 48 kHz (Tier 1)
     REQUIRE(core.playbackState().mainHeld);
-    REQUIRE(core.playbackState().mainHoldProgress >= 0.99f);
+    REQUIRE(core.playbackState().mainHoldProgress >= 1.0f);
     core.setParam(ParamId::MainSwitch, 0.0f);
     core.process(512);
     if (info->parts.size() > 1)
@@ -165,6 +165,103 @@ TEST_CASE("Single-switch gestures drive start, fill, next part, and ending", "[p
     core.process(1000);
     core.setParam(ParamId::MainSwitch, 1.0f);
     core.process(1000);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Ending);
+}
+
+TEST_CASE("Stepped hold selects part tier, scales with tempo, and cancels on final tier", "[plugin][core]")
+{
+    REQUIRE(holdStepSeconds(85.0) == kHoldStepMaxSeconds);
+    REQUIRE(holdStepSeconds(120.0) == 1.00);
+    REQUIRE(holdStepSeconds(220.0) == kHoldStepMinSeconds);
+
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, "Rock Half-Time.json"));
+    REQUIRE(core.beatInfo()->parts.size() == 3);
+
+    core.setParam(ParamId::Tempo, 120.0f); // initial = 0.75s, step = 1.00s (48000 samples)
+    core.triggerAction(Action::StartWithoutIntro);
+    core.process(4800);
+    REQUIRE(core.playbackState().status == Status::Playing);
+    REQUIRE(core.playbackState().partIndex == 0);
+
+    auto finishTransition = [&]() {
+        for (int i = 0; i < 60 && core.playbackState().status != Status::Playing; ++i)
+            core.process(4800);
+
+        REQUIRE(core.playbackState().status == Status::Playing);
+    };
+
+    // Tier 2 hold (1.90s = 91200 samples >= 0.75 + 1.00): jumps directly from part 0 -> part 2
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(91200);
+    REQUIRE(core.playbackState().mainHeld);
+    REQUIRE(core.playbackState().mainHoldProgress >= 2.0f);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    finishTransition();
+    REQUIRE(core.playbackState().partIndex == 2);
+
+    // Tier 1 hold (0.90s = 43200 samples): wraps part 2 -> part 0
+    core.process(48000);
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(43200);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    finishTransition();
+    REQUIRE(core.playbackState().partIndex == 0);
+
+    // Tier 3 hold (2.90s = 139200 samples >= 0.75 + 2.00): cancels back to part 0 without changing status
+    core.process(48000);
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(139200);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Playing);
+    REQUIRE(core.playbackState().partIndex == 0);
+
+    // Immediate short tap after a cancel must play a Fill, NOT stop via double-tap
+    core.process(4800); // 0.1s after cancel
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(4800); // 0.1s tap
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    REQUIRE(core.playbackState().status == Status::Fill);
+    finishTransition();
+
+    // Fast tempo (220 BPM -> step clamped to 0.85s): 1.65s (>= 0.75 + 0.85) hits Tier 2
+    core.setParam(ParamId::Tempo, 220.0f);
+    core.process(48000);
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(79200); // 1.65s -> Tier 2 at 220 BPM (part 0 -> part 2)
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    finishTransition();
+    REQUIRE(core.playbackState().partIndex == 2);
+
+    // Slow tempo (85 BPM -> step clamped to 1.20s): 1.65s (< 0.75 + 1.20) is still Tier 1
+    core.setParam(ParamId::Tempo, 85.0f);
+    core.process(48000);
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(79200); // 1.65s -> Tier 1 at 85 BPM (part 2 -> part 0)
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(512);
+    finishTransition();
+    REQUIRE(core.playbackState().partIndex == 0);
+
+    // Double-tap still triggers Ending at fast tempo
+    core.setParam(ParamId::Tempo, 220.0f);
+    core.process(48000);
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(2400);
+    core.setParam(ParamId::MainSwitch, 0.0f);
+    core.process(4800);
+    core.setParam(ParamId::MainSwitch, 1.0f);
+    core.process(2400);
     core.setParam(ParamId::MainSwitch, 0.0f);
     core.process(512);
     REQUIRE(core.playbackState().status == Status::Ending);

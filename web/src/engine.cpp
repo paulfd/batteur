@@ -245,7 +245,7 @@ EMSCRIPTEN_KEEPALIVE bool engine_beat_waits() { return engine.nextBeat != nullpt
 
 EMSCRIPTEN_KEEPALIVE void engine_start() { batteur_start(engine.player); }
 EMSCRIPTEN_KEEPALIVE void engine_fill_in() { batteur_fill_in(engine.player); }
-EMSCRIPTEN_KEEPALIVE void engine_next() { batteur_next(engine.player); }
+EMSCRIPTEN_KEEPALIVE void engine_go_to_part(int partIndex) { batteur_go_to_part(engine.player, partIndex); }
 EMSCRIPTEN_KEEPALIVE void engine_break() { batteur_break(engine.player); }
 EMSCRIPTEN_KEEPALIVE void engine_end()
 {
@@ -282,6 +282,7 @@ EMSCRIPTEN_KEEPALIVE int engine_status() { return batteur_get_status(engine.play
 EMSCRIPTEN_KEEPALIVE int engine_total_parts() { return batteur_get_total_parts(engine.beat); }
 EMSCRIPTEN_KEEPALIVE int engine_part() { return batteur_get_part_index(engine.player); }
 EMSCRIPTEN_KEEPALIVE int engine_fill() { return batteur_get_fill_index(engine.player); }
+EMSCRIPTEN_KEEPALIVE double engine_tempo() { return batteur_get_tempo(engine.player); }
 EMSCRIPTEN_KEEPALIVE double engine_bar_position() { return batteur_get_bar_position(engine.player); }
 
 // The audio

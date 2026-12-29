@@ -21,6 +21,8 @@ public:
     bool fillIn();
     bool playBreak();
     bool next();
+    bool previous();
+    bool goToPart(int partIndex);
     void tick(int sampleCount);
     bool isPlaying() const;
     void allOff();
@@ -53,15 +55,28 @@ private:
     void _stop();
     void _fillIn();
     void _playBreak();
-    void _next();
+    void _next(int targetPart);
 
     void reset(bool clearPending = true);
 
-    enum class Message { Start = 1, Stop, Fill, Next, Break, StartWithoutIntro };
+    enum class Message : uint8_t { Start = 1, Stop, Fill, Next, Previous, GoToPart, Break, StartWithoutIntro };
+    static constexpr uint32_t encodeMessage(Message msg, int arg = 0) noexcept
+    {
+        return static_cast<uint32_t>(msg) | (static_cast<uint32_t>(arg) << 8);
+    }
+    static constexpr Message decodeMessage(uint32_t raw) noexcept
+    {
+        return static_cast<Message>(raw & 0xffu);
+    }
+    static constexpr int decodeArg(uint32_t raw) noexcept
+    {
+        return static_cast<int>(raw >> 8);
+    }
+
     State state { State::Stopped };
     template<class T, unsigned N>
     using spsc_queue = atomic_queue::AtomicQueue<T, N, T{}, false, false, false, true>;
-    spsc_queue<Message, 32> messages;
+    spsc_queue<uint32_t, 32> messages;
     /// When to leave the current sequence for the next, and where to start in the
     /// latter, in quarters from their respective beginnings
     struct SequenceEntry {

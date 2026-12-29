@@ -59,32 +59,45 @@ void Player::reset(bool clearPending)
 
 bool Player::start()
 {
-    return messages.try_push(Message::Start);
+    return messages.try_push(encodeMessage(Message::Start));
 }
 
 bool Player::startWithoutIntro()
 {
-    return messages.try_push(Message::StartWithoutIntro);
+    return messages.try_push(encodeMessage(Message::StartWithoutIntro));
 }
 
 bool Player::stop()
 {
-    return messages.try_push(Message::Stop);
+    return messages.try_push(encodeMessage(Message::Stop));
 }
 
 bool Player::fillIn()
 {
-    return messages.try_push(Message::Fill);
+    return messages.try_push(encodeMessage(Message::Fill));
 }
 
 bool Player::playBreak()
 {
-    return messages.try_push(Message::Break);
+    return messages.try_push(encodeMessage(Message::Break));
 }
 
 bool Player::next()
 {
-    return messages.try_push(Message::Next);
+    return messages.try_push(encodeMessage(Message::Next));
+}
+
+bool Player::previous()
+{
+    return messages.try_push(encodeMessage(Message::Previous));
+}
+
+bool Player::goToPart(int targetPart)
+{
+    if (targetPart < 0)
+        return false;
+
+    return messages.try_push(encodeMessage(Message::GoToPart, targetPart));
 }
 
 void Player::_start(bool withIntro)
@@ -133,7 +146,7 @@ void Player::_playBreak()
     state = State::Fill;
 }
 
-void Player::_next()
+void Player::_next(int targetPart)
 {
     const auto& currentTransition = currentBeat->parts[partIndex].transition;
     if (enteringFillInState()) {
@@ -145,11 +158,10 @@ void Player::_next()
     } else if (leavingFillInState()) {
         queuedSequences.pop_back(); // Remove the back (which should be the next part)
     } else {
-        if (currentTransition) {
+        if (currentTransition)
             queuedSequences.push_back(&currentTransition.value());
-        }
     }
-    partIndex = (partIndex + 1) % currentBeat->parts.size();
+    partIndex = targetPart;
     fillIndex = 0;
     queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
     state = State::Next;
@@ -157,9 +169,9 @@ void Player::_next()
 
 void Player::updateState()
 {
-    Message msg;
-    while (messages.try_pop(msg)) {
-        switch (msg) {
+    uint32_t raw;
+    while (messages.try_pop(raw)) {
+        switch (decodeMessage(raw)) {
         case Message::Start:
             if (state == State::Stopped)
                 _start(true);
@@ -178,7 +190,20 @@ void Player::updateState()
             break;
         case Message::Next:
             if (state == State::Playing || state == State::Fill)
-                _next();
+                _next((partIndex + 1) % static_cast<int>(currentBeat->parts.size()));
+            break;
+        case Message::Previous:
+            if (state == State::Playing || state == State::Fill) {
+                const int numParts = static_cast<int>(currentBeat->parts.size());
+                _next((partIndex + numParts - 1) % numParts);
+            }
+            break;
+        case Message::GoToPart:
+            if (state == State::Playing || state == State::Fill) {
+                const int target = decodeArg(raw);
+                if (target >= 0 && target < static_cast<int>(currentBeat->parts.size()))
+                    _next(target);
+            }
             break;
         case Message::Break:
             if (state == State::Playing)

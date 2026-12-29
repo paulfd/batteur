@@ -64,7 +64,7 @@ Core::Core(Host& host)
     params_[static_cast<size_t>(ParamId::MidiPassthrough)].store(1.0f, std::memory_order_relaxed);
     params_[static_cast<size_t>(ParamId::OutputChannel)].store(0.0f, std::memory_order_relaxed);
 
-    sinceMainDownSamples_ = static_cast<int64_t>(kHoldDurationSeconds * sampleRate_) + 1;
+    sinceMainDownSamples_ = static_cast<int64_t>(kDoubleTapSeconds * sampleRate_) + 1;
 
     player_.setSampleRate(sampleRate_);
     player_.setNoteCallback([this](int delay, uint8_t number, float value) {
@@ -165,7 +165,7 @@ void Core::setSampleRate(double sampleRate)
     sampleRate_ = sampleRate;
     player_.setSampleRate(sampleRate);
     mainHoldSamples_ = 0;
-    sinceMainDownSamples_ = static_cast<int64_t>(kHoldDurationSeconds * sampleRate_) + 1;
+    sinceMainDownSamples_ = static_cast<int64_t>(kDoubleTapSeconds * sampleRate_) + 1;
 }
 
 void Core::setParam(ParamId id, float value)
@@ -258,13 +258,17 @@ void Core::handleMainSwitch(bool pressed)
     const double sinceLastDown = static_cast<double>(sinceMainDownSamples_) / sampleRate_;
 
     if (player_.isPlaying()) {
-        const bool singlePart = !active_ || !active_->beat || active_->beat->parts.size() <= 1;
-        if (sinceLastDown < kHoldDurationSeconds)
+        const int numParts = active_ && active_->beat ? static_cast<int>(active_->beat->parts.size()) : 0;
+        const int tier = holdTier(holdProgress(sincePressed, player_.getTempo(), numParts), numParts);
+        if (tier > 0 && tier < numParts) {
+            player_.goToPart((player_.getPartIndex() + tier) % numParts);
+        } else if (tier >= numParts && numParts > 1) {
+            return; // Canceled hold: double-tap window already expired
+        } else if (sinceLastDown < kDoubleTapSeconds) {
             player_.stop();
-        else if (sincePressed < kHoldDurationSeconds || singlePart)
+        } else {
             player_.fillIn();
-        else
-            player_.next();
+        }
     } else {
         player_.start();
     }
@@ -336,7 +340,7 @@ void Core::reset()
     accentSwitchState_ = false;
     breakSwitchState_ = false;
     mainHoldSamples_ = 0;
-    sinceMainDownSamples_ = static_cast<int64_t>(kHoldDurationSeconds * sampleRate_) + 1;
+    sinceMainDownSamples_ = static_cast<int64_t>(kDoubleTapSeconds * sampleRate_) + 1;
     publishPlaybackState();
 }
 
@@ -889,9 +893,9 @@ void Core::publishPlaybackState() noexcept
     stateEffectiveTempo_.store(static_cast<float>(player_.getTempo()), std::memory_order_relaxed);
     stateTempoCustomized_.store(tempoCustomized_, std::memory_order_relaxed);
     stateMainHeld_.store(mainSwitchState_, std::memory_order_relaxed);
+    const int numParts = active_ && active_->beat ? static_cast<int>(active_->beat->parts.size()) : 1;
     const float holdRatio = mainSwitchState_ && sampleRate_ > 0.0
-        ? static_cast<float>(std::clamp(
-              static_cast<double>(mainHoldSamples_) / (kHoldDurationSeconds * sampleRate_), 0.0, 1.0))
+        ? holdProgress(static_cast<double>(mainHoldSamples_) / sampleRate_, player_.getTempo(), numParts)
         : 0.0f;
     stateMainHoldProgress_.store(holdRatio, std::memory_order_relaxed);
 }

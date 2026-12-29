@@ -35,4 +35,9 @@ inline constexpr uint32_t withAlpha(uint32_t argb, float alpha) noexcept
     return (a << 24) | (argb & 0x00ffffffu);
 }
 
+inline constexpr uint32_t holdTierColor(int tier) noexcept
+{
+    return (tier <= 1 || tier % 2 == 1) ? kCymbals : kToms;
+}
+
 } // namespace batteur::ui::theme
