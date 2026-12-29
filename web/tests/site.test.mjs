@@ -75,7 +75,11 @@ async function open(run, options, prepare = async () => {}) {
 const status = (page, text) => page.locator('#status', { hasText: text }).waitFor();
 const count = (page, text) => page.locator('#count', { hasText: text }).waitFor();
 const partIs = (page, text) => page.locator('#parts [aria-current]').getByText(text, { exact: true }).waitFor();
-const faster = (page) => page.locator('#tempo').fill('240');
+const setBpm = async (page, bpm) => {
+  await page.locator('#bpm').fill(String(bpm));
+  await page.locator('#bpm').press('Enter');
+};
+const faster = (page) => setBpm(page, 240);
 const openMidi = (page) => page.locator('#connect').click();
 
 test('follows the gestures on the main switch', () => open(async (page) => {
@@ -252,7 +256,7 @@ test('fits on a phone, with the beats and the sound in panels', () => open(async
   await page.locator('#sound-panel').getByRole('button', { name: 'Close' }).tap();
   await page.locator('#main').tap();
   await status(page, 'Playing');
-  await page.locator('#tempo').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#tempo').count(), 0);
   const dialBox = await page.locator('#dial').boundingBox();
   const beatBox = await page.locator('#beat-name').boundingBox();
   const tempoBox = await page.locator('.tempo .value').boundingBox();
@@ -429,7 +433,7 @@ test('taps the tempo, with a key and with MIDI', () => open(async (page) => {
 test('changes the beat on the next bar line', () => open(async (page) => {
   const name = page.locator('#beat-name');
   const next = page.locator('#beat-next');
-  await page.locator('#tempo').fill('60'); // Bars of 4 seconds
+  await setBpm(page, 60); // Bars of 4 seconds
   await page.locator('#main').click();
   await status(page, 'Intro');
   await page.waitForTimeout(300);
@@ -450,7 +454,7 @@ test('changes the beat on the next bar line', () => open(async (page) => {
   await status(page, 'Playing'); // Without an intro
 
   // After a stop, it only gets ready
-  await page.locator('#tempo').fill('30');
+  await setBpm(page, 30);
   await page.getByRole('button', { name: 'Punk' }).click();
   await next.getByText('Next: Punk').waitFor();
   await page.locator('#stop').click();
@@ -485,6 +489,20 @@ test('stays at a sensible size on a large screen', () => open(async (page) => {
 test('has room for all the tempos', () => open(async (page) => {
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 800 });
+    for (const tempo of [120, 78]) {
+      await setBpm(page, tempo);
+      const centerOffset = await page.evaluate(() => {
+        const pill = document.querySelector('.tempo .value').getBoundingClientRect();
+        const note = document.querySelector('.quarter').getBoundingClientRect();
+        const input = document.getElementById('bpm');
+        const range = input.getBoundingClientRect();
+        const contentLeft = note.left;
+        const contentRight = range.right - parseFloat(getComputedStyle(input.parentElement, '::after').paddingRight);
+        return Math.abs((contentLeft + contentRight) / 2 - (pill.left + pill.width / 2));
+      });
+      assert.ok(centerOffset <= 2, `tempo ${tempo} off-center by ${centerOffset.toFixed(2)}px at ${width}`);
+    }
+    await setBpm(page, 120);
     const room = await page.locator('#bpm').evaluate((input) => {
       const { fontFamily, fontSize, fontWeight, fontVariantNumeric } = getComputedStyle(input);
       const text = document.createElement('span');
@@ -510,7 +528,7 @@ test('sets the tempo with the buttons and the keyboard', () => open(async (page)
   await bpm.click();
   await page.keyboard.type('97');
   await page.keyboard.press('Enter');
-  assert.equal(await page.locator('#tempo').inputValue(), '97');
+  assert.equal(await bpm.inputValue(), '97');
   await bpm.fill('1000');
   await bpm.press('Enter');
   assert.equal(await bpm.inputValue(), '300');
@@ -556,18 +574,32 @@ test('scrubs the tempo with a touch slide, coarse horizontally and fine vertical
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'bpm');
 }, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
 
-test('scrubs the tempo with a mouse drag in narrow windows where the slider is hidden', () => open(async (page) => {
-  await page.locator('#tempo').waitFor({ state: 'hidden' });
+test('scrubs the tempo with a mouse drag and shades the whole tempo box', () => open(async (page) => {
+  assert.equal(await page.locator('#tempo').count(), 0);
+  const pill = page.locator('.tempo .value');
   const readout = page.locator('.bpm-readout');
   const box = await readout.boundingBox();
   const start = Number(await page.locator('#bpm').inputValue());
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 4 });
+  const dragStyles = await page.evaluate(() => {
+    const value = document.querySelector('.tempo .value');
+    const readoutEl = document.querySelector('.bpm-readout');
+    return {
+      scrubbing: value.classList.contains('scrubbing'),
+      pillBg: getComputedStyle(value).backgroundColor,
+      readoutBg: getComputedStyle(readoutEl).backgroundColor,
+    };
+  });
+  assert.equal(dragStyles.scrubbing, true);
+  assert.equal(dragStyles.pillBg, 'rgb(35, 65, 92)');
+  assert.equal(dragStyles.readoutBg, 'rgba(0, 0, 0, 0)');
   await page.mouse.up();
+  assert.equal(await pill.evaluate((el) => el.classList.contains('scrubbing')), false);
   const after = Number(await page.locator('#bpm').inputValue());
   assert.ok(after > start + 25, `expected mouse drag to raise tempo, got ${start} -> ${after}`);
-}, { viewport: { width: 900, height: 700 } }));
+}));
 
 test('keeps the tempo of the visitor for the other beats while it plays', () => open(async (page) => {
   const bpm = () => page.locator('#bpm').inputValue();
@@ -578,7 +610,7 @@ test('keeps the tempo of the visitor for the other beats while it plays', () => 
   const reset = page.locator('#reset-tempo');
   await page.locator('#main').click();
   await status(page, 'Intro');
-  await page.locator('#tempo').fill('200');
+  await setBpm(page, 200);
   await choose('Reggae');
   assert.equal(await bpm(), '200');
   await reset.click();
@@ -586,7 +618,7 @@ test('keeps the tempo of the visitor for the other beats while it plays', () => 
   await reset.waitFor({ state: 'hidden' });
 
   // A beat that is chosen while stopped has its own tempo
-  await page.locator('#tempo').fill('200');
+  await setBpm(page, 200);
   await page.locator('#stop').click();
   await status(page, 'Ready');
   assert.equal(await bpm(), '200');

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../core/Types.h"
+#include "GestureLogic.h"
 #include "Widgets.h"
 #include <functional>
 #include <memory>
@@ -31,7 +32,11 @@ public:
 protected:
     void draw(visage::Canvas& canvas) override;
     void resized() override;
+    void mouseMove(const visage::MouseEvent& event) override;
+    void mouseExit(const visage::MouseEvent& event) override;
     void mouseDown(const visage::MouseEvent& event) override;
+    void mouseDrag(const visage::MouseEvent& event) override;
+    void mouseUp(const visage::MouseEvent& event) override;
 
 private:
     struct Layout {
@@ -46,12 +51,12 @@ private:
         float resetSize = 0.0f;
         float tapW = 0.0f;
         bool showTapKey = true;
-        float sliderH = 0.0f;
     };
 
     Layout computeLayout() const;
-    float bpmTextX(const Layout& l) const;
+    float bpmTextX(const Layout& l, float dpiScale) const;
     void beginBpmEdit();
+    void updateCursor(float x, float y);
 
     float scale_ = 1.0f;
     std::string beatTitle_;
@@ -65,12 +70,13 @@ private:
     bool tempoCustomized_ = false;
     bool tempoSynced_ = false;
     bool editingBpm_ = false;
+    TempoScrubber scrubber_;
+    int lastScrubBpm_ = 120;
 
     OutlineButton slowerBtn_;
     OutlineButton quickerBtn_;
     ResetButton resetBtn_;
     OutlineButton tapBtn_;
-    RangeSlider tempoSlider_;
     visage::TextEditor bpmEditor_;
     visage::Bounds bpmClickArea_;
 };
