@@ -108,6 +108,23 @@ Each part can also have an accent, a note to play on demand on top of it such as
 
 The velocity is optional.
 
+## Changing the feel of a beat
+
+Two settings of the player change any beat while it plays, both from -1 to 1. At 0 the beat
+plays as written.
+
+- `batteur_set_busyness()`: going down takes hits out of the main loop, from the ghost notes to
+  the offbeats, until only the pulse is left. Going up adds ghost notes around the backbeat, kicks
+  that lead to the ones of the beat, and the next subdivision of the hat or the ride if a hand can
+  play it at the tempo of the beat. The hits to add and to remove are chosen when the beat loads,
+  always in the same way, and follow its swing. The fills stay as they are.
+- `batteur_set_intensity()`: how hard everything is hit, fills included.
+
+They can be heard in the [web demo](web), or with the `--busyness` and `--intensity` options of the
+[render demo](#render-demo).
+
+## Serializing beats
+
 There is a development tool that serialize a JSON with midi files to a *monolithic* JSON file in `tools/serialize`:
 
 ```sh

@@ -56,6 +56,15 @@
 
     <section id="sound-panel" class="panel sound" aria-label="Sound">
       <div class="panel-title"><h2>Sound</h2><button class="outline closes-panel" type="button">Close</button></div>
+      <div class="feel" role="group" aria-label="Feel">
+        <div class="feel-title"><span>Feel: <output id="feel-value">as written</output></span><button id="reset-feel" class="link unused" type="button">Reset</button></div>
+        <div id="feel" class="pad">
+          <span class="harder">Harder</span><span class="softer">Softer</span><span class="simpler">Simpler</span><span class="busier">Busier</span>
+          <i class="handle"></i>
+          <input id="busyness" type="range" min="-1" max="1" step="0.05" value="0" aria-label="Simpler to busier">
+          <input id="intensity" type="range" min="-1" max="1" step="0.05" value="0" aria-label="Softer to harder">
+        </div>
+      </div>
       <div>
         <label for="volume">Volume</label>
         <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8">

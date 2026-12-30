@@ -53,6 +53,19 @@ BATTEUR_EXPORTED_API  void batteur_set_sample_rate(batteur_player_t* player, dou
 BATTEUR_EXPORTED_API  void batteur_note_cb(batteur_player_t* player, batteur_note_cb_t callback, void* cbdata);
 BATTEUR_EXPORTED_API  void batteur_set_tempo(batteur_player_t* player, double bpm);
 BATTEUR_EXPORTED_API  double batteur_get_tempo(batteur_player_t* player);
+/**
+ * How much the drummer plays in the main loop of the parts, from -1 for the bare
+ * pulse to 1 for ghost notes, kicks and cymbals in between. The hits that come and go
+ * depend on the beat, and 0 plays it as written. Fills are not changed.
+ */
+BATTEUR_EXPORTED_API  void batteur_set_busyness(batteur_player_t* player, float busyness);
+BATTEUR_EXPORTED_API  float batteur_get_busyness(batteur_player_t* player);
+/**
+ * How hard the drummer hits, from -1 for a soft touch to 1. Everything follows, fills
+ * included, and 0 plays the velocities as written.
+ */
+BATTEUR_EXPORTED_API  void batteur_set_intensity(batteur_player_t* player, float intensity);
+BATTEUR_EXPORTED_API  float batteur_get_intensity(batteur_player_t* player);
 BATTEUR_EXPORTED_API  batteur_beat_t* batteur_get_current_beat(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_tick(batteur_player_t* player, int sample_count);
 BATTEUR_EXPORTED_API  void batteur_fill_in(batteur_player_t* player);

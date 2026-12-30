@@ -21,6 +21,35 @@ bool endsWithClosingHit(const Sequence& sequence, double quartersPerBar)
         && std::fmod(lastTimestamp, quartersPerBar) <= maxLateness;
 }
 
+const Sequence& loopOf(const Part& part)
+{
+    return part.variedLoop.empty() ? part.mainLoop : part.variedLoop;
+}
+
+/// Bends the velocities rather than scaling them, so that the hard hits do not
+/// all end up at the maximum, and the ghost notes stay behind the others
+float applyIntensity(float velocity, float intensity)
+{
+    if (intensity == 0.0f || velocity <= 0.0f)
+        return velocity;
+
+    constexpr float hardestExponent { 0.55f };
+    constexpr float softestExponent { 1.5f };
+    constexpr float softestGain { 0.6f };
+    constexpr float quietest { 0.01f }; // Zero would be a note off
+    if (intensity > 0.0f)
+        return std::pow(velocity, 1.0f + intensity * (hardestExponent - 1.0f));
+
+    const float gain = 1.0f + intensity * (1.0f - softestGain);
+    return std::max(quietest, gain * std::pow(velocity, 1.0f - intensity * (softestExponent - 1.0f)));
+}
+
+/// NaN is a zero
+float knobValue(float value)
+{
+    return value == value ? clamp(value, -1.0f, 1.0f) : 0.0f;
+}
+
 }
 
 Player::Player()
@@ -104,10 +133,10 @@ void Player::_start(bool withIntro)
 {
     if (withIntro && currentBeat->intro) {
         queuedSequences.push_back(&*currentBeat->intro);
-        queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
+        queuedSequences.push_back(&loopOf(currentBeat->parts[partIndex]));
         state = State::Intro;
     } else {
-        queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
+        queuedSequences.push_back(&loopOf(currentBeat->parts[partIndex]));
         state = State::Playing;
     }
 }
@@ -129,7 +158,7 @@ void Player::_fillIn()
         return;
 
     queuedSequences.push_back(&currentBeat->parts[partIndex].fills[fillIndex]);
-    queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
+    queuedSequences.push_back(&loopOf(currentBeat->parts[partIndex]));
     state = State::Fill;
     playedFill = fillIndex;
     fillIndex = (fillIndex + 1) % currentBeat->parts[partIndex].fills.size();
@@ -142,7 +171,7 @@ void Player::_playBreak()
 
     queuedSequences.push_back(&*currentBeat->breakFill);
     playedFill = -1;
-    queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
+    queuedSequences.push_back(&loopOf(currentBeat->parts[partIndex]));
     state = State::Fill;
 }
 
@@ -163,7 +192,7 @@ void Player::_next(int targetPart)
     }
     partIndex = targetPart;
     fillIndex = 0;
-    queuedSequences.push_back(&currentBeat->parts[partIndex].mainLoop);
+    queuedSequences.push_back(&loopOf(currentBeat->parts[partIndex]));
     state = State::Next;
 }
 
@@ -264,7 +293,7 @@ void Player::tick(int sampleCount)
         // Leave an intro, fill or transition for the main loop, although an ending
         // is asked for, as it starts later
         const auto startMainLoopAt = [&] (double switchTime, double startTime = 0.0) {
-            const auto* mainLoop = &currentBeat->parts[partIndex].mainLoop;
+            const auto* mainLoop = &loopOf(currentBeat->parts[partIndex]);
             queuedSequences.insert(queuedSequences.begin() + 1, mainLoop);
             startNextSequenceAt(switchTime, startTime);
         };
@@ -382,6 +411,12 @@ void Player::tick(int sampleCount)
                 break;
             }
 
+            if (noteIt->busyness > busyness) {
+                position = noteIt->timestamp;
+                noteIt++;
+                continue;
+            }
+
 #if 0
             DBG("Seq: " << queuedSequences.size()
                 << " | Pos/BlockEnd: " << position << "/" << blockEnd
@@ -399,7 +434,7 @@ void Player::tick(int sampleCount)
             );
 
             const auto deferNote = [&] {
-                deferredNotes.push_back({ noteOnDelay, noteIt->number, noteIt->velocity });
+                deferredNotes.push_back({ noteOnDelay, noteIt->number, applyIntensity(noteIt->velocity, intensity) });
                 deferredNotes.push_back({ noteOffDelay, noteIt->number, 0.0f });
             };
             
@@ -550,7 +585,7 @@ bool Player::leavingMainLoopState() const
 bool Player::playingMainLoop() const
 {
     return std::any_of(currentBeat->parts.begin(), currentBeat->parts.end(),
-        [this](const Part& part) { return &part.mainLoop == queuedSequences.front(); });
+        [this](const Part& part) { return &loopOf(part) == queuedSequences.front(); });
 }
 
 void Player::setSampleRate(double sampleRate)
@@ -565,6 +600,16 @@ void Player::setTempo(double bpm)
     this->secondsPerQuarter = 60.0 / bpm;
     mergingThreshold = quarterToSamples(mergingQuarterFraction);
     doubleHitThreshold = quarterToSamples(doubleHitQuarterFraction);
+}
+
+void Player::setBusyness(float value) noexcept
+{
+    busyness = knobValue(value);
+}
+
+void Player::setIntensity(float value) noexcept
+{
+    intensity = knobValue(value);
 }
 
 void Player::setNoteCallback(NoteCallback cb)

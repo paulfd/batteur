@@ -17,6 +17,8 @@ struct Note {
     double duration;
     uint8_t number;
     float velocity;
+    /// Only played from this busyness up, see Part::variedLoop
+    float busyness { -1.0f };
 };
 
 /**
@@ -45,6 +47,9 @@ struct Part {
     std::vector<Sequence> fills;
     std::optional<Sequence> transition;
     std::optional<Accent> accent;
+    /// The main loop, along with the hits that a higher busyness brings. It is
+    /// prepared when the beat loads, and is empty for a beat built by hand.
+    Sequence variedLoop {};
 };
 
 struct TimeSignature {

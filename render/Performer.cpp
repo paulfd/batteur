@@ -94,6 +94,8 @@ public:
             return {};
 
         player.setSampleRate(options.sampleRate);
+        player.setBusyness(options.busyness);
+        player.setIntensity(options.intensity);
         if (options.tempo > 0.0)
             player.setTempo(options.tempo);
 

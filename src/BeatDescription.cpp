@@ -5,6 +5,7 @@
 #include "FileReadingHelpers.h"
 #include <nlohmann/json.hpp>
 #include "StyFile.h"
+#include "Variations.h"
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -198,6 +199,14 @@ std::unique_ptr<BeatDescription> buildDescriptionFromJson(const fs::path& virtua
     return beat;
 }
 
+static std::unique_ptr<BeatDescription> withVariations(std::unique_ptr<BeatDescription> beat)
+{
+    if (beat)
+        prepareVariations(*beat);
+
+    return beat;
+}
+
 std::unique_ptr<BeatDescription> BeatDescription::buildFromFile(const fs::path& file, std::error_code& error)
 {
     if (!fs::exists(file) || fs::is_directory(file)) {
@@ -213,16 +222,16 @@ std::unique_ptr<BeatDescription> BeatDescription::buildFromFile(const fs::path& 
 
     const std::vector<uint8_t> data { std::istreambuf_iterator<char>(inputStream), {} };
     if (isStyleFile(data))
-        return buildFromStyleData(file, data, error);
+        return withVariations(buildFromStyleData(file, data, error));
 
-    return buildDescriptionFromJson(
-        file, nlohmann::json::parse(data.begin(), data.end(), nullptr, false), error);
+    return withVariations(buildDescriptionFromJson(
+        file, nlohmann::json::parse(data.begin(), data.end(), nullptr, false), error));
 }
 
 std::unique_ptr<BeatDescription> BeatDescription::buildFromString(const fs::path& virtualFile, const std::string& string, std::error_code& error)
 {
-    return buildDescriptionFromJson(
-        virtualFile, nlohmann::json::parse(string, nullptr, false), error);
+    return withVariations(buildDescriptionFromJson(
+        virtualFile, nlohmann::json::parse(string, nullptr, false), error));
 }
   
 }

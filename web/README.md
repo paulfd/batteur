@@ -10,6 +10,9 @@ accent of the part. The tempo follows the last taps on the tap button, one per n
 all of them, in the browsers with [Web MIDI](https://caniuse.com/midi). "Learn" maps the next note or controller
 to one of them.
 
+The pad changes the feel of any beat while it plays: simpler or busier from left to right, softer or harder from
+bottom to top. The middle plays the beat as written.
+
 A beat that is chosen while another one plays starts on the next bar line, without its intro. "Stop" and Escape silence the page
 at once. The address holds the beat, such as `?beat=Jazz+Waltz`.
 

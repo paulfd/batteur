@@ -28,6 +28,12 @@ public:
     void allOff();
     void setSampleRate(double sampleRate);
     void setTempo(double bpm);
+    /// From -1 for the bare pulse to 1 for ornaments all around; 0 plays the beat as written
+    void setBusyness(float busyness) noexcept;
+    float getBusyness() const noexcept { return busyness; }
+    /// From -1 for a soft touch to 1 for hard hits; 0 plays the beat as written
+    void setIntensity(float intensity) noexcept;
+    float getIntensity() const noexcept { return intensity; }
     void setNoteCallback(NoteCallback cb);
     enum class State { Stopped, Intro, Playing, Fill, Next, Ending };
     State getState() const noexcept;
@@ -100,6 +106,8 @@ private:
     NoteCallback noteCallback {};
     double secondsPerQuarter { 0.5 };
     double sampleRate { 48e3 };
+    std::atomic<float> busyness { 0.0f };
+    std::atomic<float> intensity { 0.0f };
     int fillIndex { 0 }; // The next one to play
     int playedFill { -1 }; // The last one asked for, or -1 for a break
     int partIndex { 0 };

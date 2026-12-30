@@ -206,6 +206,43 @@ test('plays a fill when the beat has no other part', () => open(async (page) => 
   });
 }));
 
+test('changes the feel of the beat with the pad and with the keyboard', () => open(async (page) => {
+  const value = page.locator('#feel-value');
+  const feel = () => page.evaluate(() => window.feels.at(-1));
+  assert.equal(await value.textContent(), 'as written');
+  const { x, y, width, height } = await page.locator('#feel').boundingBox();
+  await page.mouse.click(x + width - 2, y + 2); // Before the audio starts
+  assert.equal(await value.textContent(), 'busier, harder');
+  await page.locator('#main').click();
+  await status(page, 'Intro');
+  assert.deepEqual(await feel(), [1, 1]);
+
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + 2, y + height / 2, { steps: 5 });
+  await page.mouse.up();
+  assert.equal(await value.textContent(), 'simpler');
+  assert.deepEqual(await feel(), [-1, 0]);
+  await faster(page);
+  await status(page, 'Playing');
+
+  await page.locator('#intensity').focus();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await value.textContent(), 'simpler, softer');
+  await page.locator('#reset-feel').click();
+  assert.deepEqual(await feel(), [0, 0]);
+  await page.locator('#reset-feel').waitFor({ state: 'hidden' });
+}, {}, (page) => page.addInitScript(() => {
+  window.feels = [];
+  const { postMessage } = MessagePort.prototype;
+  MessagePort.prototype.postMessage = function (message, ...rest) {
+    if (message.method === 'setFeel')
+      window.feels.push(message.args);
+
+    return postMessage.call(this, message, ...rest);
+  };
+})));
+
 test('keeps the screen on while it plays', () => open(async (page) => {
   await page.evaluate(() => {
     window.locks = 0;

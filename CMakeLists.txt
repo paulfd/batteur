@@ -64,6 +64,7 @@ set (BATTEUR_SOURCES
     src/FileReadingHelpers.cpp
     src/Player.cpp
     src/StyFile.cpp
+    src/Variations.cpp
     src/YamahaKits.cpp
 )
 

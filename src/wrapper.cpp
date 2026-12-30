@@ -330,6 +330,42 @@ double batteur_get_tempo(batteur_player_t* player)
     return self->getTempo();
 }
 
+void batteur_set_busyness(batteur_player_t* player, float busyness)
+{
+    if (!player)
+        return;
+
+    auto self = reinterpret_cast<batteur::Player*>(player);
+    self->setBusyness(busyness);
+}
+
+float batteur_get_busyness(batteur_player_t* player)
+{
+    if (!player)
+        return 0.0f;
+
+    auto self = reinterpret_cast<batteur::Player*>(player);
+    return self->getBusyness();
+}
+
+void batteur_set_intensity(batteur_player_t* player, float intensity)
+{
+    if (!player)
+        return;
+
+    auto self = reinterpret_cast<batteur::Player*>(player);
+    self->setIntensity(intensity);
+}
+
+float batteur_get_intensity(batteur_player_t* player)
+{
+    if (!player)
+        return 0.0f;
+
+    auto self = reinterpret_cast<batteur::Player*>(player);
+    return self->getIntensity();
+}
+
 batteur_beat_t* batteur_get_current_beat(batteur_player_t* player)
 {
     if (!player)

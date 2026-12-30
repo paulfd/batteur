@@ -354,6 +354,7 @@ async function prepareAudio(started) {
   audioReady = true;
   needsClick = false;
   applyTempo(tempoOf(beat));
+  applyFeel();
   showState({ status, part, fill: 0 });
 }
 
@@ -620,6 +621,65 @@ bpmReadout.addEventListener('lostpointercapture', (event) => endTempoScrub(event
 
 $('volume').addEventListener('input', () => engine.setVolume(Number($('volume').value)));
 $('volume').addEventListener('change', () => remember({ volume: Number($('volume').value) }));
+
+// The feel: a pad over two sliders, that the keyboard and the screen readers use
+
+function describeFeel(busyness, intensity) {
+  const words = [];
+  if (busyness !== 0)
+    words.push(busyness > 0 ? 'busier' : 'simpler');
+
+  if (intensity !== 0)
+    words.push(intensity > 0 ? 'harder' : 'softer');
+
+  return words.join(', ') || 'as written';
+}
+
+function applyFeel() {
+  const busyness = $('busyness').valueAsNumber;
+  const intensity = $('intensity').valueAsNumber;
+  $('feel').style.setProperty('--x', (1 + busyness) / 2);
+  $('feel').style.setProperty('--y', (1 - intensity) / 2);
+  $('feel-value').textContent = describeFeel(busyness, intensity);
+  $('reset-feel').classList.toggle('unused', busyness === 0 && intensity === 0);
+  if (audioReady)
+    engine.send('setFeel', busyness, intensity);
+}
+
+function setFeel(busyness, intensity) {
+  $('busyness').value = busyness;
+  $('intensity').value = intensity;
+  applyFeel();
+}
+
+const FEEL_SNAP = 0.08; // Around the middle, to find the beat as written again
+function feelAt({ clientX, clientY }) {
+  const { left, top, width, height } = $('feel').getBoundingClientRect();
+  const snap = (value) => (Math.abs(value) < FEEL_SNAP ? 0 : Math.min(Math.max(value, -1), 1));
+  // The handle stays inside of the pad
+  const margin = 10;
+  const x = (clientX - left - margin) / (width - 2 * margin);
+  const y = (clientY - top - margin) / (height - 2 * margin);
+  setFeel(snap(2 * x - 1), snap(1 - 2 * y));
+}
+
+$('feel').addEventListener('pointerdown', (event) => {
+  if (!event.isPrimary || event.button !== 0)
+    return;
+
+  event.preventDefault();
+  $('feel').setPointerCapture(event.pointerId);
+  feelAt(event);
+});
+$('feel').addEventListener('pointermove', (event) => {
+  if ($('feel').hasPointerCapture(event.pointerId))
+    feelAt(event);
+});
+for (const id of ['busyness', 'intensity'])
+  $(id).addEventListener('input', applyFeel);
+
+$('reset-feel').addEventListener('click', () => setFeel(0, 0));
+setFeel(0, 0); // The browsers can restore the sliders
 
 // The panels of the small screens
 
