@@ -45,6 +45,11 @@ endif()
 
 include (BatteurConfig)
 
+if(BATTEUR_IOS AND IOS AND XCODE)
+    # Include the native engine and its static dependencies in the app's dSYM.
+    add_compile_options("$<$<CONFIG:Release>:-g>")
+endif()
+
 # Third-party dependencies (CPM + vendored external/)
 include (BatteurDeps)
 if (BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)

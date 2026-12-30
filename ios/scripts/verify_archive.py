@@ -3,9 +3,24 @@
 from pathlib import Path
 import plistlib
 import re
+import subprocess
 import sys
+from uuid import UUID
 
 from package_simulator import verify_resources
+
+
+def binary_uuids(path):
+    if not path.is_file() or not path.stat().st_size:
+        raise ValueError(f"Missing or empty archive file: {path}")
+    result = subprocess.run(["xcrun", "dwarfdump", "--uuid", str(path)],
+                            capture_output=True, text=True)
+    if result.returncode:
+        raise ValueError(f"Cannot read UUIDs from {path}: {result.stderr.strip()}")
+    slices = re.findall(r"^UUID:\s+(\S+)\s+\(([^)]+)\)", result.stdout, re.M)
+    if not slices:
+        raise ValueError(f"No UUIDs found in {path}")
+    return sorted(f"{UUID(value)} ({arch})" for value, arch in slices)
 
 
 def verify_archive(archive, cache):
@@ -33,6 +48,12 @@ def verify_archive(archive, cache):
         raise ValueError("Missing compiled app icon")
     if not (app / "Batteur").stat().st_mode & 0o100:
         raise ValueError("Missing executable")
+    symbols = archive / "dSYMs/Batteur.app.dSYM/Contents/Resources/DWARF/Batteur"
+    expected_uuids = binary_uuids(app / "Batteur")
+    symbol_uuids = binary_uuids(symbols)
+    if symbol_uuids != expected_uuids:
+        raise ValueError(f"Batteur.app.dSYM UUID mismatch: expected {expected_uuids}, got {symbol_uuids}")
+    print(f"Verified Batteur.app.dSYM for {', '.join(symbol_uuids)}")
     verify_resources(lambda path: (app / path).read_bytes(), archive.name)
     print(f"Verified {settings['BUNDLE_ID']} {settings['VERSION']} ({settings['BUILD']})")
 

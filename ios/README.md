@@ -99,8 +99,11 @@ Increment the build number for a replacement upload, e.g.
 `./ios/archive.sh -DBATTEUR_IOS_BUILD=2`. Open the printed `.xcarchive` path
 in Xcode Organizer for validation, the privacy report and distribution.
 The script checks the archive layout, app identity, version, device families,
-icon, privacy manifest, licenses, fonts and kit samples. CI runs the unsigned
-check alongside simulator tests.
+icon, privacy manifest, licenses, fonts and kit samples. It also checks that
+`dSYMs/Batteur.app.dSYM/Contents/Resources/DWARF/Batteur` has the same UUID
+as the executable for each architecture. CI runs these checks on an unsigned
+archive. Keep the signed archive for each uploaded build so you can read
+its crash reports. A rebuild can have different UUIDs.
 
 ### Privacy and distribution review
 

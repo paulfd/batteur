@@ -2,11 +2,13 @@ import io
 import json
 import plistlib
 import struct
+import subprocess
 import sys
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 IOS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(IOS / "scripts"))
@@ -37,7 +39,8 @@ class ReleaseResources(unittest.TestCase):
             "NSPrivacyAccessedAPICategoryFileTimestamp": ["C617.1"],
         })
 
-    def test_archive(self):
+    @patch("verify_archive.subprocess.run")
+    def test_archive(self, run):
         with TemporaryDirectory() as folder, redirect_stdout(io.StringIO()):
             root = Path(folder)
             cache = root / "CMakeCache.txt"
@@ -56,13 +59,45 @@ class ReleaseResources(unittest.TestCase):
                 "CFBundleIcons": {"CFBundlePrimaryIcon": {"CFBundleIconName": "AppIcon"}},
             }
             (app / "Info.plist").write_bytes(plistlib.dumps(info))
-            (app / "Batteur").touch(mode=0o755)
+            executable = app / "Batteur"
+            executable.write_bytes(b"executable")
+            executable.chmod(0o755)
             for name in ("InstrumentSans-Regular.ttf", "InstrumentSans-SemiBold.ttf",
                          "OFL-instrument-sans.txt", "Batteur.txt", "sfizz.txt", "Assets.car"):
                 (app / name).write_text(name)
             (app / "ThirdParty.txt").write_text("sfizz / st_audiofile")
             (app / "kits").symlink_to(IOS.parent / "web/site/kits", target_is_directory=True)
             (app / "PrivacyInfo.xcprivacy").symlink_to(IOS / "App/PrivacyInfo.xcprivacy")
+            symbols = archive / "dSYMs/Batteur.app.dSYM/Contents/Resources/DWARF/Batteur"
+            arm = "UUID: 00000000-0000-0000-0000-000000000001 (arm64)"
+            other = "UUID: 00000000-0000-0000-0000-000000000002 (arm64e)"
+            outputs = {executable: arm, symbols: arm}
+
+            def dwarfdump(args, **kwargs):
+                self.assertEqual(args[:3], ["xcrun", "dwarfdump", "--uuid"])
+                path = Path(args[3])
+                return subprocess.CompletedProcess(args, 0, outputs[path] + " " + str(path))
+
+            run.side_effect = dwarfdump
+            with self.assertRaisesRegex(ValueError, "Missing.*Batteur.app.dSYM"):
+                verify_archive(archive, cache)
+            symbols.parent.mkdir(parents=True)
+            symbols.touch()
+            with self.assertRaisesRegex(ValueError, "empty.*Batteur.app.dSYM"):
+                verify_archive(archive, cache)
+            symbols.write_bytes(b"symbols")
+            verify_archive(archive, cache)
+            outputs[symbols] = ""
+            with self.assertRaisesRegex(ValueError, "No UUIDs"):
+                verify_archive(archive, cache)
+            outputs[symbols] = arm.replace("001", "003")
+            with self.assertRaisesRegex(ValueError, "UUID mismatch"):
+                verify_archive(archive, cache)
+            outputs[symbols] = arm
+            outputs[executable] = arm + "\n" + other
+            with self.assertRaisesRegex(ValueError, "UUID mismatch"):
+                verify_archive(archive, cache)
+            outputs[symbols] = other + "\n" + arm
             verify_archive(archive, cache)
 
             info["CFBundleVersion"] = "1"
