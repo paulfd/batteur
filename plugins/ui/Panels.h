@@ -11,6 +11,8 @@
 
 namespace batteur::ui {
 
+inline constexpr const char* kKitsUrl = "https://github.com/paulfd/batteur/tree/master/web/site/kits";
+
 class HeaderBar : public visage::Frame {
 public:
     explicit HeaderBar(bool standalone);
