@@ -1,5 +1,24 @@
 import Foundation
 
+// Coordinate only the bundled kits directory. Foundation snapshots a folder as
+// a ZIP for the duration of the read accessor. No upload or staging copy is needed.
+func builtInKitArchive(resourceRoot: URL) throws -> Data {
+    let folder = resourceRoot.appendingPathComponent("kits", isDirectory: true)
+    for name in ["README.md", "LICENSE-AVL-Drumkits.txt"] {
+        guard FileManager.default.isReadableFile(atPath: folder.appendingPathComponent(name).path) else {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+    }
+    var error: NSError?
+    var archive: Result<Data, Error>?
+    NSFileCoordinator().coordinate(readingItemAt: folder, options: .forUploading, error: &error) { snapshot in
+        archive = Result { try Data(contentsOf: snapshot) }
+    }
+    if let error { throw error }
+    guard let archive else { throw CocoaError(.fileReadUnknown) }
+    return try archive.get()
+}
+
 struct ImportedKit: Identifiable, Codable {
     let id: UUID
     let file: String

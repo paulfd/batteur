@@ -156,6 +156,12 @@ for a specific distribution channel.
 - On iPhone and in narrow iPad windows, **Audio & MIDI** opens with the drum
   kit chooser. When the beat sidebar is visible, the chooser sits below it.
   Use the device volume buttons for playback level.
+- Choose **Drum kit → Export Built-In Kits…** or **Audio & MIDI → About and
+  credits → Export Built-In Kits…**. Save the ZIP to Files, including iCloud
+  Drive. This works offline with a local destination. The ZIP contains all
+  four Tiny SFZ instruments, their FLAC samples, the modification history
+  and the original AVL license notice. Imported kits stay private.
+  Tap the ZIP in Files to unpack it and keep the sample folders beside the SFZ files.
 - To use a sample-based kit from iCloud Drive or another Files location, open
   **Drum kit → Import SFZ Folder…**. Pick the unzipped folder containing the
   SFZ, samples and any included files. Keep their relative paths intact.

@@ -1,6 +1,7 @@
 import AVKit
 import CoreAudioKit
 import CoreMIDI
+import CoreTransferable
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -22,9 +23,40 @@ struct BluetoothBrowser: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: UINavigationController, context: Context) {}
 }
 
+private struct BuiltInKits: Transferable {
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .zip) { (_: BuiltInKits) in
+            try await Task.detached(priority: .userInitiated) {
+                guard let root = Bundle.main.resourceURL else { throw CocoaError(.fileReadNoSuchFile) }
+                return try builtInKitArchive(resourceRoot: root)
+            }.value
+        }
+    }
+}
+
+// Keep the exporter on a persistent view after the drum kit menu closes.
+private struct KitExporter: ViewModifier {
+    @Binding var presented: Bool
+    @State private var failure: String?
+
+    func body(content: Content) -> some View {
+        content
+            .fileExporter(isPresented: $presented, item: BuiltInKits(), contentTypes: [.zip],
+                          defaultFilename: "Batteur Tiny Kits") { result in
+                if case .failure(let error) = result { failure = error.localizedDescription }
+            }
+            .alert("Couldn’t export drum kits", isPresented: Binding(
+                get: { failure != nil }, set: { if !$0 { failure = nil } }
+            )) {
+                Button("OK") { failure = nil }
+            } message: { Text(failure ?? "") }
+    }
+}
+
 struct DrumKitPicker: View {
     @Bindable var session: Session
     @State private var importing = false
+    @State private var exporting = false
     @State private var folder = false
     @State private var removing: ImportedKit?
 
@@ -64,6 +96,9 @@ struct DrumKitPicker: View {
                     folder = true
                     importing = true
                 }
+                Button("Export Built-In Kits…", systemImage: "square.and.arrow.up") {
+                    exporting = true
+                }
                 if !inactive.isEmpty {
                     Menu("Remove Imported Kit", systemImage: "trash") {
                         ForEach(inactive) { kit in
@@ -91,6 +126,7 @@ struct DrumKitPicker: View {
             .accessibilityValue(session.loading ? "Loading" : session.kitLabel)
         }
         .font(.instrument(17, strong: true))
+        .modifier(KitExporter(presented: $exporting))
         .fileImporter(isPresented: $importing, allowedContentTypes: folder ? [.folder] :
             [UTType(filenameExtension: "sfz") ?? .data]) { result in
             switch result {
@@ -134,6 +170,7 @@ struct Connections: View {
     let showsKit: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var pairing = false
+    @State private var exporting = false
 
     var body: some View {
         NavigationStack {
@@ -255,6 +292,10 @@ struct Connections: View {
             Link("AVL Drumkits by Glen MacArthur · CC BY-SA 3.0",
                  destination: URL(string: "https://creativecommons.org/licenses/by-sa/3.0/")!)
             Text("Balanced editions with adjusted mixes, reduced sample sets and FLAC encoding.")
+            Button("Export Built-In Kits…", systemImage: "square.and.arrow.up") { exporting = true }
+                .modifier(KitExporter(presented: $exporting))
+            Text("Save all four SFZ kits, their samples and license notices as a ZIP in Files.")
+                .font(.footnote).foregroundStyle(Color.soft)
             Link("Funk 95 B · Groove MIDI Dataset, Drummer 8 · Google LLC",
                  destination: URL(string: "https://magenta.tensorflow.org/datasets/groove")!)
             Text("Adapted for Funk with timing edits, three parts, intro, fills and ending.")

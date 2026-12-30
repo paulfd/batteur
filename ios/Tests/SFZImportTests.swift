@@ -47,6 +47,47 @@ struct SFZImportTests {
             let unsafe = SFZImport(source: source, file: files[0])
             precondition(!unsafe.copyFile(path), "Unexpectedly copied \(path)")
         }
-        print("SFZ import tests passed")
+        try testKitExport(in: root)
+        print("SFZ import and export tests passed")
+    }
+
+    static func testKitExport(in root: URL) throws {
+        let fm = FileManager.default
+        let resources = URL(fileURLWithPath: #filePath).absoluteURL.deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("web/site")
+        let original = resources.appendingPathComponent("kits")
+        let zip = root.appendingPathComponent("Batteur Tiny Kits.zip")
+        let extracted = root.appendingPathComponent("Unpacked")
+        try builtInKitArchive(resourceRoot: resources).write(to: zip)
+        let unpack = Process()
+        unpack.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        unpack.arguments = ["-x", "-k", zip.path, extracted.path]
+        try unpack.run()
+        unpack.waitUntilExit()
+        precondition(unpack.terminationStatus == 0)
+
+        // The normal folder importer must discover every exported instrument.
+        let source = SFZSource(url: extracted, isFolder: true)
+        let files = try source.instruments()
+        precondition(files.count == 4)
+        let exported = extracted.appendingPathComponent(files[0]).deletingLastPathComponent()
+        for path in try fm.subpathsOfDirectory(atPath: original.path) {
+            let input = original.appendingPathComponent(path)
+            if try input.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
+                let output = exported.appendingPathComponent(path)
+                precondition(fm.contentsEqual(atPath: input.path, andPath: output.path), "Missing or changed: \(path)")
+            }
+        }
+
+        // Never silently distribute samples without their attribution.
+        let incomplete = root.appendingPathComponent("kits")
+        try fm.createDirectory(at: incomplete, withIntermediateDirectories: true)
+        try Data().write(to: incomplete.appendingPathComponent("README.md"))
+        do {
+            _ = try builtInKitArchive(resourceRoot: root)
+            fatalError("Exported kits without the AVL license")
+        } catch let error as CocoaError {
+            precondition(error.code == .fileReadNoSuchFile)
+        }
     }
 }
