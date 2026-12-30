@@ -54,6 +54,36 @@ float renderPeak(KitManager& kits, int blocks = 20, int blockFrames = 256)
 
 } // namespace
 
+TEST_CASE("Standalone MIDI taps follow the active beat across meter changes", "[standalone][tap]")
+{
+    using namespace std::chrono_literals;
+    using batteur::standalone::MidiMapper;
+    using batteur::standalone::MidiMessage;
+
+    App app({}, {});
+    app.midiMapper().setMapping(MidiMapper::Control::Tap, MidiMapper::Mapping { MidiMapper::Type::Note, 60, 0 });
+    app.editorHost().loadBundledBeat("Rock Ballad.json");
+    AudioOutput::Client& audio = app;
+    audio.prepareAudio(48000);
+    float output[512] {};
+    const auto start = MidiMessage::Clock::now();
+    const auto tap = [&](std::chrono::milliseconds offset) {
+        app.injectMidi(0x90, 60, 100, start + offset);
+        app.injectMidi(0x80, 60, 0, start + offset + 10ms);
+        audio.renderAudio(output, 256);
+        return app.editorHost().playbackState().effectiveTempo;
+    };
+
+    tap(0ms);
+    REQUIRE(tap(1000ms) == 90.0f);
+    app.editorHost().loadBundledBeat("Rock.json");
+    audio.renderAudio(output, 256);
+    const auto rockTempo = app.editorHost().playbackState().effectiveTempo;
+    REQUIRE(tap(1250ms) == rockTempo);
+    REQUIRE(tap(1650ms) == 150.0f);
+    audio.finishAudio();
+}
+
 TEST_CASE("AudioOutput enumerates systems and opens Null device", "[standalone][audio]")
 {
     const auto systems = AudioOutput::systems();

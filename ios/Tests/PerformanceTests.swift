@@ -55,12 +55,19 @@ struct PerformanceTests {
         precondition(TempoDrag(start: 299, dx: 40, dy: -40).bpm == 300)
 
         var taps = TapTempo()
-        precondition(taps.record(0, denominator: 8) == nil)
-        precondition(taps.record(0.5, denominator: 8) == 60)
-        precondition(taps.record(3, denominator: 4) == nil)
-        precondition(taps.record(3.5, denominator: 4) == 120)
-        for i in 1...5 { _ = taps.record(3.5 + Double(i) / 4, denominator: 4) }
-        precondition(taps.record(5, denominator: 4) == 240)
+        precondition(taps.record(0, numerator: 6, denominator: 8) == nil)
+        precondition(taps.record(4.5, numerator: 6, denominator: 8) == 20)
+        precondition(taps.record(9.1, numerator: 6, denominator: 8) == nil)
+        precondition(taps.record(10.1, numerator: 6, denominator: 8) == 90)
+        precondition(taps.record(10.5, numerator: 3, denominator: 8) == nil)
+        precondition(taps.record(11, numerator: 3, denominator: 8) == 60)
+
+        taps = TapTempo()
+        precondition(taps.record(0, numerator: 4, denominator: 4) == nil)
+        precondition(taps.record(3, numerator: 4, denominator: 4) == nil)
+        precondition(taps.record(3.5, numerator: 4, denominator: 4) == 120)
+        for i in 1...5 { _ = taps.record(3.5 + Double(i) / 4, numerator: 4, denominator: 4) }
+        precondition(taps.record(5, numerator: 4, denominator: 4) == 240)
 
         let pedal = PedalInput(controller: true, number: 64, channel: 2)
         var bindings = PedalMap()

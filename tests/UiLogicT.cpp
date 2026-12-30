@@ -71,10 +71,23 @@ TEST_CASE("TapTempo matches web site.test.mjs timings including 6/8", "[ui][tap]
         last = tap.tap(50000.0 + i * dottedQuarter, 6, 8);
 
     REQUIRE(last == 70);
+}
 
-    tap.reset();
-    REQUIRE(tap.tap(0.0, 3, 8) == 0);
-    REQUIRE(tap.tap(500.0, 3, 8) == 60);
+TEST_CASE("TapTempo accepts slow dotted quarters and forgets taps from a different pulse", "[ui][tap]")
+{
+    TapTempo tap;
+    REQUIRE(tap.tap(0.0, 6, 8) == 0);
+    REQUIRE(tap.tap(4500.0, 6, 8) == 20);
+    REQUIRE(tap.tap(9001.0, 6, 8) == 0);
+    REQUIRE(tap.tap(11251.0, 6, 8) == 40);
+
+    REQUIRE(tap.tap(11500.0, 3, 8) == 0);
+    REQUIRE(tap.tap(12000.0, 3, 8) == 60);
+    REQUIRE(tap.tap(12500.0, 6, 8) == 0);
+    REQUIRE(tap.tap(13250.0, 6, 8) == 120);
+    REQUIRE(tap.tap(13500.0, 4, 4) == 0);
+    REQUIRE(tap.tap(14000.0, 3, 4) == 120);
+    REQUIRE(tap.tap(16001.0, 4, 4) == 0);
 }
 
 TEST_CASE("GestureLogic formats titles, details, labels, counters, and main switch views", "[ui][gesture]")
