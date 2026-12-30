@@ -271,7 +271,7 @@ test('shows on the dial what the feel changes', () => open(async (page) => {
     const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
     let count = 0;
     for (let i = 0; i < data.length; i += 4)
-      count += data[i + channel] > data[i + 2 - channel] + 50;
+      count += data[i + channel] > data[i + 2 - channel] + 65; // Not the ones that leave
     return count;
   }, [color, id, setting]);
   const [RED, BLUE] = [0, 2];

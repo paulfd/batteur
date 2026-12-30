@@ -184,8 +184,10 @@ export class Dial {
       }
     } else {
       for (const hit of this.loops[0]) {
-        if (hit.bar === 0 && hit.busyness <= this.busyness)
-          this.drawHit(hit, 0.6, 0);
+        const isAdded = hit.busyness > 0;
+        const plays = hit.busyness <= this.busyness;
+        if (hit.bar === 0 && (plays || !isAdded))
+          this.drawHit(hit, plays ? (isAdded ? 0.9 : 0.6) : 0.12, 0, isAdded);
       }
     }
 
@@ -327,7 +329,7 @@ export class Dial {
     return intensity === this.intensity ? velocity : played(written(velocity, accent, intensity), accent, this.intensity);
   }
 
-  // A hollow hit is about to come
+  // A hollow hit is about to come, or is added to the beat while it is stopped
   drawHit(hit, opacity, flash, isHollow = false) {
     const { note, position } = hit;
     const ring = ringOfNote.get(note);
