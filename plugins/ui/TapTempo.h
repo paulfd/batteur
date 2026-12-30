@@ -9,7 +9,7 @@ namespace batteur::ui {
 
 /**
  * @brief Exact port of tapTempo() from web/site/main.js:
- *        rolling window of 5 taps, 2000 ms timeout, scaled by time denominator.
+ *        rolling window of 5 taps, 2000 ms timeout, scaled to quarter-note BPM.
  */
 class TapTempo {
 public:
@@ -19,7 +19,7 @@ public:
     static constexpr int kMaxBpm = 300;
 
     /// Returns a new BPM in [20, 300] when at least 2 taps are present, else 0.
-    int tap(double timeMs, int timeDenom) noexcept
+    int tap(double timeMs, int timeNum, int timeDenom) noexcept
     {
         if (count_ > 0 && timeMs - taps_[count_ - 1] > kLongestTapMs)
             count_ = 0;
@@ -41,7 +41,9 @@ public:
             return kMaxBpm;
 
         const int denom = timeDenom > 0 ? timeDenom : 4;
-        const double raw = 60000.0 * static_cast<double>(count_ - 1) / span * 4.0 / static_cast<double>(denom);
+        // In 6/8, tap dotted quarters on counts 1 and 4.
+        const double quartersPerTap = timeNum == 6 && denom == 8 ? 1.5 : 4.0 / denom;
+        const double raw = 60000.0 * static_cast<double>(count_ - 1) / span * quartersPerTap;
         return std::clamp(static_cast<int>(std::llround(raw)), kMinBpm, kMaxBpm);
     }
 

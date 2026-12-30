@@ -422,11 +422,11 @@ test('taps the tempo, with a key and with MIDI', () => open(async (page) => {
   assert.equal(await bpm([30000, 30750, 31500]), '80');
   await page.locator('#midi').getByRole('button', { name: 'Close' }).click();
 
-  // Along with the six numbers of the dial, which are eighths
+  // Tap counts 1 and 4 of a 6/8 bar
   await page.getByRole('button', { name: 'Rock Ballad' }).click();
   await page.locator('#beat-name', { hasText: 'Rock Ballad' }).waitFor();
-  const eighth = 60000 / 70 / 2;
-  assert.equal(await bpm([0, 1, 2, 3, 4, 5].map((beat) => 50000 + beat * eighth), 'KeyT'), '70');
+  const dottedQuarter = 60000 / 70 * 1.5;
+  assert.equal(await bpm([0, 1, 2, 3, 4, 5].map((beat) => 50000 + beat * dottedQuarter), 'KeyT'), '70');
 }));
 
 test('changes the beat on the next bar line', () => open(async (page) => {

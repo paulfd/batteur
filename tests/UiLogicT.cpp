@@ -56,21 +56,25 @@ TEST_CASE("DialModel matches web dial ring mapping, durations, opacity, and fadi
 TEST_CASE("TapTempo matches web site.test.mjs timings including 6/8", "[ui][tap]")
 {
     TapTempo tap;
-    REQUIRE(tap.tap(1000.0, 4) == 0);
-    REQUIRE(tap.tap(1600.0, 4) == 100);
-    REQUIRE(tap.tap(2210.0, 4) == 99); // average of 1000..2210
-    REQUIRE(tap.tap(2800.0, 4) == 100);
-    REQUIRE(tap.tap(9000.0, 4) == 0); // > 2000ms resets window
-    REQUIRE(tap.tap(9400.0, 4) == 150);
-    REQUIRE(tap.tap(9410.0, 4) == 293);
+    REQUIRE(tap.tap(1000.0, 4, 4) == 0);
+    REQUIRE(tap.tap(1600.0, 4, 4) == 100);
+    REQUIRE(tap.tap(2210.0, 4, 4) == 99); // average of 1000..2210
+    REQUIRE(tap.tap(2800.0, 4, 4) == 100);
+    REQUIRE(tap.tap(9000.0, 4, 4) == 0); // > 2000ms resets window
+    REQUIRE(tap.tap(9400.0, 4, 4) == 150);
+    REQUIRE(tap.tap(9410.0, 4, 4) == 293);
 
     tap.reset();
-    const double eighth = 60000.0 / 70.0 / 2.0;
+    const double dottedQuarter = 60000.0 / 70.0 * 1.5;
     int last = 0;
     for (int i = 0; i < 6; ++i)
-        last = tap.tap(50000.0 + i * eighth, 8);
+        last = tap.tap(50000.0 + i * dottedQuarter, 6, 8);
 
     REQUIRE(last == 70);
+
+    tap.reset();
+    REQUIRE(tap.tap(0.0, 3, 8) == 0);
+    REQUIRE(tap.tap(500.0, 3, 8) == 60);
 }
 
 TEST_CASE("GestureLogic formats titles, details, labels, counters, and main switch views", "[ui][gesture]")

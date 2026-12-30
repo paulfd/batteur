@@ -348,7 +348,7 @@ namespace {
             if (!beatInfo_ || host_.paramValue(plugin::ParamId::TempoSync) >= 0.5f)
                 return;
 
-            const int bpm = tapTempo_.tap(nowMs(), beatInfo_->timeDenom);
+            const int bpm = tapTempo_.tap(nowMs(), beatInfo_->timeNum, beatInfo_->timeDenom);
             if (bpm > 0)
                 plugin::editParam(host_, plugin::ParamId::Tempo, static_cast<float>(bpm));
         }

@@ -89,11 +89,7 @@ public:
     void disableHostSync() noexcept;
     void triggerActionRt(plugin::Action action) noexcept { core_->triggerAction(action); }
     void setTempoRt(float bpm) noexcept { applyClapParam(kParamTempo, static_cast<double>(bpm)); }
-    int activeBeatTimeDenomRt() const noexcept
-    {
-        const auto* info = core_->activeBeatInfo();
-        return (info && info->timeDenom > 0) ? info->timeDenom : 4;
-    }
+    const plugin::BeatInfo* activeBeatInfoRt() const noexcept { return core_->activeBeatInfo(); }
 
 private:
     enum class OutputKind : uint8_t {

@@ -527,9 +527,10 @@ function tapTempo(time) {
   if (taps.length < 2 || !beat)
     return;
 
-  // One tap per beat of the signature, which the dial numbers
-  const [, unit] = beat.signature;
-  changeTempo(60000 * (taps.length - 1) / (time - taps[0]) * 4 / unit);
+  // In 6/8, tap dotted quarters on counts 1 and 4.
+  const [beats, unit] = beat.signature;
+  const quartersPerTap = beats === 6 && unit === 8 ? 1.5 : 4 / unit;
+  changeTempo(60000 * (taps.length - 1) / (time - taps[0]) * quartersPerTap);
 }
 
 $('reset-tempo').addEventListener('click', () => {

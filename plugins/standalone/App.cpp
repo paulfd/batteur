@@ -345,7 +345,8 @@ void App::drainMidiForAudio(uint32_t frames, std::vector<clap_event_midi>& outMi
                 case MidiMapper::Control::Tap:
                     if (trig.pressed) {
                         const double ms = std::chrono::duration<double, std::milli>(msg.time.time_since_epoch()).count();
-                        const int bpm = midiTapTempo_.tap(ms, plugin_->activeBeatTimeDenomRt());
+                        const auto* info = plugin_->activeBeatInfoRt();
+                        const int bpm = midiTapTempo_.tap(ms, info ? info->timeNum : 4, info ? info->timeDenom : 4);
                         if (bpm > 0)
                             plugin_->setTempoRt(static_cast<float>(bpm));
                     }
