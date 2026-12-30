@@ -90,11 +90,15 @@ constexpr float velocitySpread { 0.08f };
 
 // The timing: a hit further than this from the grid is meant to be there
 constexpr double furthestCorrection { 0.06 };
-constexpr double longestLead { 0.08 };
+constexpr double longestLead { 0.12 };
 // How much of the difference between similar hits goes away when a beat is tight. The
 // fills keep most of their shape.
 constexpr float loopEvenness { 0.85f };
 constexpr float fillEvenness { 0.3f };
+// How much of the difference between the places in the beat goes away too. The beats are
+// close to the grid as written, so that this is most of what a tight beat sounds like.
+constexpr float loopFlatness { 0.6f };
+constexpr float fillFlatness { 0.0f };
 
 /// The same number within [-1, 1] for the same hit each time a beat loads
 double scatter(int slot, int number, unsigned salt)
@@ -137,7 +141,7 @@ public:
     }
 
     /// Prepare what the intensity and the tightness do to a sequence that goes with the loop
-    void describe(Sequence& sequence, float evenness) const
+    void describe(Sequence& sequence, float evenness, float flatness) const
     {
         // Velocities of the similar hits: same drum, place in the beat, and ghost notes apart
         using Kind = std::tuple<uint8_t, int, bool>;
@@ -153,12 +157,16 @@ public:
             return !isTimekeeper(note) && note.velocity < 0.6f * loudest[note.number];
         };
         std::map<Kind, std::pair<float, int>> kinds;
+        std::map<std::pair<uint8_t, bool>, std::pair<float, int>> drums;
         std::map<std::pair<int, uint8_t>, int> hitsAt; // Flams have several
         for (const auto& note : sequence) {
             const int slot = slotOf(note.timestamp);
             auto& [sum, count] = kinds[{ note.number, inBeat(slot), isQuiet(note) }];
             sum += note.velocity;
             ++count;
+            auto& [drumSum, drumCount] = drums[{ note.number, isQuiet(note) }];
+            drumSum += note.velocity;
+            ++drumCount;
             ++hitsAt[{ slot, note.number }];
         }
 
@@ -168,21 +176,26 @@ public:
             const auto role = roleOf(note.number);
             const bool isDownbeat = slot % slotsPerBar == 0;
             const auto& [sum, count] = kinds[{ note.number, place, isQuiet(note) }];
-            note.evenVelocity = note.velocity + evenness * (sum / static_cast<float>(count) - note.velocity);
+            const auto& [drumSum, drumCount] = drums[{ note.number, isQuiet(note) }];
+            const float similar = sum / static_cast<float>(count);
+            const float even = similar + flatness * (drumSum / static_cast<float>(drumCount) - similar);
+            note.evenVelocity = note.velocity + evenness * (even - note.velocity);
 
             // The first beat, the backbeat and the kicks on the beats hold the groove
             const bool isAnchor = place == 0 && !isTimekeeper(note) && !isQuiet(note);
             note.accent = accentOf(role, place, isDownbeat, isQuiet(note));
             if (isAnchor) {
-                note.timingScatter = 0.004;
-                note.velocityScatter = 0.08f;
+                note.timingScatter = 0.012;
+                note.velocityScatter = 0.15f;
             } else if (isQuiet(note)) {
-                note.timingScatter = 0.018;
-                note.velocityScatter = 0.35f;
+                note.timingScatter = 0.045;
+                note.velocityScatter = 0.55f;
             } else {
-                note.timingScatter = place == 0 ? 0.009 : 0.014;
-                note.velocityScatter = isTimekeeper(note) ? 0.3f : 0.2f;
+                note.timingScatter = place == 0 ? 0.024 : 0.038;
+                note.velocityScatter = isTimekeeper(note) ? 0.45f : 0.35f;
             }
+            // As late as it can be early
+            note.timingScatter = std::min(note.timingScatter, longestLead * 60.0 / bpm);
 
             const double target = gridTime(slot) + feel[static_cast<size_t>(place)];
             const double correction = target - note.timestamp;
@@ -734,12 +747,12 @@ void prepareVariations(BeatDescription& beat)
 
         Groove groove { part.mainLoop, beat };
         part.variedLoop = groove.vary();
-        groove.describe(part.variedLoop, loopEvenness);
+        groove.describe(part.variedLoop, loopEvenness, loopFlatness);
         for (auto& fill : part.fills)
-            groove.describe(fill, fillEvenness);
+            groove.describe(fill, fillEvenness, fillFlatness);
 
         if (part.transition)
-            groove.describe(*part.transition, fillEvenness);
+            groove.describe(*part.transition, fillEvenness, fillFlatness);
     }
 
     const auto& firstLoop = beat.parts.front().mainLoop;
@@ -749,7 +762,7 @@ void prepareVariations(BeatDescription& beat)
     const Groove groove { firstLoop, beat };
     for (auto* sequence : { &beat.intro, &beat.ending, &beat.breakFill }) {
         if (*sequence)
-            groove.describe(**sequence, fillEvenness);
+            groove.describe(**sequence, fillEvenness, fillFlatness);
     }
 }
 

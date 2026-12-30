@@ -259,11 +259,11 @@ test('changes the feel of the beat', () => open(async (page) => {
   };
 })));
 
-test('resizes the hits of the dial with the intensity', () => open(async (page) => {
+test('shows on the dial what the feel changes', () => open(async (page) => {
   await page.locator('#open-feel').click();
-  // The pixels of the kicks
-  const area = (intensity) => page.evaluate(async (value) => {
-    const input = document.getElementById('intensity');
+  // The pixels of the kicks, in red, or of the hats, in blue
+  const area = (color, id, setting) => page.evaluate(async ([channel, name, value]) => {
+    const input = document.getElementById(name);
     input.value = value;
     input.dispatchEvent(new Event('input'));
     await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
@@ -271,17 +271,25 @@ test('resizes the hits of the dial with the intensity', () => open(async (page) 
     const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
     let count = 0;
     for (let i = 0; i < data.length; i += 4)
-      count += data[i] > data[i + 2] + 50 && data[i] > data[i + 1] + 50;
+      count += data[i + channel] > data[i + 2 - channel] + 50;
     return count;
-  }, intensity);
-  const [soft, written, hard] = [await area(-1), await area(0), await area(1)];
-  assert.ok(soft < 0.8 * written && hard > 1.1 * written, `${soft}, ${written}, ${hard}`);
+  }, [color, id, setting]);
+  const [RED, BLUE] = [0, 2];
+  const compare = async (leaving) => {
+    const [soft, written, hard] = [await area(RED, 'intensity', -1), await area(RED, 'intensity', 0), await area(RED, 'intensity', 1)];
+    assert.ok(soft < 0.8 * written && hard > 1.1 * written, `${soft}, ${written}, ${hard}`);
+    await area(RED, 'intensity', 0);
+    const [simple, middle, busy] = [await area(BLUE, 'busyness', -1), await area(BLUE, 'busyness', 0), await area(BLUE, 'busyness', 1)];
+    assert.ok(simple < leaving * middle && busy > 1.1 * middle, `${simple}, ${middle}, ${busy}`);
+    await area(BLUE, 'busyness', 0);
+  };
+  await compare(0.9);
 
   await page.locator('#main').click();
   await status(page, 'Playing');
-  // Right away, before the hand comes back
-  const loud = await area(1);
-  assert.ok(await area(-1) < 0.8 * loud);
+  await page.waitForTimeout(1500);
+  // Right away, before the hand comes back. The hits that leave are among faint ones then.
+  await compare(1.1);
 }));
 
 test('keeps the screen on while it plays', () => open(async (page) => {

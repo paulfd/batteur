@@ -5,6 +5,7 @@
 #include <sfizz.h>
 #include <emscripten/emscripten.h>
 #include <array>
+#include <sstream>
 #include <string>
 
 namespace {
@@ -241,6 +242,32 @@ EMSCRIPTEN_KEEPALIVE bool engine_load_beat(const char* name, const char* json, d
     return true;
 }
 
+/**
+ * List the hits of the loop of each part as JSON, with those that the busyness can add:
+ * [position in beats of the signature, note, velocity, busyness, accent].
+ * This only needs the beat, and not the rest of the engine.
+ */
+EMSCRIPTEN_KEEPALIVE const char* engine_describe_loops(const char* name, const char* json)
+{
+    batteur_beat_t* beat = batteur_load_beat_from_string(name, json);
+    std::ostringstream text;
+    text << '[';
+    for (int part = 0; part < batteur_get_total_parts(beat); ++part) {
+        text << (part > 0 ? ",[" : "[");
+        for (int i = 0; i < batteur_get_total_loop_notes(beat, part); ++i) {
+            batteur_loop_note_t note;
+            batteur_get_loop_note(beat, part, i, &note);
+            text << (i > 0 ? ",[" : "[") << note.position * batteur_get_time_denominator(beat) / 4.0 << ','
+                << static_cast<int>(note.number) << ',' << note.velocity << ',' << note.busyness << ',' << note.accent << ']';
+        }
+        text << ']';
+    }
+    text << ']';
+    batteur_free_beat(beat);
+    engine.text = text.str();
+    return engine.text.c_str();
+}
+
 EMSCRIPTEN_KEEPALIVE bool engine_beat_waits() { return engine.nextBeat != nullptr; }
 
 EMSCRIPTEN_KEEPALIVE void engine_start() { batteur_start(engine.player); }
@@ -291,6 +318,10 @@ EMSCRIPTEN_KEEPALIVE int engine_part() { return batteur_get_part_index(engine.pl
 EMSCRIPTEN_KEEPALIVE int engine_fill() { return batteur_get_fill_index(engine.player); }
 EMSCRIPTEN_KEEPALIVE double engine_tempo() { return batteur_get_tempo(engine.player); }
 EMSCRIPTEN_KEEPALIVE double engine_bar_position() { return batteur_get_bar_position(engine.player); }
+EMSCRIPTEN_KEEPALIVE double engine_sequence_position()
+{
+    return batteur_get_sequence_position(engine.player) * batteur_get_time_denominator(engine.beat) / 4.0;
+}
 
 // The audio
 

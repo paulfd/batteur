@@ -43,6 +43,17 @@ BATTEUR_EXPORTED_API  int batteur_get_total_parts(batteur_beat_t* beat);
 BATTEUR_EXPORTED_API  int batteur_get_total_fills(batteur_beat_t* beat, int part_index);
 /* Returns false and leaves the outputs untouched if the part has no accent */
 BATTEUR_EXPORTED_API  bool batteur_get_part_accent(batteur_beat_t* beat, int part_index, uint8_t* number, float* velocity);
+/** A hit of the main loop of a part, or one that the busyness can add to it */
+typedef struct {
+  double position; /* In quarters from the start of the loop */
+  uint8_t number;
+  float velocity; /* As written */
+  float busyness; /* It plays from this busyness of the player up. Up to 0, it is written in the beat. */
+  float accent; /* How much the intensity leans on it, from 0 to 1 */
+} batteur_loop_note_t;
+BATTEUR_EXPORTED_API  int batteur_get_total_loop_notes(batteur_beat_t* beat, int part_index);
+/* Returns false and leaves the note untouched if there is no such note */
+BATTEUR_EXPORTED_API  bool batteur_get_loop_note(batteur_beat_t* beat, int part_index, int note_index, batteur_loop_note_t* note);
 BATTEUR_EXPORTED_API  int batteur_get_time_numerator(batteur_beat_t* beat);
 BATTEUR_EXPORTED_API  int batteur_get_time_denominator(batteur_beat_t* beat);
 
@@ -97,6 +108,8 @@ BATTEUR_EXPORTED_API  void batteur_all_off(batteur_player_t* player);
 BATTEUR_EXPORTED_API  bool batteur_playing(batteur_player_t* player);
 BATTEUR_EXPORTED_API  batteur_status_t batteur_get_status(batteur_player_t* player);
 BATTEUR_EXPORTED_API  double batteur_get_bar_position(batteur_player_t* player);
+/** In quarters from the start of the loop, fill, intro or other sequence that plays */
+BATTEUR_EXPORTED_API  double batteur_get_sequence_position(batteur_player_t* player);
 BATTEUR_EXPORTED_API  int batteur_get_part_index(batteur_player_t* player);
 /** The index of the fill that plays, or of the next one to play outside of a fill. */
 BATTEUR_EXPORTED_API  int batteur_get_fill_index(batteur_player_t* player);

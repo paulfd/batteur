@@ -123,9 +123,10 @@ beat plays as written.
   backbeat and the kicks on the beats, and leaves the ghost notes and the offbeats behind. The fills
   follow too.
 - `batteur_set_tightness()`: how regular the drummer is. Going down moves the hits around by up to
-  18 ms and varies their velocities, differently each time the loop plays, while the first beat, the
-  backbeat and the kicks on the beats stay in place. Going up brings the hits to the grid of the beat,
-  with its swing, and evens out their velocities. The fills follow too, but keep most of their shape.
+  45 ms and varies their velocities, differently each time the loop plays, while the first beat, the
+  backbeat and the kicks on the beats stay within 12 ms. Going up brings the hits to the grid of the
+  beat, with its swing, and evens out their velocities. The fills follow too, but keep most of their
+  shape.
 
 They can be heard in the [web demo](web), or with the `--busyness`, `--intensity` and `--tightness`
 options of the [render demo](#render-demo).

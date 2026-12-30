@@ -125,6 +125,35 @@ int batteur_get_total_fills(batteur_beat_t* beat, int part_index)
     return static_cast<int>(self->parts[part_index].fills.size());
 }
 
+static const batteur::Sequence* loopOf(batteur_beat_t* beat, int part_index)
+{
+    if (!beat)
+        return nullptr;
+
+    const auto& parts = reinterpret_cast<batteur::BeatDescription*>(beat)->parts;
+    if (part_index < 0 || part_index >= static_cast<int>(parts.size()))
+        return nullptr;
+
+    return &parts[static_cast<size_t>(part_index)].variedLoop;
+}
+
+int batteur_get_total_loop_notes(batteur_beat_t* beat, int part_index)
+{
+    const auto* loop = loopOf(beat, part_index);
+    return loop ? static_cast<int>(loop->size()) : 0;
+}
+
+bool batteur_get_loop_note(batteur_beat_t* beat, int part_index, int note_index, batteur_loop_note_t* note)
+{
+    const auto* loop = loopOf(beat, part_index);
+    if (!loop || !note || note_index < 0 || note_index >= static_cast<int>(loop->size()))
+        return false;
+
+    const auto& hit = (*loop)[static_cast<size_t>(note_index)];
+    *note = { hit.timestamp, hit.number, hit.velocity, hit.busyness, hit.accent };
+    return true;
+}
+
 bool batteur_get_part_accent(batteur_beat_t* beat, int part_index, uint8_t* number, float* velocity)
 {
     if (!beat)
@@ -420,6 +449,15 @@ double batteur_get_bar_position(batteur_player_t* player)
     
     auto self = reinterpret_cast<batteur::Player*>(player);
     return self->getBarPosition();
+}
+
+double batteur_get_sequence_position(batteur_player_t* player)
+{
+    if (!player)
+        return 0.0;
+
+    auto self = reinterpret_cast<batteur::Player*>(player);
+    return self->getSequencePosition();
 }
 
 int batteur_get_part_index(batteur_player_t* player)

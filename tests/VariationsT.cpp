@@ -339,10 +339,10 @@ TEST_CASE("[Variations] A loose beat changes in each bar around hits that stay i
             }
         }
     }
-    CHECK( anchors < 0.005 );
-    CHECK( hats > 0.006 );
-    CHECK( hats < 0.016 );
-    CHECK( std::abs(hatMean) < 0.002 ); // Neither late nor early as a whole
+    CHECK( anchors < 0.013 );
+    CHECK( hats > 0.02 );
+    CHECK( hats < 0.039 );
+    CHECK( std::abs(hatMean) < 0.004 ); // Neither late nor early as a whole
     CHECK( loose[0][1].velocity != loose[1][1].velocity );
 }
 
@@ -405,4 +405,27 @@ TEST_CASE("[Variations] The knobs stay within their range")
     batteur_free(player);
     batteur_set_busyness(nullptr, 1.0f);
     CHECK( batteur_get_busyness(nullptr) == 0.0f );
+}
+
+TEST_CASE("[Variations] The hits of the loops can be listed")
+{
+    const auto beat = loadBeat(rock);
+    auto* handle = reinterpret_cast<batteur_beat_t*>(beat.get());
+    const auto& loop = beat->parts.front().variedLoop;
+    REQUIRE( batteur_get_total_loop_notes(handle, 0) == static_cast<int>(loop.size()) );
+    int written { 0 };
+    for (int i = 0; i < batteur_get_total_loop_notes(handle, 0); ++i) {
+        batteur_loop_note_t note {};
+        REQUIRE( batteur_get_loop_note(handle, 0, i, &note) );
+        CHECK( note.position == loop[static_cast<size_t>(i)].timestamp );
+        written += note.busyness <= 0.0f;
+    }
+    CHECK( written == static_cast<int>(beat->parts.front().mainLoop.size()) );
+
+    batteur_loop_note_t note {};
+    CHECK_FALSE( batteur_get_loop_note(handle, 0, -1, &note) );
+    CHECK_FALSE( batteur_get_loop_note(handle, 0, static_cast<int>(loop.size()), &note) );
+    CHECK_FALSE( batteur_get_loop_note(handle, 0, 0, nullptr) );
+    CHECK( batteur_get_total_loop_notes(handle, 1) == 0 );
+    CHECK( batteur_get_total_loop_notes(nullptr, 0) == 0 );
 }

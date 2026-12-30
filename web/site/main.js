@@ -70,7 +70,7 @@ function showError(error) {
 
 const engine = new Engine({
   onstate(state) {
-    dial.setState({ ...state, playing: state.status !== STOPPED });
+    dial.setState({ ...state, playing: state.status !== STOPPED, looping: state.status === PLAYING });
     showState(state);
   },
   onfail: showError,
@@ -244,23 +244,17 @@ function setTempo(bpm) {
   $('reset-tempo').title = `Back to the tempo of the beat, ${own}`;
 }
 
-// The first bar of the first part
-function previewOf({ parts, signature: [beats, unit] }) {
-  return parts[0].sequence.notes
-    .map((note) => (Array.isArray(note) ? note : [note.time, note.duration, note.number, note.velocity]))
-    .map(([time, , note, velocity]) => ({ note, velocity, position: time * unit / 4 }))
-    .filter(({ position }) => position < beats);
-}
-
 let onfirstbeat;
 const firstBeat = new Promise((resolve) => { onfirstbeat = resolve; });
 
 async function selectBeat(entry) {
-  const response = await fetch(`beats/${encodeURIComponent(entry.file)}`);
-  if (!response.ok)
-    throw new Error(`Could not download ${entry.name} (${response.status})`);
+  const [text, loops] = await Promise.all(['beats', 'loops'].map(async (folder) => {
+    const response = await fetch(`${folder}/${encodeURIComponent(entry.file)}`);
+    if (!response.ok)
+      throw new Error(`Could not download ${entry.name} (${response.status})`);
 
-  const text = await response.text();
+    return response.text();
+  }));
   if (entry !== selected)
     return; // Another one was chosen since
 
@@ -275,7 +269,7 @@ async function selectBeat(entry) {
   $('hold').hidden = beat.parts.length === 1;
   $('hold').lastChild.textContent = beat.parts.length > 2 ? ' Pick part' : ' Next part';
   $('break').hidden = !beat.hasBreak;
-  dial.setBeat(beat.signature, previewOf(JSON.parse(text)));
+  dial.setBeat(beat.signature, JSON.parse(loops));
   setTempo(tempoOf(beat));
   document.querySelector('.tempo').inert = false;
   onfirstbeat();
@@ -643,7 +637,7 @@ function setFeel(id, value) {
   const word = (input.valueAsNumber < 0 ? low : high).textContent;
   input.setAttribute('aria-valuetext', percentage === 0 ? 'As written' : `${word}, ${percentage}%`);
   const changed = FEEL.some((name) => $(name).valueAsNumber !== 0);
-  dial.setIntensity($('intensity').valueAsNumber);
+  dial.setFeel($('busyness').valueAsNumber, $('intensity').valueAsNumber);
   $('reset-feel').disabled = !changed;
   $('open-feel').classList.toggle('changed', changed); // To tell it with the sliders hidden
   $('open-feel').setAttribute('aria-label', changed ? 'Change the feel, not as written' : 'Change the feel');
