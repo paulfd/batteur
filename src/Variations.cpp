@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -40,7 +41,8 @@ Role roleOf(uint8_t number)
 bool isRide(uint8_t number) { return number == 51 || number == 53 || number == 59; }
 bool isSnareLike(Role role) { return role == Role::Snare || role == Role::CrossStick; }
 
-/// Busyness values, from the first hit of a group to change to the last one
+/// Where a group of hits changes, from the first one to the last. This only gives the
+/// order between the groups: evenOut() then spaces the steps.
 struct Range {
     float first;
     float last;
@@ -48,25 +50,31 @@ struct Range {
 
 // Going down
 constexpr Range ghostsLeave { -0.08f, -0.35f };
-constexpr float fineCymbalsLeave { -0.3f };
+constexpr Range firstFineCymbalsLeave { -0.15f, -0.28f };
+constexpr Range lastFineCymbalsLeave { -0.32f, -0.45f };
 constexpr Range fineKicksLeave { -0.2f, -0.5f };
 constexpr Range othersLeave { -0.3f, -0.7f };
 constexpr Range kicksLeave { -0.45f, -0.75f };
 constexpr Range offbeatSnaresLeave { -0.5f, -0.8f };
-constexpr float cymbalsLeave { -0.7f };
-constexpr float pedalHatsLeave { -0.8f };
-constexpr float openHatsLeave { -0.9f };
+constexpr Range cymbalsLeave { -0.5f, -0.85f };
+constexpr Range pedalHatsLeave { -0.65f, -0.9f };
+constexpr Range openHatsLeave { -0.85f, -0.95f };
 constexpr Range beatKicksLeave { -0.85f, -0.95f };
 
 // Going up
 constexpr Range ghostsCome { 0.1f, 0.9f };
 constexpr Range kicksCome { 0.2f, 1.0f };
-constexpr float cymbalsCome { 0.4f };
-constexpr float firstFineCymbalsCome { 0.55f };
-constexpr float lastFineCymbalsCome { 0.8f };
+constexpr Range cymbalsCome { 0.2f, 0.7f };
+constexpr Range firstFineCymbalsCome { 0.3f, 0.65f };
+constexpr Range lastFineCymbalsCome { 0.68f, 0.95f };
+constexpr Range pedalHatsCome { 0.5f, 0.8f };
 
-constexpr double ghostsPerBeat { 0.75 };
-constexpr double kicksPerBeat { 0.5 };
+// The steps, once evened out. The first one is right past the middle of the pad.
+constexpr float firstStep { 0.09f };
+constexpr float lastStep { 0.95f };
+
+constexpr double ghostsPerBeat { 1.0 };
+constexpr double kicksPerBeat { 0.75 };
 
 // The shortest time between two hits of a same limb, in seconds
 constexpr double fastestHand { 0.125 };
@@ -106,7 +114,7 @@ public:
         , bpm(beat.bpm)
         , bars(static_cast<int>(barCount(loop, beat.quartersPerBar)))
     {
-        const bool isCompound = beat.signature.denom >= 8 && beat.signature.num % 3 == 0;
+        isCompound = beat.signature.denom >= 8 && beat.signature.num % 3 == 0;
         beatLength = isCompound ? 12.0 / beat.signature.denom : 1.0;
         isTernary = isCompound || hasTriplets();
         division = isTernary ? 3 : 4;
@@ -126,6 +134,9 @@ public:
         addGhosts(varied);
         addKicks(varied);
         addCymbals(varied);
+        addPedalHats(varied);
+        evenOut(varied, 1.0f);
+        evenOut(varied, -1.0f);
         std::stable_sort(varied.begin(), varied.end(),
             [](const Note& lhs, const Note& rhs) { return lhs.timestamp < rhs.timestamp; });
         return varied;
@@ -248,6 +259,62 @@ private:
         return roleOf(note.number) == Role::Snare && note.velocity < ghostVelocityRatio * loudestSnare();
     }
 
+    /// In which order the beats of a bar get more hits: the ones before the first beat and
+    /// the middle of the bar first, so that the pattern is balanced halfway
+    size_t beatRank(int slot) const
+    {
+        const int beatsPerBar = (slotsPerBar + division - 1) / division;
+        const int toBarEnd = beatsPerBar - 1 - slot % slotsPerBar / division;
+        return static_cast<size_t>(toBarEnd % 2 == 0 ? toBarEnd / 2 : (beatsPerBar + 1) / 2 + toBarEnd / 2);
+    }
+
+    size_t beatCount() const { return static_cast<size_t>((slotsPerBar + division - 1) / division); }
+
+    float comesAt(Range range, int slot) const { return spread(range, beatRank(slot), beatCount()); }
+    float leavesAt(Range range, int slot) const { return spread(range, beatCount() - 1 - beatRank(slot), beatCount()); }
+
+    /// Space the steps so that moving the knob by the same amount always changes about
+    /// as many hits. There is no part of the range where nothing happens.
+    void evenOut(Sequence& varied, float side) const
+    {
+        // Drums that change at the same time do so one after the other, and so do the bars
+        // of a pair: the second one is the busier of the two
+        using Step = std::tuple<float, uint8_t, int>;
+        const auto stepOf = [&](const Note& note) -> std::optional<Step> {
+            const float distance = side * note.busyness;
+            if (distance <= 0.0f || note.busyness <= -1.0f)
+                return {};
+
+            const bool isSecond = static_cast<int>((note.timestamp + 0.1) / quartersPerBar) % 2 == 1;
+            return Step { distance, note.number, isSecond == (side > 0.0f) ? 0 : 1 };
+        };
+
+        std::map<Step, int> counts;
+        for (const auto& note : varied) {
+            if (const auto step = stepOf(note))
+                ++counts[*step];
+        }
+        if (counts.empty())
+            return;
+
+        int total { 0 };
+        for (const auto& [step, count] : counts)
+            total += count;
+
+        const int beforeLast = total - counts.rbegin()->second;
+        std::map<Step, float> evened;
+        int before { 0 };
+        for (const auto& [step, count] : counts) {
+            const float ratio = beforeLast > 0 ? static_cast<float>(before) / static_cast<float>(beforeLast) : 0.5f;
+            evened[step] = side * (firstStep + (lastStep - firstStep) * ratio);
+            before += count;
+        }
+        for (auto& note : varied) {
+            if (const auto step = stepOf(note))
+                note.busyness = evened[*step];
+        }
+    }
+
     /// Take the ornaments out first, down to the pulse
     void thin(Sequence& varied) const
     {
@@ -278,12 +345,12 @@ private:
             switch (roleOf(note.number)) {
             case Role::Cymbal:
                 if (isFine)
-                    varied[i].busyness = fineCymbalsLeave;
+                    varied[i].busyness = leavesAt(place == 1 ? firstFineCymbalsLeave : lastFineCymbalsLeave, slot);
                 else if (place != 0 && !keepsCymbalOffbeats)
-                    varied[i].busyness = note.number == openHat ? openHatsLeave : cymbalsLeave;
+                    varied[i].busyness = leavesAt(note.number == openHat ? openHatsLeave : cymbalsLeave, slot);
                 break;
             case Role::PedalHat:
-                varied[i].busyness = pedalHatsLeave;
+                varied[i].busyness = leavesAt(pedalHatsLeave, slot);
                 break;
             case Role::Kick:
                 if (isFine)
@@ -414,7 +481,7 @@ private:
         }
 
         if (snare == loop.end()) {
-            addBest(varied, std::move(candidates), ghostsPerBeat / 3.0, { 0.5f, 1.0f }, crossStick, 0.5f * loudest);
+            addBest(varied, std::move(candidates), ghostsPerBeat / 2.0, { 0.5f, 1.0f }, crossStick, 0.5f * loudest);
             return;
         }
 
@@ -475,30 +542,76 @@ private:
         const auto steady = std::max_element(counts.begin(), counts.end(),
             [](const auto& lhs, const auto& rhs) { return lhs.second < rhs.second; })->first;
         const float velocity = 0.75f * meanVelocity([steady](const Note& note) { return note.number == steady; }, 0.5f);
-        const auto fill = [&](int place, float busyness) {
+        const auto fill = [&](int place, Range range, size_t mostBeats) {
             for (int slot = place; slot < totalSlots(); ++slot) {
-                if (inBeat(slot) != place || hasRole(slot, Role::Cymbal))
+                if (inBeat(slot) != place || beatRank(slot) >= mostBeats || hasRole(slot, Role::Cymbal))
                     continue;
 
                 // An open hat rings
                 if (has(slot - 1, [](const Note& note) { return note.number == openHat; }))
                     continue;
 
-                add(varied, slot, steady, velocity, busyness);
+                add(varied, slot, steady, velocity, comesAt(range, slot));
             }
         };
 
         const double beats = bars * quartersPerBar / beatLength;
         const double fastest = isRide(steady) ? fastestRide : fastestHand;
         if (places[2] < 0.6 * beats) {
-            fill(offbeat(), cymbalsCome);
+            fill(offbeat(), cymbalsCome, beatCount());
         } else if (slotSeconds >= fastest && isTernary) {
             // The ride keeps its swing
             if (!isRide(steady))
-                fill(1, lastFineCymbalsCome);
+                fill(1, lastFineCymbalsCome, beatCount());
         } else if (slotSeconds >= fastest) {
-            fill(3, firstFineCymbalsCome);
-            fill(1, lastFineCymbalsCome);
+            fill(3, firstFineCymbalsCome, beatCount());
+            fill(1, lastFineCymbalsCome, beatCount());
+        } else if (slotSeconds >= fastestGhost && !isTernary) {
+            // Too fast to go on, but not for a skip note here and there
+            fill(3, lastFineCymbalsCome, (beatCount() + 1) / 2);
+        }
+
+        if (isCompound && slotSeconds / 2.0 >= fastest)
+            addSixteenths(varied, steady, velocity);
+    }
+
+    /// Between the eighth notes of a compound signature, such as 6/8
+    void addSixteenths(Sequence& varied, uint8_t steady, float velocity) const
+    {
+        for (int slot = 0; slot < totalSlots(); ++slot) {
+            const double timestamp = gridTime(slot) + beatLength / division / 2.0;
+            const bool isTaken = std::any_of(loop.begin(), loop.end(), [&](const Note& note) {
+                return roleOf(note.number) == Role::Cymbal && std::abs(note.timestamp - timestamp) < 0.1;
+            });
+            if (isTaken || timestamp >= bars * quartersPerBar - 0.01)
+                continue;
+
+            // The ones that lead to a beat first
+            const Range range = inBeat(slot) == division - 1 ? firstFineCymbalsCome : lastFineCymbalsCome;
+            const float touch = 1.0f + velocitySpread * static_cast<float>(scatter(slot, steady, 4));
+            const double late = scatter(slot, steady, 5) * timingSpread * bpm / 60.0;
+            Note note { timestamp + late, addedDuration, steady, std::clamp(velocity * touch, 0.05f, 1.0f) };
+            note.busyness = comesAt(range, slot) + 0.01f * static_cast<float>(inBeat(slot));
+            varied.push_back(note);
+        }
+    }
+
+    /// The foot keeps the time under a ride
+    void addPedalHats(Sequence& varied) const
+    {
+        int rides { 0 };
+        int hats { 0 };
+        for (const auto& note : loop) {
+            rides += isRide(note.number) ? 1 : 0;
+            hats += note.number == 42 || note.number == openHat ? 1 : 0;
+        }
+        if (rides == 0 || hats > 0)
+            return;
+
+        const float velocity = meanVelocity([](const Note& note) { return roleOf(note.number) == Role::PedalHat; }, 0.45f);
+        for (int slot = 0; slot < totalSlots(); ++slot) {
+            if (inBeat(slot) == 0 && !hasRole(slot, Role::PedalHat))
+                add(varied, slot, 44, 0.8f * velocity, comesAt(pedalHatsCome, slot));
         }
     }
 
@@ -507,6 +620,7 @@ private:
     double bpm;
     int bars;
     double beatLength { 1.0 };
+    bool isCompound { false };
     bool isTernary { false };
     int division { 4 };
     int slotsPerBar { 16 };

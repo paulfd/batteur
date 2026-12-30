@@ -117,7 +117,8 @@ plays as written.
   the offbeats, until only the pulse is left. Going up adds ghost notes around the backbeat, kicks
   that lead to the ones of the beat, and the next subdivision of the hat or the ride if a hand can
   play it at the tempo of the beat. The hits to add and to remove are chosen when the beat loads,
-  always in the same way, and follow its swing. The fills stay as they are.
+  always in the same way, and follow its swing. They come and go in small steps, spaced
+  evenly from one end to the other. The fills stay as they are.
 - `batteur_set_intensity()`: how hard everything is hit, fills included.
 
 They can be heard in the [web demo](web), or with the `--busyness` and `--intensity` options of the

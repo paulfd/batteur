@@ -106,6 +106,25 @@ TEST_CASE("[Variations] Each step of the busyness adds hits, within the length o
     }
 }
 
+TEST_CASE("[Variations] The busyness has many small steps")
+{
+    for (const auto& beat : loadBundledBeats()) {
+        for (const auto& part : beat->parts) {
+            INFO(beat->name << ", " << part.name);
+            const auto bars = barCount(part.mainLoop, beat->quartersPerBar);
+            int previous = countHits(part.variedLoop, -1.0f);
+            int steps { 0 };
+            for (int i = -99; i <= 100; ++i) {
+                const int count = countHits(part.variedLoop, static_cast<float>(i) / 100.0f);
+                CHECK( count - previous <= bars );
+                steps += count > previous ? 1 : 0;
+                previous = count;
+            }
+            CHECK( steps >= 10 );
+        }
+    }
+}
+
 TEST_CASE("[Variations] The pulse and the backbeat are left at the lowest busyness")
 {
     const auto beat = loadBeat(rock);
