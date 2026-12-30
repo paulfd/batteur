@@ -134,7 +134,8 @@ main {
 /* The settings */
 
 .now { grid-area: now; display: grid; grid-template: 'beat' auto 'tempo' auto 'feel' auto 'parts' auto / minmax(0, 1fr); gap: 1rem; align-content: end; margin-bottom: 1.5rem; }
-.now .beat { grid-area: beat; }
+.now .beat { grid-area: beat; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 0.75rem; }
+.now .beat p { flex-basis: 100%; }
 label { display: block; color: var(--soft); }
 .now h2 { font-size: 1.625rem; font-weight: 600; line-height: 1.25; }
 #beat-next { color: var(--cymbals); font-weight: 600; }
@@ -211,44 +212,21 @@ input[type='range']::-moz-range-thumb {
   background: var(--text);
 }
 
-/* The feel: sliders or knobs with the beat as written in the middle */
+/* The feel: the middle of the sliders is the beat as written */
 
 .feel { grid-area: feel; }
-.feel .value { padding: 0; border: 0; background: none; color: var(--text); font-size: 0.9375rem; text-align: right; }
-.feel .value:disabled { color: var(--soft); cursor: default; }
-
-.sliders .control { display: grid; grid-template-columns: 5rem 1fr 2.25rem; align-items: center; }
-.sliders input {
+.feel .control { display: grid; grid-template-columns: 3.5rem 1fr 3.5rem; align-items: center; gap: 0.375rem; }
+.feel span { color: var(--soft); font-size: 0.9375rem; }
+.feel span:last-child { text-align: right; }
+.feel span.active { color: var(--text); font-weight: 600; }
+.feel input {
   --at: calc(50% + var(--value) * (50% - 0.625rem));
   background:
     linear-gradient(90deg, transparent min(50%, var(--at)), var(--hats) 0 max(50%, var(--at)), transparent 0) center / 100% 0.25rem no-repeat,
-    linear-gradient(var(--edge), var(--edge)) center / 0.125rem 0.75rem no-repeat,
+    linear-gradient(var(--soft), var(--soft)) center / 0.125rem 0.875rem no-repeat,
     linear-gradient(var(--groove), var(--groove)) center / 100% 0.25rem no-repeat;
 }
-
-.knobs { display: grid; grid-template-columns: repeat(3, 1fr); }
-.knobs .control { display: grid; justify-items: center; }
-.knobs .track {
-  --turn: calc(var(--value) * 135deg);
-  position: relative;
-  order: -1;
-  width: 4rem;
-  height: 4rem;
-  border-radius: 50%;
-  background:
-    radial-gradient(closest-side, var(--raised) 74%, var(--back) 76% 82%, transparent 84%),
-    conic-gradient(from min(0deg, var(--turn)), var(--hats) max(var(--turn), -1 * var(--turn)), transparent 0),
-    conic-gradient(from -135deg, var(--groove) 270deg, transparent 0);
-  cursor: grab;
-  touch-action: none;
-}
-.knobs .track:active { cursor: grabbing; }
-.knobs .track::after { content: ''; position: absolute; top: 0.6875rem; left: calc(50% - 0.0938rem); width: 0.1875rem; height: 0.875rem; border-radius: 0.125rem; background: var(--text); transform-origin: 50% 1.3125rem; rotate: var(--turn); }
-.knobs .track:has(:focus-visible) { outline: 3px solid var(--cymbals); outline-offset: 3px; }
-.knobs input { opacity: 0; pointer-events: none; }
-.knobs .value { text-align: center; }
-
-.sound > div.feel { display: block; grid-area: auto; }
+#reset-feel.unused { visibility: hidden; }
 
 select {
   width: 100%;
@@ -406,17 +384,13 @@ dialog td button + button { margin-left: 0.5rem; }
 
   .now { display: contents; }
   .now h2 { font-size: 1.25rem; }
-  .now .beat { grid-area: beat; display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.5rem; }
+  .now .beat { flex-wrap: nowrap; justify-content: start; margin-bottom: 0.5rem; }
+  .now .beat p { flex-basis: auto; }
+  #reset-feel { order: 1; margin-left: auto; }
   #parts { grid-area: parts; display: flex; flex-wrap: wrap; row-gap: 0.25rem; margin: 0 0 0.75rem -0.4375rem; font-size: 0.9375rem; }
   #parts li { padding: 0 0.4375rem; }
   .tempo { grid-area: tempo; grid-template: 'bpm reset tap' auto / auto auto auto; justify-content: start; margin-bottom: 1rem; }
   .now .feel { margin-bottom: 0.875rem; }
-  .now .sliders { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
-  .now .sliders .control { grid-template: 'label value' auto 'track track' auto / 1fr auto; }
-  .now .sliders .track { grid-area: track; }
-  .now .knobs .track { width: 3.5rem; height: 3.5rem; }
-  .now .knobs .track::after { top: 0.5625rem; height: 0.75rem; transform-origin: 50% 1.1875rem; }
-  .feel-in-panel .feel .control { grid-template-columns: 5.5rem 1fr 3rem; min-height: 3.25rem; }
   .bpm-readout { min-width: 3.75rem; }
   .bpm-field { font-size: 1.125rem; }
   #stop { grid-area: stop; place-self: center end; margin-bottom: 1rem; }
@@ -472,6 +446,17 @@ dialog td button + button { margin-left: 0.5rem; }
   header .outline { padding-inline: 0.5625rem; }
 }
 
+/* Not enough height for a slider per line */
+@media (max-width: 62rem) and (max-height: 40rem) {
+  .now .feel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+  .feel .control { grid-template: 'input input' auto 'low high' auto / auto auto; gap: 0; }
+  .feel .control input { grid-area: input; height: 1.25rem; }
+}
+
+@media (max-width: 23rem) {
+  .feel span { font-size: 0.8125rem; }
+}
+
 @media (max-width: 62rem) and (max-height: 32rem) and (orientation: landscape) {
   main {
     grid-template:
@@ -488,7 +473,5 @@ dialog td button + button { margin-left: 0.5rem; }
   .dial { margin: 0; }
   .tempo, #stop { margin-bottom: 0.5rem; }
   .now .feel { margin-bottom: 0.375rem; }
-  .now .knobs .control { grid-template: 'track label' auto 'track value' auto / auto auto; column-gap: 0.5rem; justify-items: start; align-items: center; }
-  .now .knobs .track { grid-area: track; }
   .switches button { min-height: 0; }
 }

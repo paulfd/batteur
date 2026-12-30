@@ -625,15 +625,7 @@ $('volume').addEventListener('change', () => remember({ volume: Number($('volume
 // The feel of the beat: 0 plays it as written
 
 const FEEL = ['busyness', 'intensity', 'tightness'];
-const FEEL_SNAP = 0.04; // Around the middle, to find the beat as written again
-const KNOB_TRAVEL = 160; // From one end to the other, in pixels
-
-// Until one of them is chosen: ?feel=sliders, knobs or panel
-const feelLayout = new URLSearchParams(location.search).get('feel') ?? 'sliders';
-$('feel').classList.add(feelLayout === 'knobs' ? 'knobs' : 'sliders');
-document.body.classList.toggle('feel-in-panel', feelLayout === 'panel');
-if (feelLayout === 'panel')
-  $('sound-panel').querySelector('.panel-title').after($('feel'));
+const FEEL_SNAP = 0.06; // Around the middle, to find the beat as written again
 
 function sendFeel() {
   if (audioReady)
@@ -643,42 +635,25 @@ function sendFeel() {
 function setFeel(id, value) {
   const input = $(id);
   input.value = value;
-  const control = input.closest('.control');
-  const shown = Math.round(100 * input.valueAsNumber);
-  control.style.setProperty('--value', input.valueAsNumber);
-  control.querySelector('.value').textContent = shown > 0 ? `+${shown}` : `${shown}`.replace('-', '−');
-  control.querySelector('.value').disabled = shown === 0;
+  input.style.setProperty('--value', input.valueAsNumber);
+  const [low, high] = input.parentElement.querySelectorAll('span');
+  low.classList.toggle('active', input.valueAsNumber < 0);
+  high.classList.toggle('active', input.valueAsNumber > 0);
+  const percentage = Math.round(100 * Math.abs(input.valueAsNumber));
+  const word = (input.valueAsNumber < 0 ? low : high).textContent;
+  input.setAttribute('aria-valuetext', percentage === 0 ? 'As written' : `${word}, ${percentage}%`);
+  $('reset-feel').classList.toggle('unused', FEEL.every((name) => $(name).valueAsNumber === 0));
   sendFeel();
 }
 
-const snapFeel = (value) => (Math.abs(value) < FEEL_SNAP ? 0 : value);
-
 for (const id of FEEL) {
-  const input = $(id);
-  const control = input.closest('.control');
-  input.addEventListener('input', () => setFeel(id, withPointer ? snapFeel(input.valueAsNumber) : input.valueAsNumber));
-  control.querySelector('.value').addEventListener('click', () => setFeel(id, 0));
+  $(id).addEventListener('input', () => {
+    const value = $(id).valueAsNumber;
+    setFeel(id, withPointer && Math.abs(value) < FEEL_SNAP ? 0 : value);
+  });
   setFeel(id, 0); // The browsers can restore the sliders
-  if (feelLayout !== 'knobs')
-    continue;
-
-  // A knob turns with a drag, up or to the right
-  const track = control.querySelector('.track');
-  let turn = null;
-  track.addEventListener('pointerdown', (event) => {
-    if (!event.isPrimary || event.button !== 0)
-      return;
-
-    event.preventDefault();
-    track.setPointerCapture(event.pointerId);
-    turn = { x: event.clientX, y: event.clientY, value: input.valueAsNumber };
-  });
-  track.addEventListener('pointermove', ({ clientX, clientY }) => {
-    if (turn)
-      setFeel(id, snapFeel(turn.value + 2 * (clientX - turn.x + turn.y - clientY) / KNOB_TRAVEL));
-  });
-  track.addEventListener('lostpointercapture', () => { turn = null; });
 }
+$('reset-feel').addEventListener('click', () => FEEL.forEach((id) => setFeel(id, 0)));
 
 // The panels of the small screens
 
