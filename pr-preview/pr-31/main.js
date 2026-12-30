@@ -643,6 +643,7 @@ function setFeel(id, value) {
   const word = (input.valueAsNumber < 0 ? low : high).textContent;
   input.setAttribute('aria-valuetext', percentage === 0 ? 'As written' : `${word}, ${percentage}%`);
   const changed = FEEL.some((name) => $(name).valueAsNumber !== 0);
+  dial.setIntensity($('intensity').valueAsNumber);
   $('reset-feel').disabled = !changed;
   $('open-feel').classList.toggle('changed', changed); // To tell it with the sliders hidden
   $('open-feel').setAttribute('aria-label', changed ? 'Change the feel, not as written' : 'Change the feel');
