@@ -184,7 +184,8 @@ struct Connections: View {
                     Divider()
                     midi
                     Divider()
-                    NavigationLink("MIDI assignments") { assignments }
+                    assignments
+                    Divider()
                     NavigationLink("About and credits") {
                         ScrollView { credits.padding() }.navigationTitle("About and credits")
                     }
@@ -246,22 +247,25 @@ struct Connections: View {
     }
 
     private var assignments: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(PedalAction.allCases, id: \.self) { action in
-                    mappingRow(action)
-                    Divider()
-                }
-                Text(session.input == 0 ? "Choose an input to learn a pedal or key." :
-                        (session.lastMessage.isEmpty ? "Waiting for a message." : "Last message: " + session.lastMessage))
-                Text("Set your pedal to momentary so it sends both press and release. Unmapped notes 12–20 control playback. Drum output uses channel 10.")
-                    .foregroundStyle(Color.soft)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("MIDI assignments").font(.instrument(20, strong: true)).accessibilityAddTraits(.isHeader)
+            Text(session.input == 0 ? "Choose a MIDI input above to receive notes and pedals." :
+                    (session.lastMessage.isEmpty ? "Waiting for a message." : "Last message: " + session.lastMessage))
+            ForEach(PedalAction.allCases, id: \.self) { action in
+                Divider()
+                mappingRow(action)
             }
-            .padding(20)
+            Text("Use a momentary pedal so it sends both press and release. Drum output uses channel 10.")
+                .foregroundStyle(Color.soft)
+            Text("MIDI notes 12–20 have built-in shortcuts. For example, 12 operates the main switch and 20 stops playback immediately. Assigning a note overrides its shortcut on that channel.")
+                .foregroundStyle(Color.soft)
         }
-        .background(Color.navy.ignoresSafeArea())
-        .navigationTitle("MIDI assignments")
         .onDisappear { session.learning = nil }
+    }
+
+    private var learnPrompt: String {
+        if session.input != 0 { return "Press your pedal or key…" }
+        return session.inputs.isEmpty ? "Connect a device, then refresh devices above." : "Select an input above to continue."
     }
 
     private func mappingRow(_ action: PedalAction) -> some View {
@@ -270,12 +274,13 @@ struct Connections: View {
         return HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text(action.rawValue).font(.instrument(16, strong: true))
-                Text(active ? "Press your pedal or key…" : input?.description ?? "Not set")
+                Text(active ? learnPrompt : input?.description ?? "Not set")
                     .font(.instrument(14)).foregroundStyle(active ? Color.gold : .soft)
             }
             Spacer()
-            Button(active ? "Cancel" : "Learn") { session.learning = active ? nil : action }
-                .disabled(session.input == 0)
+            Button(active ? "Cancel" : "Learn") {
+                session.learning = active ? nil : action
+            }
             if !active && input != nil {
                 Button("Clear") { session.map(action, to: nil) }
             }

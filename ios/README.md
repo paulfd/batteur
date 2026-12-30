@@ -175,13 +175,18 @@ for a specific distribution channel.
   kit and use **Remove Imported Kit**. The originals stay in Files.
 - In **Audio & MIDI**, tap the route picker beside the current audio output
   to choose speakers or headphones. Select the MIDI input and output here too.
-  Open **MIDI assignments**, select **Learn** and press a key or controller to assign it.
+  Scroll down to **MIDI assignments**, tap **Learn** beside an action, then
+  press a key or pedal. If Input is Off, select a source above while Learn
+  is active. Tap **Cancel** to keep the previous assignment.
   The app remembers the mapping and channel. Use a momentary pedal for holds.
   For Bluetooth MIDI, put the peripheral in
   pairing mode, tap **Pair Bluetooth MIDI**, connect, dismiss the browser
   and select the input or output. Input accepts notes on all channels.
-  By default CC64 and note 12 act as the main switch. Notes 13–20 trigger start, start
-  without intro, fill, break, next part, accent, ending and immediate stop.
+  CC64 defaults to the main switch. MIDI note numbers have built-in shortcuts
+  unless you assign that note on the incoming channel. Clearing the assignment
+  restores the shortcut. Note 12 operates the main switch, 13 starts playback,
+  14 starts without an intro, 15 triggers a fill, 16 triggers a break, 17 moves
+  to the next part, 18 plays an accent, 19 starts the ending and 20 stops immediately.
   Other notes play the local kit. Generated MIDI goes to the chosen destination
   on channel 10 alongside local audio.
 - For Bluetooth audio, pair headphones or a speaker in iOS Settings, then select

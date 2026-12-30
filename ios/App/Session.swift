@@ -131,12 +131,15 @@ struct SwitchFeedback: Equatable {
     private var held: Set<PedalAction> = []
     var input: MIDIEndpointRef = 0 {
         didSet {
+            guard input != oldValue else { return }
+            lastMessage = ""
             if oldValue != 0 {
                 MIDIPortDisconnectSource(inPort, oldValue)
                 releasePedals()
                 learning = nil
             }
             if input != 0 && MIDIPortConnectSource(inPort, input, nil) != noErr {
+                learning = nil
                 error = "Couldn’t connect the MIDI input."
                 input = 0
             }
