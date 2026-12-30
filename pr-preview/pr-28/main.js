@@ -56,6 +56,7 @@ let status = STOPPED;
 let part = 0;
 let mainDownTime = 0;
 let holdFrame = 0;
+let currentTempo = 120;
 let chosenTempo = null; // By the visitor, until another beat is chosen while stopped
 let kitReady = false; // The first one is there
 let audioReady = false; // The engine has a kit and the current beat, and it runs
@@ -140,9 +141,8 @@ function tierKind(tier, numParts) {
 function computeHoldView(canMove) {
   const numParts = beat.parts.length;
   const holding = pressed.has('main') && canMove;
-  const bpm = Number($('tempo').value) || beat.bpm;
   const heldSec = holding ? Math.max(0, (performance.now() - mainDownTime) / 1000) : 0;
-  const progress = holdProgress(heldSec, bpm, numParts);
+  const progress = holdProgress(heldSec, currentTempo, numParts);
   const tier = holding ? holdTier(progress, numParts) : 0;
   const sweep = holding ? holdSweep(progress, tier, numParts) : 0;
   const moves = holding && tier >= 1 && tier < numParts;
@@ -233,8 +233,9 @@ async function keepAwake(playing) {
 document.addEventListener('visibilitychange', () => keepAwake(status !== STOPPED));
 
 function setTempo(bpm) {
-  $('tempo').value = bpm;
+  currentTempo = bpm;
   $('bpm').value = bpm;
+  $('bpm').parentElement.dataset.value = bpm;
   // The tempo is in quarters
   const [beats, unit] = beat.signature;
   dial.setBarDuration(beats * (4 / unit) * 60 / bpm);
@@ -506,7 +507,7 @@ addEventListener('blur', () => {
 });
 
 function changeTempo(bpm) {
-  const { min, max } = $('tempo');
+  const { min, max } = $('bpm');
   chosenTempo = Math.min(Math.max(Math.round(bpm), Number(min)), Number(max));
   applyTempo(chosenTempo);
 }
@@ -536,12 +537,14 @@ $('reset-tempo').addEventListener('click', () => {
   taps = [];
   applyTempo(Math.round(beat.bpm));
 });
-$('tempo').addEventListener('input', () => changeTempo(Number($('tempo').value)));
-$('slower').addEventListener('click', () => changeTempo(Number($('tempo').value) - 1));
-$('quicker').addEventListener('click', () => changeTempo(Number($('tempo').value) + 1));
+$('slower').addEventListener('click', () => changeTempo(currentTempo - 1));
+$('quicker').addEventListener('click', () => changeTempo(currentTempo + 1));
+$('bpm').addEventListener('input', () => {
+  $('bpm').parentElement.dataset.value = $('bpm').value || '0';
+});
 $('bpm').addEventListener('change', () => {
   const bpm = $('bpm').valueAsNumber;
-  bpm ? changeTempo(bpm) : setTempo(Number($('tempo').value));
+  bpm ? changeTempo(bpm) : setTempo(currentTempo);
 });
 $('bpm').addEventListener('focus', () => $('bpm').select());
 $('bpm').addEventListener('keydown', ({ key }) => key === 'Enter' && $('bpm').blur());
@@ -570,7 +573,7 @@ bpmReadout.addEventListener('pointerdown', (event) => {
     startY: event.clientY,
     lastX: event.clientX,
     lastY: event.clientY,
-    bpm: Number($('tempo').value),
+    bpm: currentTempo,
     dragging: false,
   };
 });
@@ -584,7 +587,6 @@ bpmReadout.addEventListener('pointermove', (event) => {
 
     tempoScrub.dragging = true;
     tempoValue.classList.add('scrubbing');
-    bpmReadout.classList.add('scrubbing');
     $('bpm').blur();
   }
 
@@ -596,7 +598,7 @@ bpmReadout.addEventListener('pointermove', (event) => {
   const ay = Math.abs(dy);
   const deltaX = ay > ax * 2 ? 0 : dx * SCRUB_COARSE_BPM_PER_PX;
   const deltaY = ax > ay * 2 ? 0 : dy * SCRUB_FINE_BPM_PER_PX;
-  const { min, max } = $('tempo');
+  const { min, max } = $('bpm');
   tempoScrub.bpm = Math.min(Math.max(tempoScrub.bpm + deltaX + deltaY, Number(min)), Number(max));
   changeTempo(tempoScrub.bpm);
 });
@@ -607,7 +609,6 @@ function endTempoScrub(event, cancelled) {
   const wasDragging = tempoScrub.dragging;
   tempoScrub = null;
   tempoValue.classList.remove('scrubbing');
-  bpmReadout.classList.remove('scrubbing');
   if (!wasDragging && !cancelled) {
     $('bpm').focus();
     $('bpm').select();
