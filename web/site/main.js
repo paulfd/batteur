@@ -642,7 +642,10 @@ function setFeel(id, value) {
   const percentage = Math.round(100 * Math.abs(input.valueAsNumber));
   const word = (input.valueAsNumber < 0 ? low : high).textContent;
   input.setAttribute('aria-valuetext', percentage === 0 ? 'As written' : `${word}, ${percentage}%`);
-  $('reset-feel').classList.toggle('unused', FEEL.every((name) => $(name).valueAsNumber === 0));
+  const changed = FEEL.some((name) => $(name).valueAsNumber !== 0);
+  $('reset-feel').disabled = !changed;
+  $('open-feel').classList.toggle('changed', changed); // To tell it with the sliders hidden
+  $('open-feel').setAttribute('aria-label', changed ? 'Change the feel, not as written' : 'Change the feel');
   sendFeel();
 }
 
@@ -654,6 +657,12 @@ for (const id of FEEL) {
   setFeel(id, 0); // The browsers can restore the sliders
 }
 $('reset-feel').addEventListener('click', () => FEEL.forEach((id) => setFeel(id, 0)));
+$('open-feel').addEventListener('click', () => {
+  const open = $('feel').hidden;
+  $('feel').hidden = !open;
+  $('reset-feel').hidden = !open;
+  $('open-feel').setAttribute('aria-expanded', open);
+});
 
 // The panels of the small screens
 

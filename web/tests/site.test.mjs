@@ -216,7 +216,13 @@ test('changes the feel of the beat', () => open(async (page) => {
     await page.mouse.move(x + width * ratio, y + height / 2, { steps: 5 });
     await page.mouse.up();
   };
+  const gears = page.getByRole('button', { name: 'Change the feel' });
   await reset.waitFor({ state: 'hidden' });
+  await page.locator('#feel').waitFor({ state: 'hidden' });
+  const { y } = await gears.boundingBox();
+  await gears.click();
+  assert.equal((await gears.boundingBox()).y, y, 'the gears stay in place');
+  assert.ok(await reset.isDisabled());
   await drag('busyness', 1); // Before the audio starts
   await page.locator('.feel .active', { hasText: 'Busier' }).waitFor();
   await page.locator('#main').click();
@@ -230,9 +236,13 @@ test('changes the feel of the beat', () => open(async (page) => {
   await page.keyboard.press('ArrowUp');
   assert.deepEqual(await feel(), [1, 0.01, 0]);
   assert.equal(await page.locator('#intensity').getAttribute('aria-valuetext'), 'Harder, 1%');
+  await gears.click(); // Hidden, the feel stays
+  await reset.waitFor({ state: 'hidden' });
+  assert.deepEqual(await feel(), [1, 0.01, 0]);
+  await page.getByRole('button', { name: 'Change the feel, not as written' }).click();
   await reset.click();
   assert.deepEqual(await feel(), [0, 0, 0]);
-  await reset.waitFor({ state: 'hidden' });
+  assert.ok(await reset.isDisabled());
 }, {}, (page) => page.addInitScript(() => {
   window.feels = [];
   const { postMessage } = MessagePort.prototype;
@@ -284,6 +294,9 @@ test('fits on a phone, with the beats and the sound in panels', () => open(async
     await page.setViewportSize(viewport);
     assert.ok(await fits(), JSON.stringify(viewport));
     assert.ok((await page.locator('#dial').boundingBox()).width > 150);
+    await page.locator('#open-feel').tap();
+    assert.ok(await fits(), `${JSON.stringify(viewport)} with the feel`);
+    await page.locator('#open-feel').tap();
   }
   await page.getByRole('button', { name: 'Beats' }).tap();
   await page.getByRole('button', { name: 'Bossa Nova' }).tap();
@@ -303,6 +316,7 @@ test('fits on a phone, with the beats and the sound in panels', () => open(async
   assert.ok(tapBox.x >= tempoBox.x + tempoBox.width - 1, 'tap next to tempo');
   assert.ok(stopBox.x > tapBox.x + tapBox.width, 'stop flushed right');
   assert.ok(Math.abs(stopBox.y - tapBox.y) < 12, 'stop aligned with tempo row');
+  assert.ok((await page.locator('#parts').boundingBox()).y > tapBox.y + tapBox.height, 'parts next to the main switch');
   assert.ok(await fits(), 'fits while playing with stop visible');
 }, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
 
