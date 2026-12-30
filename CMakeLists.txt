@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.19)
+if(BATTEUR_IOS AND CMAKE_GENERATOR STREQUAL "Xcode" AND CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    include(ios/cmake/CheckXcode.cmake)
+endif()
 project (batteur VERSION 0.1.0 LANGUAGES CXX C)
 set (PROJECT_DESCRIPTION "A library to play backing drum parts live.")
 
@@ -18,6 +21,7 @@ cmake_dependent_option(BATTEUR_LV2_UI "Enable the Visage UI of the LV2 plug-in" 
 option (BATTEUR_CLAP              "Enable CLAP plug-in build [default: OFF]" OFF)
 cmake_dependent_option(BATTEUR_CLAP_UI "Enable the Visage UI of the CLAP plug-in" ON "BATTEUR_CLAP" OFF)
 option (BATTEUR_STANDALONE        "Enable the standalone app (Visage + sfizz) [default: OFF]" OFF)
+option (BATTEUR_IOS               "Build the iOS app or its native host tests [default: OFF]" OFF)
 option (BATTEUR_TESTS             "Enable tests build [default: OFF]" OFF)
 option (BATTEUR_TOOLS             "Enable tools build [default: OFF]" OFF)
 option (BATTEUR_RENDER            "Enable the batteur-render demo tool (pulls in sfizz, miniaudio, cxxopts) [default: OFF]" OFF)
@@ -40,6 +44,11 @@ if(APPLE AND (BATTEUR_BUILD_EDITOR OR BATTEUR_STANDALONE))
 endif()
 
 include (BatteurConfig)
+
+if(BATTEUR_IOS AND IOS AND XCODE)
+    # Include the native engine and its static dependencies in the app's dSYM.
+    add_compile_options("$<$<CONFIG:Release>:-g>")
+endif()
 
 # Third-party dependencies (CPM + vendored external/)
 include (BatteurDeps)
@@ -134,8 +143,15 @@ if (BATTEUR_TESTS)
     add_subdirectory (tests)
 endif()
 
-if (BATTEUR_LV2 OR BATTEUR_CLAP OR BATTEUR_STANDALONE)
+if (BATTEUR_LV2 OR BATTEUR_CLAP OR BATTEUR_STANDALONE OR BATTEUR_IOS)
     add_subdirectory (plugins)
+endif()
+
+if (BATTEUR_IOS)
+    if (NOT IOS)
+        enable_testing()
+    endif()
+    add_subdirectory (ios)
 endif()
 
 if (BATTEUR_TOOLS)

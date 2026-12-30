@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-500 -500 1000 1000">
+  <title>Batteur</title>
+  <defs>
+    <linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="0" y1="-305" x2="248" y2="-167">
+      <stop stop-color="#b3d8ff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#b3d8ff" stop-opacity=".45"/>
+    </linearGradient>
+  </defs>
+  <rect x="-500" y="-500" width="1000" height="1000" fill="#12263a"/>
+  <!-- The five drum tracks and four counts of the live dial. -->
+  <g fill="none" stroke="#264965" stroke-width="38">
+    <circle r="392.5"/>
+    <circle r="340"/>
+    <circle r="287.5"/>
+    <circle r="235"/>
+    <circle r="182.5"/>
+  </g>
+  <path stroke="#eef3f7" stroke-width="16" d="M0 -462v34 M462 0h-34 M0 462v-34 M-462 0h34"/>
+  <!-- The fading sector ends at the leading edge of the playhead. -->
+  <path fill="url(#tail)" d="M0 -411.5 A411.5 411.5 0 0 1 342.135 -228.641
+    L135.943 -90.836 A163.5 163.5 0 0 0 0 -163.5 Z"/>
+  <g fill="#8ab8ff">
+    <circle cy="-340" r="36"/>
+    <circle cy="-340" r="29" transform="rotate(90)"/>
+    <circle cy="-340" r="34" transform="rotate(135)"/>
+    <circle cy="-340" r="29" transform="rotate(225)"/>
+    <circle cy="-340" r="33" transform="rotate(315)"/>
+  </g>
+  <g fill="#eef3f7">
+    <circle cx="-235" r="37"/>
+    <circle cx="235" r="37"/>
+  </g>
+  <g fill="#ff7a59">
+    <circle cy="-182.5" r="41"/>
+    <circle cy="182.5" r="38"/>
+    <circle cy="182.5" r="30" transform="rotate(45)"/>
+  </g>
+  <path transform="rotate(56.25)" stroke="#f8fbff" stroke-width="23" d="M0 -426 V-151"/>
+</svg>

@@ -1,0 +1,24 @@
+@font-face {
+    font-family: "Instrument Sans";
+    src: url("../fonts/instrument-sans.woff2") format("woff2");
+    font-display: swap;
+}
+
+:root {
+    color-scheme: dark;
+    background: #12263a;
+    color: #eef3f7;
+    font: 112.5%/1.55 "Instrument Sans", system-ui, sans-serif;
+}
+
+body { max-width: 37rem; margin: auto; padding: 0 6vw 3rem; }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; padding: 1.25rem 0; border-bottom: 1px solid #44617b; }
+nav strong { margin-right: auto; }
+nav a { padding: .5rem 0; }
+a { color: #83d6c3; text-underline-offset: .18em; }
+a:focus-visible { outline: 3px solid #ffc743; outline-offset: 4px; }
+h1, h2 { line-height: 1.15; text-wrap: balance; }
+h1 { margin: 1.3em 0 .45em; font-size: clamp(2rem, 7vw, 3rem); letter-spacing: -.035em; }
+h2 { margin: 1.6em 0 .5em; font-size: 1.3rem; }
+p { margin: 0 0 .9rem; }
+h1 + p { font-size: 1.15rem; color: #c2d7e8; }

@@ -748,3 +748,16 @@ test('shows and triggers the break button only when the beat has a break', () =>
   });
 }));
 
+test('links to the drum kits on GitHub', () => open(async (page) => {
+  const kitsUrl = 'https://github.com/paulfd/batteur/tree/master/web/site/kits';
+  const soundLink = page.locator('#sound-panel a.kit-download');
+  await soundLink.waitFor({ state: 'visible' });
+  assert.equal(await soundLink.getAttribute('href'), kitsUrl);
+  assert.equal(await soundLink.textContent(), 'Download kits on GitHub');
+
+  await page.getByRole('button', { name: 'About and credits' }).click();
+  await page.locator('#about').waitFor({ state: 'visible' });
+  const aboutLink = page.locator('#about').getByRole('link', { name: 'Download kits on GitHub' });
+  await aboutLink.waitFor({ state: 'visible' });
+  assert.equal(await aboutLink.getAttribute('href'), kitsUrl);
+}));

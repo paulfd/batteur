@@ -312,6 +312,8 @@ namespace {
 
                     if (id == "__load_sfz__")
                         openSfzFileDialog();
+                    else if (id == "__download_kits__")
+                        platform::openUrl(kKitsUrl);
                     else
                         standalone_->selectKit(id);
                 });

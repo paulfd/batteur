@@ -1,0 +1,88 @@
+name: iOS simulator build
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 65
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test Swift controls and native engine
+        run: |
+          set -eo pipefail
+          ./test.sh 2>&1 | tee "$RUNNER_TEMP/tests.log" || {
+            awk '/[Ee]rror:|[Ff]atal error|[Pp]recondition failed|[Aa]ssertion failed|failed at|: .*failed$/ && count < 12 {
+              count += 1
+              gsub(/%/, "%25")
+              print "::error::" substr($0, 1, 1000)
+            }' "$RUNNER_TEMP/tests.log"
+            exit 1
+          }
+      - name: Build for simulator without a signing identity
+        run: |
+          set -eo pipefail
+          ./build.sh 2>&1 | tee "$RUNNER_TEMP/xcode.log" || {
+            # Surface the first diagnostics in the check even without the log archive.
+            awk '/error:|^The following build commands failed:/{remaining=3}
+                 remaining > 0 && NF && count < 24 {
+                   remaining -= 1
+                   count += 1
+                   gsub(/%/, "%25")
+                   print "::error::" substr($0, 1, 1000)
+                 }' "$RUNNER_TEMP/xcode.log"
+            exit 1
+          }
+      - name: Package the simulator app and verify every referenced drum sample
+        run: python3 scripts/package_simulator.py
+      - name: Upload simulator app with kits
+        uses: actions/upload-artifact@v7
+        with:
+          path: ios/build/Batteur-iOS-Simulator.zip
+          archive: false
+          if-no-files-found: error
+      - name: Upload standalone Tiny drum kits
+        uses: actions/upload-artifact@v7
+        with:
+          path: ios/build/Batteur-Tiny-Kits.zip
+          archive: false
+          if-no-files-found: error
+      - name: Check an unsigned Release archive for iOS devices
+        run: |
+          set -eo pipefail
+          ./archive.sh --unsigned 2>&1 | tee "$RUNNER_TEMP/archive.log" || {
+            awk '/error:|^The following build commands failed:/ && count++ < 12 {
+              gsub(/%/, "%25")
+              print "::error::" substr($0, 1, 1000)
+            }' "$RUNNER_TEMP/archive.log"
+            exit 1
+          }
+      - name: Capture App Store screenshots on iPhone Pro and iPad Pro
+        timeout-minutes: 22
+        run: python3 -B scripts/store_screenshots.py
+      - name: Upload App Store screenshots
+        if: always() && hashFiles('ios/build/AppStore/**/*.png') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: Batteur-App-Store
+          path: ios/build/AppStore/
+          if-no-files-found: error
+      - name: Launch the packaged app on iPhone and iPad
+        timeout-minutes: 16
+        run: bash scripts/simulator_screenshots.sh
+      - name: Upload simulator screenshots
+        uses: actions/upload-artifact@v7
+        with:
+          name: Batteur-Screenshots
+          path: ios/build/screenshots/*.png
+          if-no-files-found: error

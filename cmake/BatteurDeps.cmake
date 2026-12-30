@@ -151,14 +151,12 @@ macro(batteur_add_patched_package NAME REPOSITORY VERSION)
     )
 endmacro()
 
-# 5. Standalone app and render demo (BATTEUR_STANDALONE, BATTEUR_RENDER):
-#    sfizz renders the SFZ drum kit (pinned to a commit of develop, for the C
-#    API of 2.0 and static FLAC decoding without external libsndfile),
-#    miniaudio plays audio / writes WAV.
-if(BATTEUR_STANDALONE OR BATTEUR_RENDER OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
+# 5. The standalone app, iOS app and render demo use sfizz for SFZ playback
+#    with static FLAC decoding.
+if(BATTEUR_STANDALONE OR BATTEUR_IOS OR BATTEUR_RENDER OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
     if(NOT BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY AND CMAKE_VERSION VERSION_LESS "3.23")
         message(FATAL_ERROR
-            "BATTEUR_STANDALONE and BATTEUR_RENDER require CMake 3.23+ to fetch sfizz; found ${CMAKE_VERSION}")
+            "BATTEUR_STANDALONE, BATTEUR_IOS and BATTEUR_RENDER require CMake 3.23+ to fetch sfizz; found ${CMAKE_VERSION}")
     endif()
 
     # Pre-declare sfizz's nested CPM deps as archive URLs so SfizzDeps.cmake
@@ -248,7 +246,9 @@ if(BATTEUR_STANDALONE OR BATTEUR_RENDER OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
     if(DEFINED _saved_enable_lto)
         set(ENABLE_LTO "${_saved_enable_lto}" CACHE BOOL "Enable Link Time Optimization" FORCE)
     endif()
+endif()
 
+if(BATTEUR_STANDALONE OR BATTEUR_RENDER OR BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY)
     # miniaudio: single-header audio playback and WAV encoding
     CPMAddPackage(
         NAME miniaudio

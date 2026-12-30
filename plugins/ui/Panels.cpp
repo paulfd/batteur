@@ -1,4 +1,5 @@
 #include "Panels.h"
+#include "../platform/Desktop.h"
 #include "GestureLogic.h"
 #include <algorithm>
 #include <cmath>
@@ -150,6 +151,7 @@ void SoundOrSyncPanel::refresh()
             opts.push_back({ kit.id, kit.name });
 
         opts.push_back({ "__load_sfz__", "Load SFZ\u2026" });
+        opts.push_back({ "__download_kits__", "Download kits\u2026" });
         kitSelect_.setOptions(opts);
         const std::string curId = standalone_->currentKitId();
         kitSelect_.setSelectedId(curId);
@@ -249,22 +251,74 @@ namespace {
         bool mouseWheel(const visage::MouseEvent& event) override
         {
             scroll_ = std::clamp(scroll_ - event.wheel_delta_y * 28.0f * scale_, 0.0f, maxScroll_);
+            hoveredLink_ = -1;
+            setCursorStyle(visage::MouseCursor::Arrow);
             redraw();
             return true;
+        }
+
+        void mouseMove(const visage::MouseEvent& event) override
+        {
+            const int idx = hitLink(event.position.x, event.position.y);
+            if (idx != hoveredLink_) {
+                hoveredLink_ = idx;
+                setCursorStyle(idx >= 0 ? visage::MouseCursor::Pointing : visage::MouseCursor::Arrow);
+                redraw();
+            }
+        }
+
+        void mouseExit(const visage::MouseEvent&) override
+        {
+            if (hoveredLink_ != -1) {
+                hoveredLink_ = -1;
+                setCursorStyle(visage::MouseCursor::Arrow);
+                redraw();
+            }
+        }
+
+        void mouseDown(const visage::MouseEvent& event) override
+        {
+            if (event.isLeftButton()) {
+                const int idx = hitLink(event.position.x, event.position.y);
+                if (idx >= 0)
+                    platform::openUrl(links_[static_cast<size_t>(idx)].url);
+            }
         }
 
         void resized() override
         {
             DialogFrame::resized();
             scroll_ = 0.0f;
+            hoveredLink_ = -1;
+            setCursorStyle(visage::MouseCursor::Arrow);
         }
 
     private:
+        struct LinkRegion {
+            visage::Bounds bounds;
+            std::string url;
+        };
+
         static constexpr float kTop = 62.0f;
+
+        int hitLink(float px, float py) const
+        {
+            if (py < kTop * scale_ || py > height() - footerHeight())
+                return -1;
+
+            for (size_t i = 0; i < links_.size(); ++i) {
+                if (links_[i].bounds.contains(px, py))
+                    return static_cast<int>(i);
+            }
+            return -1;
+        }
 
         /// Returns the height of the text, and only measures it without a canvas.
         float paintContent(Canvas* canvas, float top, float maxW, float dpiScale) const
         {
+            if (canvas)
+                links_.clear();
+
             const Font body = makeFont(Weight::Regular, 14.0f * scale_, dpiScale);
             const Font bold = makeFont(Weight::SemiBold, 14.0f * scale_, dpiScale);
             const float x = 24.0f * scale_;
@@ -286,8 +340,30 @@ namespace {
                 y += gap;
             };
 
+            auto drawLink = [&](const std::string& text, const std::string& url) {
+                if (canvas)
+                    canvas->setColor(static_cast<int>(links_.size()) == hoveredLink_ ? theme::kText : theme::kSoft);
+
+                const float startY = y;
+                float maxRight = x;
+                for (const auto& line : wrapText(text, body, maxW)) {
+                    const float lw = textWidth(line, body);
+                    maxRight = std::max(maxRight, x + lw);
+                    if (canvas) {
+                        canvas->text(line, body, Font::kLeft, x, y, maxW, lineH);
+                        canvas->segment(x, y + lineH - 2.0f * scale_, x + lw, y + lineH - 2.0f * scale_, 1.0f * scale_, false);
+                    }
+                    y += lineH;
+                }
+                if (canvas)
+                    links_.push_back({ visage::Bounds(x, startY, maxRight - x, y - startY), url });
+
+                y += gap;
+            };
+
             drawParagraph("Pick a beat, press the switch, and play along: it brings the fills, the changes and the ending when you ask.", theme::kText);
             drawParagraph("Drums: AVL Drumkits Balanced, made from the AVL Drumkits by Glen MacArthur (CC BY-SA 3.0), played by sfizz.");
+            drawLink("Download kits on GitHub", kKitsUrl);
             drawParagraph("Bundled beats: " + std::to_string(numBeats_) + " beats (Groove MIDI Dataset excerpts by Google LLC, CC BY 4.0).");
 
             if (beat_) {
@@ -314,6 +390,8 @@ namespace {
         size_t numBeats_ = 0;
         float scroll_ = 0.0f;
         float maxScroll_ = 0.0f;
+        mutable std::vector<LinkRegion> links_;
+        int hoveredLink_ = -1;
     };
 
     class MidiDialog final : public DialogFrame {

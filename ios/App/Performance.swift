@@ -1,0 +1,124 @@
+import Foundation
+
+// The engine supplies opaque ARGB colors, while the app also uses 24-bit RGB.
+func rgbComponents(_ value: UInt32) -> (red: Double, green: Double, blue: Double) {
+    (Double((value >> 16) & 255) / 255,
+     Double((value >> 8) & 255) / 255,
+     Double(value & 255) / 255)
+}
+
+struct PadLayout {
+    let columns: Bool
+    let gap, main, auxiliary, sidebar: CGFloat
+
+    init(width: CGFloat, layout: StageLayout, hasBreak: Bool) {
+        columns = layout.hasSidebar
+        gap = columns ? 14 : 12
+        if columns {
+            // Keep the kit and dial stationary when Accent shares its column with Break.
+            // In landscape, equal side columns leave half the stage for the dial.
+            sidebar = layout == .wide ? max(244, (width - 2 * gap) / 4) : max(220, (width - gap) / 3.4)
+            main = width - gap - sidebar
+            auxiliary = hasBreak ? (sidebar - gap) / 2 : sidebar
+        } else {
+            let count: CGFloat = hasBreak ? 2 : 1
+            auxiliary = (width - gap * count) / (2.4 + count)
+            main = width - (gap + auxiliary) * count
+            sidebar = 0
+        }
+    }
+}
+
+enum StageLayout {
+    case compact, shortLandscape, sidebar, wide
+
+    var hasSidebar: Bool { self == .sidebar || self == .wide }
+
+    init(size: CGSize) {
+        // A landscape iPhone can be wider than a portrait iPad.
+        if size.width > size.height && size.height <= 512 {
+            self = .shortLandscape
+        } else if size.width >= 980 && size.width >= 1.25 * size.height {
+            self = .wide
+        } else if size.width >= 720 {
+            self = .sidebar
+        } else {
+            self = .compact
+        }
+    }
+}
+
+func beatTitle(_ name: String) -> String {
+    name.replacingOccurrences(of: #"([0-9])-([0-9])$"#, with: "$1/$2", options: .regularExpression)
+}
+
+struct TapTempo {
+    private var times: [TimeInterval] = []
+
+    // Each tap advances one numbered tick. The engine always takes quarter notes.
+    mutating func record(_ time: TimeInterval, denominator: Int) -> Double? {
+        if let last = times.last, time - last > 2 || time <= last { times.removeAll() }
+        times.append(time)
+        if times.count > 5 { times.removeFirst() }
+        guard times.count > 1, denominator > 0 else { return nil }
+        let bpm = 240 * Double(times.count - 1) / ((time - times[0]) * Double(denominator))
+        return min(300, max(20, bpm.rounded()))
+    }
+}
+
+enum PedalAction: String, CaseIterable, Codable {
+    case main = "Main switch", accent = "Accent switch", pause = "Break switch", tap = "Tap tempo"
+
+    var key: UInt8? {
+        switch self {
+        case .main: return 12
+        case .accent: return 18
+        case .pause: return 16
+        case .tap: return nil
+        }
+    }
+}
+
+struct PedalInput: Codable, Equatable {
+    let controller: Bool
+    let number: UInt8
+    let channel: UInt8?
+
+    func matches(_ other: PedalInput) -> Bool {
+        controller == other.controller && number == other.number &&
+            (channel == nil || other.channel == nil || channel == other.channel)
+    }
+
+    var description: String {
+        let control = controller ? "CC \(number)" : "Note \(number)"
+        return control + (channel.map { " · Ch \($0 + 1)" } ?? " · All channels")
+    }
+}
+
+struct PedalMap: Codable {
+    private(set) var mappings: [PedalAction: PedalInput] = [
+        .main: PedalInput(controller: true, number: 64, channel: nil)
+    ]
+
+    mutating func assign(_ action: PedalAction, input: PedalInput?) {
+        if let input { mappings = mappings.filter { !$0.value.matches(input) } }
+        mappings[action] = input
+    }
+
+    func action(for input: PedalInput) -> PedalAction? {
+        mappings.first { $0.value.matches(input) }?.key
+    }
+}
+
+struct TempoDrag {
+    let start: Double
+    let bpm: Double
+
+    // Screen y increases downwards. Measure from the initial BPM, never from
+    // a previous update, so returning to the starting point restores the tempo.
+    init(start: Double, dx: Double, dy: Double) {
+        self.start = start
+        let steps = ((dx - dy) / 4).rounded()
+        bpm = min(300, max(20, start + steps))
+    }
+}
