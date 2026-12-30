@@ -7,6 +7,7 @@ import shutil
 import struct
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import time
 
 from package_simulator import simulator_app
@@ -17,7 +18,8 @@ MODELS = {
     "iPhone": (("iPhone 16 Pro Max", "iPhone 17 Pro Max"), (1320, 2868)),
     "iPad": (("iPad Pro 13-inch (M4)", "iPad Pro 13-inch (M5)"), (2064, 2752)),
 }
-SCREENS = ("01-Playing", "02-Pick-Part", "03-Ready", "04-Beats", "05-Audio-MIDI", "06-Landscape")
+# Consume each file as soon as the app writes it, including before a rotation.
+SCREENS = ("03-Ready", "04-Beats", "05-Audio-MIDI", "01-Playing", "02-Pick-Part", "06-Landscape")
 
 
 def create_device(family, inventory):
@@ -46,13 +48,30 @@ def check_png(path, expected):
         raise ValueError(f"{path.name}: expected opaque RGB at {expected}, got {width}x{height}, {depth} bit, type {color}")
 
 
+def install(family, device, app):
+    if family != "iPad":
+        simctl("install", device, str(app.resolve()))
+        return
+    # iPad multitasking can decline a programmatic orientation change. Opt out
+    # only in this throwaway copy of the unsigned simulator bundle.
+    with TemporaryDirectory() as directory:
+        copy = shutil.copytree(app, Path(directory) / app.name)
+        plist = copy / "Info.plist"
+        info = plistlib.loads(plist.read_bytes())
+        if info["DTPlatformName"] != "iphonesimulator":
+            raise ValueError("Expected the unsigned simulator build")
+        info["UIRequiresFullScreen"] = True
+        plist.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+        simctl("install", device, str(copy))
+
+
 def capture(family, app, destination):
     bundle_id = plistlib.loads((app / "Info.plist").read_bytes())["CFBundleIdentifier"]
     device = create_device(family, json.loads(simctl("list", "--json", capture=True)))
     try:
         print(f"::notice::Booting {family} for App Store screenshots", flush=True)
         simctl("bootstatus", device, "-b")
-        simctl("install", device, str(app.resolve()))
+        install(family, device, app)
         container = simctl("get_app_container", device, bundle_id, "data", capture=True).strip()
         folder = Path(container) / "tmp"
         simctl("launch", device, bundle_id, "captureStore")
@@ -63,10 +82,10 @@ def capture(family, app, destination):
                 continue  # Library is already on the stage.
             png = folder / (name + ".png")
             for _ in range(180):
-                if (folder / "capture-error.txt").exists():
-                    raise ValueError((folder / "capture-error.txt").read_text())
                 if png.exists():
                     break
+                if (folder / "capture-error.txt").exists():
+                    raise ValueError((folder / "capture-error.txt").read_text())
                 time.sleep(0.5)
             else:
                 raise ValueError(f"Timed out on {family} waiting for {name}")

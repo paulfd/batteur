@@ -1,4 +1,6 @@
 import io
+import plistlib
+from tempfile import TemporaryDirectory
 import struct
 import sys
 import unittest
@@ -6,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from store_screenshots import check_png, create_device
+from store_screenshots import check_png, create_device, install
 
 
 class StoreScreenshots(unittest.TestCase):
@@ -24,6 +26,23 @@ class StoreScreenshots(unittest.TestCase):
             simctl.assert_called_once_with("create", "Batteur iPhone 16 Pro Max", "max", "sim.iOS-26", capture=True)
             with self.assertRaisesRegex(ValueError, "13-inch"):
                 create_device("iPad", inventory)
+
+    def test_full_screen_only_in_ipad_capture_copy(self):
+        with TemporaryDirectory() as root:
+            app = Path(root) / "Batteur.app"
+            app.mkdir()
+            info = {"DTPlatformName": "iphonesimulator"}
+            (app / "Info.plist").write_bytes(plistlib.dumps(info))
+
+            def check_copy(command, device, path):
+                self.assertEqual((command, device), ("install", "new-device"))
+                self.assertNotEqual(Path(path), app)
+                self.assertTrue(plistlib.loads((Path(path) / "Info.plist").read_bytes())["UIRequiresFullScreen"])
+
+            with patch("store_screenshots.simctl", side_effect=check_copy) as simctl:
+                install("iPad", "new-device", app)
+                simctl.assert_called_once()
+            self.assertEqual(plistlib.loads((app / "Info.plist").read_bytes()), info)
 
     def test_rejects_transparency_and_wrong_size(self):
         png = Path("test.png")
