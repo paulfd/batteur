@@ -57,7 +57,7 @@ struct TapTempo {
     private var lastQuarters: Double?
 
     static func quartersPerTap(numerator: Int, denominator: Int) -> Double {
-        numerator == 6 && denominator == 8 ? 1.5 : 4 / Double(denominator)
+        denominator == 8 && numerator >= 6 && numerator.isMultiple(of: 3) ? 1.5 : 4 / Double(denominator)
     }
 
     mutating func record(_ time: TimeInterval, numerator: Int, denominator: Int) -> Double? {

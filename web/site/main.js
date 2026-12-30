@@ -273,7 +273,7 @@ async function selectBeat(entry) {
 
   beat = entry;
   beatText = text;
-  $('tap').title = quarters === 1.5 ? 'Tap on counts 1 and 4' : 'Tap once per number on the dial';
+  $('tap').title = quarters === 1.5 ? 'Tap every third count starting on 1' : 'Tap once per number on the dial';
   $('beat-name').textContent = titleOf(beat);
   $('parts').replaceChildren(...beat.parts.map(({ name }) => Object.assign(document.createElement('li'), { textContent: name })));
   $('hold').hidden = beat.parts.length === 1;
@@ -523,7 +523,7 @@ function applyTempo(bpm) {
 }
 
 function quartersPerTap([beats, unit]) {
-  return beats === 6 && unit === 8 ? 1.5 : 4 / unit;
+  return unit === 8 && beats >= 6 && beats % 3 === 0 ? 1.5 : 4 / unit;
 }
 
 let taps = [];

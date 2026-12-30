@@ -425,7 +425,7 @@ test('taps the tempo, with a key and with MIDI', () => open(async (page) => {
   // Tap counts 1 and 4 of a 6/8 bar
   await page.getByRole('button', { name: 'Rock Ballad' }).click();
   await page.locator('#beat-name', { hasText: 'Rock Ballad' }).waitFor();
-  assert.equal(await page.locator('#tap').getAttribute('title'), 'Tap on counts 1 and 4');
+  assert.equal(await page.locator('#tap').getAttribute('title'), 'Tap every third count starting on 1');
   const dottedQuarter = 60000 / 70 * 1.5;
   assert.equal(await bpm([0, 1, 2, 3, 4, 5].map((beat) => 50000 + beat * dottedQuarter), 'KeyT'), '70');
   assert.equal(await bpm([62000, 66500]), '20');
@@ -440,6 +440,11 @@ test('taps the tempo, with a key and with MIDI', () => open(async (page) => {
   assert.equal(await page.locator('#tap').getAttribute('title'), 'Tap once per number on the dial');
   assert.equal(await bpm([81000], 'KeyT'), '180');
   assert.equal(await bpm([81500], 'KeyT'), '120');
+
+  // Slow Blues has four dotted-quarter pulses per 12/8 bar.
+  await page.getByRole('button', { name: 'Slow Blues' }).click();
+  await page.locator('#beat-name', { hasText: 'Slow Blues' }).waitFor();
+  assert.equal(await bpm([82000, 83000, 84000, 85000]), '90');
 }));
 
 test('changes the beat on the next bar line', () => open(async (page) => {

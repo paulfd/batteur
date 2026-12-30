@@ -51,7 +51,7 @@ public:
 private:
     static constexpr double quartersPerTap(int num, int denom) noexcept
     {
-        if (num == 6 && denom == 8)
+        if (denom == 8 && num >= 6 && num % 3 == 0)
             return 1.5;
 
         return denom > 0 ? 4.0 / static_cast<double>(denom) : 1.0;

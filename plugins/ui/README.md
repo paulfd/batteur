@@ -15,7 +15,8 @@ The UI depends only on `EditorHost` (`EditorHost.h`), optional
   next-beat bar-line badge, click-active-to-cancel, plus external `.json` / `.sty` / `.prs` files via `loadBeatFile()`.
 - **Now panel** (`NowPanel.cpp`): beat title, tempo stepper/scrubber/editor, reset-to-beat-tempo icon,
   tap tempo (`TapTempo.h`, `T`), and parts strip highlighting current & coming parts.
-  In 6/8, tap on counts 1 and 4. The display still shows quarter notes per minute.
+  In compound meters such as 6/8, 9/8 and 12/8, tap every third eighth note starting on 1.
+  The display still shows quarter notes per minute.
 - **Gesture switch bar** (`GestureLogic.h`, `SwitchBar.cpp`): main single-switch gesture pad (`Space`)
   with press/hold/double-press legends, tempo-clamped stepped hold sweep (0.75 s initial hold,
   0.85–1.20 s per part tier with live next-part hints and final cancel tier), accent crash (`A`), and

@@ -275,7 +275,7 @@ private struct Tempo: View {
             reset.frame(maxWidth: separateStop ? .infinity : nil, alignment: .leading)
             Button("Tap") { session.tap() }.buttonStyle(Outline(inset: narrow ? 6 : 10, minHeight: 46))
                 .frame(minWidth: narrow ? 44 : 54)
-                .accessibilityHint(quarters == 1.5 ? "Tap on counts 1 and 4" : "Tap once per number on the dial")
+                .accessibilityHint(quarters == 1.5 ? "Tap every third count starting on 1" : "Tap once per number on the dial")
             if !separateStop {
                 Spacer(minLength: 0)
                 StopButton(session: session, inset: narrow ? 6 : 10)

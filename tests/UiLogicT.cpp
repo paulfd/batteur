@@ -73,6 +73,17 @@ TEST_CASE("TapTempo matches web site.test.mjs timings including 6/8", "[ui][tap]
     REQUIRE(last == 70);
 }
 
+TEST_CASE("Compound eighth-note meters share the dotted-quarter pulse", "[ui][tap]")
+{
+    TapTempo tap;
+    REQUIRE(tap.tap(0.0, 6, 8) == 0);
+    REQUIRE(tap.tap(1000.0, 9, 8) == 90);
+    REQUIRE(tap.tap(2000.0, 12, 8) == 90);
+    REQUIRE(tap.tap(3000.0, 15, 8) == 90);
+    REQUIRE(tap.tap(3500.0, 7, 8) == 0);
+    REQUIRE(tap.tap(4000.0, 7, 8) == 60);
+}
+
 TEST_CASE("TapTempo accepts slow dotted quarters and forgets taps from a different pulse", "[ui][tap]")
 {
     TapTempo tap;
