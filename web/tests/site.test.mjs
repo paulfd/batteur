@@ -259,6 +259,31 @@ test('changes the feel of the beat', () => open(async (page) => {
   };
 })));
 
+test('resizes the hits of the dial with the intensity', () => open(async (page) => {
+  await page.locator('#open-feel').click();
+  // The pixels of the kicks
+  const area = (intensity) => page.evaluate(async (value) => {
+    const input = document.getElementById('intensity');
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
+    const canvas = document.getElementById('dial');
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4)
+      count += data[i] > data[i + 2] + 50 && data[i] > data[i + 1] + 50;
+    return count;
+  }, intensity);
+  const [soft, written, hard] = [await area(-1), await area(0), await area(1)];
+  assert.ok(soft < 0.8 * written && hard > 1.1 * written, `${soft}, ${written}, ${hard}`);
+
+  await page.locator('#main').click();
+  await status(page, 'Playing');
+  // Right away, before the hand comes back
+  const loud = await area(1);
+  assert.ok(await area(-1) < 0.8 * loud);
+}));
+
 test('keeps the screen on while it plays', () => open(async (page) => {
   await page.evaluate(() => {
     window.locks = 0;

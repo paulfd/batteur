@@ -18,6 +18,19 @@ const RINGS = [
 const NAMES_LEFT = 0.06; // Where the names of the drums start, just after the first beat
 const ringOfNote = new Map(RINGS.flatMap((ring) => ring.notes.map((note) => [note, ring])));
 
+const CRASHES = [49, 52, 55, 57];
+const PEDAL_HAT = 44;
+
+// What the intensity does to a velocity, as applyIntensity() in src/Player.cpp
+const loudness = (accent, intensity) => 1 - intensity * (0.04 + 0.6 * accent ** 1.5);
+const softness = (accent, intensity) => 1 + intensity * (0.25 + 0.2 * accent);
+const played = (velocity, accent, intensity) => (intensity > 0
+  ? velocity ** loudness(accent, intensity)
+  : velocity * softness(accent, intensity));
+const written = (velocity, accent, intensity) => (intensity > 0
+  ? velocity ** (1 / loudness(accent, intensity))
+  : velocity / softness(accent, intensity));
+
 export class Dial {
   constructor(canvas) {
     this.canvas = canvas;
@@ -25,8 +38,11 @@ export class Dial {
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.marks = [];
     this.preview = [];
+    this.intensity = 0;
+    this.loudest = new Map();
     this.beats = 4;
     this.divisions = 4;
+    this.pulse = 1; // In beats of the signature
     this.barDuration = 2;
     this.position = 0;
     this.time = 0;
@@ -64,8 +80,22 @@ export class Dial {
       this.marks = []; // They would move
 
     this.beats = beats;
+    this.pulse = unit >= 8 && beats % 3 === 0 ? 3 : 1;
+    this.loudest = new Map();
+    for (const { note, velocity } of hits)
+      this.loudest.set(note, Math.max(velocity, this.loudest.get(note) ?? 0));
     this.divisions = Math.max(1, 16 / unit); // Up to the sixteenths
-    this.preview = hits;
+    this.preview = hits.map((hit) => ({ ...hit, intensity: 0 }));
+    this.redraw();
+  }
+
+  /**
+   * Resize the hits that show already. The next ones come with their own velocities.
+   *
+   * @param {number} intensity from -1 to 1
+   */
+  setIntensity(intensity) {
+    this.intensity = intensity;
     this.redraw();
   }
 
@@ -79,7 +109,7 @@ export class Dial {
     this.time = now;
     this.playing = playing;
     for (const hit of hits)
-      this.marks.push({ ...hit, time: now });
+      this.marks.push({ ...hit, time: now, intensity: this.intensity });
 
     this.redraw();
   }
@@ -242,7 +272,35 @@ export class Dial {
     context.restore();
   }
 
-  drawHit({ note, velocity, position }, opacity, flash) {
+  // How much the intensity leans on a hit, close to accentOf() in src/Variations.cpp
+  accentOf(note, velocity, position) {
+    if (CRASHES.includes(note))
+      return 1;
+
+    const { name } = ringOfNote.get(note);
+    const keepsTime = name === 'cymbals' || name === 'hats';
+    if (!keepsTime && velocity < 0.6 * (this.loudest.get(note) ?? 0))
+      return 0;
+
+    const beat = position / this.pulse;
+    const place = beat - Math.floor(beat);
+    const isOnBeat = place < 0.1 || place > 0.9;
+    const isBetweenBeats = place > 0.4 && place < 0.7; // The last triplet too
+    const accent = isOnBeat ? 0.9 : isBetweenBeats ? 0.45 : 0.25;
+    return accent * (note === PEDAL_HAT ? 0.3 : keepsTime ? 0.65 : 1);
+  }
+
+  velocityOf({ note, velocity, position, intensity }) {
+    if (intensity === this.intensity)
+      return velocity;
+
+    // The ghost notes are told by the written velocity, which the accent hardly changes
+    const accent = this.accentOf(note, written(velocity, 0.5, intensity), position);
+    return played(written(velocity, accent, intensity), accent, this.intensity);
+  }
+
+  drawHit(hit, opacity, flash) {
+    const { note, position } = hit;
     const ring = ringOfNote.get(note);
     if (!ring)
       return;
@@ -250,7 +308,7 @@ export class Dial {
     const { context } = this;
     const place = position / this.beats * TURN;
     const angle = place - TURN / 4;
-    const size = 0.012 + 0.024 * velocity + 0.02 * flash;
+    const size = 0.008 + 0.032 * this.velocityOf(hit) + 0.02 * flash;
     // Very faint behind a name
     const { start, end } = this.names.get(ring);
     const margin = size / ring.radius;
