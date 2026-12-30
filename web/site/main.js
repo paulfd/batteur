@@ -654,6 +654,7 @@ for (const id of FEEL) {
     const value = $(id).valueAsNumber;
     setFeel(id, withPointer && Math.abs(value) < FEEL_SNAP ? 0 : value);
   });
+  $(id).addEventListener('dblclick', () => setFeel(id, 0));
   setFeel(id, 0); // The browsers can restore the sliders
 }
 $('reset-feel').addEventListener('click', () => FEEL.forEach((id) => setFeel(id, 0)));

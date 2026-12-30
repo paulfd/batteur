@@ -219,9 +219,11 @@ test('changes the feel of the beat', () => open(async (page) => {
   const gears = page.getByRole('button', { name: 'Change the feel' });
   await reset.waitFor({ state: 'hidden' });
   await page.locator('#feel').waitFor({ state: 'hidden' });
-  const { y } = await gears.boundingBox();
+  await page.getByRole('button', { name: 'Blues Shuffle' }).click(); // A long name
+  await page.locator('#beat-name', { hasText: 'Blues Shuffle' }).waitFor();
+  const title = await page.locator('#beat-name').boundingBox();
   await gears.click();
-  assert.equal((await gears.boundingBox()).y, y, 'the gears stay in place');
+  assert.deepEqual(await page.locator('#beat-name').boundingBox(), title, 'the title stays in place');
   assert.ok(await reset.isDisabled());
   await drag('busyness', 1); // Before the audio starts
   await page.locator('.feel .active', { hasText: 'Busier' }).waitFor();
@@ -231,6 +233,9 @@ test('changes the feel of the beat', () => open(async (page) => {
   await drag('tightness', 0);
   assert.deepEqual(await feel(), [1, 0, -1]);
   await drag('tightness', 0.51); // The middle is easy to find
+  assert.deepEqual(await feel(), [1, 0, 0]);
+  await drag('tightness', 0.9);
+  await page.locator('#tightness').dblclick({ position: { x: 20, y: 10 } });
   assert.deepEqual(await feel(), [1, 0, 0]);
   await page.locator('#intensity').focus();
   await page.keyboard.press('ArrowUp');
