@@ -134,8 +134,9 @@ main {
 /* The settings */
 
 .now { grid-area: now; display: grid; grid-template: 'feel' auto 'beat' auto 'tempo' auto 'parts' auto / minmax(0, 1fr); gap: 1rem; align-content: end; margin-bottom: 1.5rem; }
-.now .beat { grid-area: beat; display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.5rem; }
-.now .beat p { flex-basis: 100%; }
+.now .beat { grid-area: beat; display: grid; grid-template-columns: minmax(0, auto) auto 1fr; align-items: center; column-gap: 0.5rem; }
+.now .beat h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.now .beat p { grid-column: 1 / -1; }
 label { display: block; color: var(--soft); }
 .now h2 { font-size: 1.625rem; font-weight: 600; line-height: 1.25; }
 #beat-next { color: var(--cymbals); font-weight: 600; }
@@ -231,7 +232,7 @@ input[type='range']::-moz-range-thumb {
 #open-feel:hover, #open-feel[aria-expanded='true'] { background: var(--raised); color: var(--text); }
 #open-feel svg { display: block; fill: none; stroke: currentcolor; }
 #open-feel.changed::after { content: ''; position: absolute; top: 0.125rem; right: 0.125rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--hats); }
-#reset-feel { margin-left: auto; white-space: nowrap; }
+#reset-feel { margin-left: auto; }
 #reset-feel:disabled { opacity: 0.5; text-decoration: none; cursor: default; }
 
 select {
@@ -390,8 +391,8 @@ dialog td button + button { margin-left: 0.5rem; }
 
   .now { display: contents; }
   .now h2 { font-size: 1.25rem; }
-  .now .beat { flex-wrap: nowrap; margin-bottom: 0.5rem; }
-  .now .beat h2 { white-space: nowrap; }
+  .now .beat { display: flex; margin-bottom: 0.5rem; }
+  .now .beat h2 { flex: none; }
   .now .beat p { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #reset-feel { order: 1; }
   #parts { grid-area: parts; display: flex; flex-wrap: wrap; row-gap: 0.25rem; margin: 0 0 0.75rem -0.4375rem; font-size: 0.9375rem; }
