@@ -206,31 +206,33 @@ test('plays a fill when the beat has no other part', () => open(async (page) => 
   });
 }));
 
-for (const layout of ['sliders', 'knobs', 'panel']) test(`changes the feel of the beat, with ${layout}`, () => open(async (page) => {
-  await page.goto(`${page.url().split('?')[0]}?feel=${layout}`);
-  const control = (id) => page.locator('.control', { has: page.locator(`#${id}`) });
-  const value = (id) => control(id).locator('.value').textContent();
+test('changes the feel of the beat', () => open(async (page) => {
   const feel = () => page.evaluate(() => window.feels.at(-1));
-  const drag = async (id, distance) => {
-    const { x, y, width, height } = await control(id).locator('.track').boundingBox();
+  const reset = page.locator('#reset-feel');
+  const drag = async (id, ratio) => {
+    const { x, y, width, height } = await page.locator(`#${id}`).boundingBox();
     await page.mouse.move(x + width / 2, y + height / 2);
     await page.mouse.down();
-    await page.mouse.move(x + width / 2 + distance, y + height / 2, { steps: 5 });
+    await page.mouse.move(x + width * ratio, y + height / 2, { steps: 5 });
     await page.mouse.up();
   };
-  await drag('busyness', 200); // Before the audio starts
-  assert.equal(await value('busyness'), '+100');
+  await reset.waitFor({ state: 'hidden' });
+  await drag('busyness', 1); // Before the audio starts
+  await page.locator('.feel .active', { hasText: 'Busier' }).waitFor();
   await page.locator('#main').click();
   await status(page, 'Intro');
   assert.deepEqual(await feel(), [1, 0, 0]);
-  await drag('tightness', -200);
-  assert.equal(await value('tightness'), '−100');
+  await drag('tightness', 0);
   assert.deepEqual(await feel(), [1, 0, -1]);
+  await drag('tightness', 0.51); // The middle is easy to find
+  assert.deepEqual(await feel(), [1, 0, 0]);
   await page.locator('#intensity').focus();
   await page.keyboard.press('ArrowUp');
-  assert.equal(await value('intensity'), '+1');
-  await control('busyness').locator('.value').click();
-  assert.deepEqual(await feel(), [0, 0.01, -1]);
+  assert.deepEqual(await feel(), [1, 0.01, 0]);
+  assert.equal(await page.locator('#intensity').getAttribute('aria-valuetext'), 'Harder, 1%');
+  await reset.click();
+  assert.deepEqual(await feel(), [0, 0, 0]);
+  await reset.waitFor({ state: 'hidden' });
 }, {}, (page) => page.addInitScript(() => {
   window.feels = [];
   const { postMessage } = MessagePort.prototype;
