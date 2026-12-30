@@ -133,8 +133,8 @@ main {
 
 /* The settings */
 
-.now { grid-area: now; display: grid; grid-template: 'beat' auto 'tempo' auto 'feel' auto 'parts' auto / minmax(0, 1fr); gap: 1rem; align-content: end; margin-bottom: 1.5rem; }
-.now .beat { grid-area: beat; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 0.75rem; }
+.now { grid-area: now; display: grid; grid-template: 'feel' auto 'beat' auto 'tempo' auto 'parts' auto / minmax(0, 1fr); gap: 1rem; align-content: end; margin-bottom: 1.5rem; }
+.now .beat { grid-area: beat; display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.5rem; }
 .now .beat p { flex-basis: 100%; }
 label { display: block; color: var(--soft); }
 .now h2 { font-size: 1.625rem; font-weight: 600; line-height: 1.25; }
@@ -212,7 +212,8 @@ input[type='range']::-moz-range-thumb {
   background: var(--text);
 }
 
-/* The feel: the middle of the sliders is the beat as written */
+/* The feel: the middle of the sliders is the beat as written.
+   They open away from the beat and its gears, which stay in place. */
 
 .feel { grid-area: feel; }
 .feel .control { display: grid; grid-template-columns: 3.5rem 1fr 3.5rem; align-items: center; gap: 0.375rem; }
@@ -226,7 +227,12 @@ input[type='range']::-moz-range-thumb {
     linear-gradient(var(--soft), var(--soft)) center / 0.125rem 0.875rem no-repeat,
     linear-gradient(var(--groove), var(--groove)) center / 100% 0.25rem no-repeat;
 }
-#reset-feel.unused { visibility: hidden; }
+#open-feel { position: relative; flex: none; width: 2.25rem; height: 2.25rem; padding: 0.375rem; border: 0; border-radius: 0.375rem; background: none; color: var(--soft); }
+#open-feel:hover, #open-feel[aria-expanded='true'] { background: var(--raised); color: var(--text); }
+#open-feel svg { display: block; fill: none; stroke: currentcolor; }
+#open-feel.changed::after { content: ''; position: absolute; top: 0.125rem; right: 0.125rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--hats); }
+#reset-feel { margin-left: auto; white-space: nowrap; }
+#reset-feel:disabled { opacity: 0.5; text-decoration: none; cursor: default; }
 
 select {
   width: 100%;
@@ -371,10 +377,10 @@ dialog td button + button { margin-left: 0.5rem; }
   main {
     grid-template:
       'dial dial' minmax(0, 1fr)
-      'beat beat' auto
-      'parts parts' auto
-      'tempo stop' auto
       'feel feel' auto
+      'beat beat' auto
+      'tempo stop' auto
+      'parts parts' auto
       'error error' auto
       'switches switches' auto
       / minmax(0, 1fr) auto;
@@ -384,16 +390,17 @@ dialog td button + button { margin-left: 0.5rem; }
 
   .now { display: contents; }
   .now h2 { font-size: 1.25rem; }
-  .now .beat { flex-wrap: nowrap; justify-content: start; margin-bottom: 0.5rem; }
-  .now .beat p { flex-basis: auto; }
-  #reset-feel { order: 1; margin-left: auto; }
+  .now .beat { flex-wrap: nowrap; margin-bottom: 0.5rem; }
+  .now .beat h2 { white-space: nowrap; }
+  .now .beat p { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #reset-feel { order: 1; }
   #parts { grid-area: parts; display: flex; flex-wrap: wrap; row-gap: 0.25rem; margin: 0 0 0.75rem -0.4375rem; font-size: 0.9375rem; }
   #parts li { padding: 0 0.4375rem; }
-  .tempo { grid-area: tempo; grid-template: 'bpm reset tap' auto / auto auto auto; justify-content: start; margin-bottom: 1rem; }
-  .now .feel { margin-bottom: 0.875rem; }
+  .tempo { grid-area: tempo; grid-template: 'bpm reset tap' auto / auto auto auto; justify-content: start; margin-bottom: 0.75rem; }
+  .now .feel { margin-bottom: 0.5rem; }
   .bpm-readout { min-width: 3.75rem; }
   .bpm-field { font-size: 1.125rem; }
-  #stop { grid-area: stop; place-self: center end; margin-bottom: 1rem; }
+  #stop { grid-area: stop; place-self: center end; margin-bottom: 0.75rem; }
   .dial { margin: 0.25rem 0 0.75rem; }
   .switches { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0.75rem; }
   .switches:has(#break:not([hidden])) { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr); }
@@ -433,6 +440,7 @@ dialog td button + button { margin-left: 0.5rem; }
 
 @media (max-width: 28rem) {
   .switches kbd { display: none; }
+  .beat:has(#beat-next:not(:empty)) #reset-feel { display: none; } /* Until the next beat plays */
 }
 
 @media (max-width: 23rem) {
@@ -461,9 +469,9 @@ dialog td button + button { margin-left: 0.5rem; }
   main {
     grid-template:
       'dial beat beat' auto
-      'dial parts parts' auto
-      'dial tempo stop' auto
       'dial feel feel' auto
+      'dial tempo stop' auto
+      'dial parts parts' auto
       'dial error error' auto
       'dial switches switches' minmax(0, 1fr)
       / minmax(0, 1fr) minmax(0, 1.2fr) auto;
