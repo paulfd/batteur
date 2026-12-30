@@ -6,6 +6,10 @@ It is meant to be used with a drum sound generator within a more global LV2 or J
 
 You can [try it in your browser](https://paulfd.github.io/batteur/), see [web](web) for how this page is made.
 
+The [iPhone and iPad app](ios) uses the same player and beats. On a Mac with
+Xcode, an iOS Simulator runtime, CMake 3.25+ and Python 3, run
+`./ios/run.sh iphone` or `./ios/run.sh ipad` from this directory.
+
 Yet to do:
 - C API documentation
 - Update tests and harden the thing a little bit.
@@ -206,6 +210,7 @@ BATTEUR_LV2_UI        "Build the Visage LV2 UI [default: ON when BATTEUR_LV2 and
 BATTEUR_CLAP          "Enable CLAP plug-in build [default: OFF]"
 BATTEUR_CLAP_UI       "Build the Visage CLAP UI [default: ON when BATTEUR_CLAP]"
 BATTEUR_STANDALONE    "Enable the standalone app (sfizz + miniaudio + Visage) [default: OFF]"
+BATTEUR_IOS           "Build the iOS app or its native host tests [default: OFF]"
 BATTEUR_USE_SYSTEM_LV2 "Use LV2 headers preinstalled on system [default: OFF]"
 BATTEUR_LTO           "Enable Link Time Optimization for plugins in Release builds [default: ON]"
 BATTEUR_TESTS         "Enable tests build [default: OFF]"
@@ -243,9 +248,12 @@ With plugin UIs (`BATTEUR_LV2_UI=ON` or `BATTEUR_CLAP_UI=ON`) or `BATTEUR_STANDA
 
 - [Visage](https://github.com/VitalAudio/visage) & [FreeType 2.14.1](https://github.com/freetype/freetype) — C++20 GPU-accelerated UI rendering (Vulkan on Linux, Direct3D 11 on Windows, Metal on macOS)
 
-With `BATTEUR_STANDALONE=ON` (requires CMake 3.23+) or `BATTEUR_RENDER=ON`:
+With `BATTEUR_STANDALONE=ON`, `BATTEUR_RENDER=ON` or `BATTEUR_IOS=ON`:
 
 - [sfizz](https://github.com/sfztools/sfizz) (pinned to a commit of `develop`, for the C API of 2.0 and static FLAC decoding) — SFZ synth rendering the drum sounds
+
+The standalone desktop app and render demo also use these dependencies:
+
 - [miniaudio 0.11.26](https://github.com/mackron/miniaudio) — audio output and WAV writing
 - [cxxopts v3.2.1](https://github.com/jarro2783/cxxopts/tree/v3.2.1) — command-line parsing
 - [libremidi v5.4.3](https://github.com/celtera/libremidi) (`BATTEUR_STANDALONE=ON` only) — hardware MIDI input
@@ -389,6 +397,10 @@ beat description, create a player, set the sample rate and a note callback, star
 call `batteur_tick()` from your audio/MIDI thread.
 
 ## CI
+
+The [iOS workflow](.github/workflows/ios.yml) builds the SwiftUI app with
+`cmake --preset ios` and Xcode. It tests the mobile engine, verifies the
+packaged kits and launches the app on iPhone and iPad simulators.
 
 GitHub Actions builds the library, LV2 and CLAP plug-ins (with Visage UIs), standalone
 app, tools, and tests on Linux, Windows, and macOS (`cmake --preset linux-ci` /
