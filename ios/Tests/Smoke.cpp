@@ -47,11 +47,11 @@ static int testHolds(const char* singlePart)
 
     // At 120 BPM the initial 750 ms is followed by one second per part.
     btNote(p, 12, 127);
-    auto f = advance(299).feedback;
-    CHECK(f.held && f.sweep == 0 && f.comingPart == -1 && !f.releaseTitle);
-    f = advance(226).feedback;
+    auto f = advance(10).feedback;
+    CHECK(f.held && f.sweep > 0 && f.comingPart == 1 && !f.releaseTitle);
+    f = advance(365).feedback;
     CHECK(f.comingPart == 1 && f.sweepColor == gold && std::abs(f.sweep - 0.5f) < 0.001f);
-    CHECK(!advance(224).feedback.releaseTitle);
+    CHECK(!advance(374).feedback.releaseTitle);
     f = advance(1).feedback;
     CHECK(f.comingPart == 1 && f.tierColor == gold && f.sweep == 0);
     CHECK(f.releaseTitle && std::string(f.releaseTitle) == "Release for Hats");

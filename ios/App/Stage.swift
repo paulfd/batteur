@@ -62,7 +62,8 @@ struct Stage: View {
                 }
             }
             .padding(.horizontal, inset)
-            .padding(.vertical, sidebar ? 20 : (landscape ? 4 : 12))
+            .padding(.top, sidebar ? 20 : (landscape ? 16 : 12))
+            .padding(.bottom, sidebar ? 20 : (landscape ? 4 : 12))
             .frame(width: proxy.size.width, height: proxy.size.height)
             .sheet(item: $panel) { item in
                 switch item {
@@ -103,6 +104,13 @@ struct Stage: View {
             #endif
             keyboard = panel == nil
         }
+        #if targetEnvironment(simulator)
+        .task {
+            if ProcessInfo.processInfo.arguments.contains("captureStore") {
+                await captureStoreScreens()
+            }
+        }
+        #endif
         .onChange(of: panel) { _, value in keyboard = value == nil }
         .onChange(of: keyboard) { _, active in
             if !active {
@@ -306,11 +314,10 @@ private struct Tempo: View {
     }
 
     private var scrub: some Gesture {
-        LongPressGesture(minimumDuration: 0.3, maximumDistance: 12)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-            .updating($adjustment) { phase, state, _ in
-                guard case .second(true, let drag) = phase else { return }
-                let offset = drag?.translation ?? .zero
+        // A few points distinguish a swipe from a tap without a hold timer.
+        DragGesture(minimumDistance: 3, coordinateSpace: .global)
+            .updating($adjustment) { drag, state, _ in
+                let offset = drag.translation
                 state = TempoDrag(start: state?.start ?? session.tempo,
                                   dx: Double(offset.width), dy: Double(offset.height))
             }
@@ -346,3 +353,83 @@ private struct Tempo: View {
         .buttonRepeatBehavior(.enabled)
     }
 }
+
+#if targetEnvironment(simulator)
+// Exercise the real player and sheets. Capture the native window on the frame
+// we want, especially the brief "Release for" state between hold tiers.
+private extension Stage {
+    @MainActor func captureStoreScreens() async {
+        let folder = FileManager.default.temporaryDirectory
+        @MainActor func waitFor(_ description: String, _ ready: () -> Bool) async throws {
+            for _ in 0..<600 {
+                if let error = session.error ?? session.kitError {
+                    throw CaptureError(message: error)
+                }
+                if ready() { return }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            throw CaptureError(message: "Timed out waiting for " + description)
+        }
+        do {
+            try await waitFor("the drum kit") { !session.kit.isEmpty && !session.loading }
+            try await Task.sleep(for: .seconds(1))
+            guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                    .first(where: { $0.activationState == .foregroundActive }),
+                  let window = scene.keyWindow else {
+                throw CaptureError(message: "Missing foreground window")
+            }
+            @MainActor func save(_ name: String) throws {
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = window.screen.scale
+                format.opaque = true
+                format.preferredRange = .standard
+                let renderer = UIGraphicsImageRenderer(bounds: window.bounds, format: format)
+                var complete = false
+                let png = renderer.pngData { _ in
+                    complete = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                }
+                guard complete else { throw CaptureError(message: "Incomplete capture of " + name) }
+                try png.write(to: folder.appendingPathComponent(name + ".png"), options: .atomic)
+            }
+            try save("03-Ready")
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                panel = .beats
+                try await Task.sleep(for: .seconds(1))
+                try save("04-Beats")
+                panel = nil
+                try await Task.sleep(for: .seconds(1))
+            }
+            panel = .connections
+            try await Task.sleep(for: .seconds(1))
+            try save("05-Audio-MIDI")
+            panel = nil
+            try await Task.sleep(for: .seconds(1))
+
+            session.press(14) // Start without intro.
+            try await waitFor("playback") { session.state == 2 && !session.dots.isEmpty }
+            try await Task.sleep(for: .seconds(session.barDuration))
+            try await waitFor("the playhead") { (0.59...0.68).contains(session.phase) }
+            try save("01-Playing")
+            session.note(12, 110)
+            try await waitFor("a part choice") { session.feedback.releaseTitle != nil }
+            try await Task.sleep(for: .milliseconds(100))
+            try save("02-Pick-Part")
+            session.note(12, 0)
+
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+            try await waitFor("landscape") { window.bounds.width > window.bounds.height }
+            try await Task.sleep(for: .seconds(1))
+            try await waitFor("the next part") { session.state == 2 && session.part == 1 }
+            try save("06-Landscape")
+            session.press(20)
+        } catch {
+            try? String(describing: error).write(to: folder.appendingPathComponent("capture-error.txt"),
+                                                 atomically: true, encoding: .utf8)
+        }
+    }
+
+    struct CaptureError: Error {
+        let message: String
+    }
+}
+#endif

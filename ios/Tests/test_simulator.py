@@ -119,7 +119,7 @@ class SimulatorSelection(unittest.TestCase):
             commands = [call.args[0] for call in simctl.call_args_list]
             for command in ("bootstatus", "install", "terminate"):
                 self.assertEqual(commands.count(command), 1)
-            self.assertEqual(commands.count("io"), 2)
+            self.assertEqual(commands.count("io"), 3 if family == "iphone" else 2)
             self.assertEqual(commands.count("shutdown"), shutdown)
             simctl.assert_any_call("launch", "--terminate-running-process", device, "test.dev.batteur", flag)
             simctl.assert_any_call("terminate", device, "test.dev.batteur")

@@ -86,7 +86,7 @@ def main():
     parser.add_argument("--landscape", action="store_true", help="request landscape orientation at launch")
     parser.add_argument("--audio-midi", action="store_true", help="open the Audio & MIDI sheet on launch")
     capture = parser.add_mutually_exclusive_group()
-    capture.add_argument("--screenshots", type=Path, help="capture both standard views in a directory")
+    capture.add_argument("--screenshots", type=Path, help="capture the standard views in a directory")
     capture.add_argument("--screenshot", type=Path, help="capture a PNG instead of opening Simulator")
     args = parser.parse_args()
     inventory = json.loads(simctl("list", "--json", capture=True))
@@ -102,7 +102,8 @@ def main():
     if args.screenshots:
         args.screenshots.mkdir(parents=True, exist_ok=True)
         if args.family == "iphone":
-            views = [("iPhone.png", []), ("iPhone-Audio-MIDI.png", ["showAudioMIDI"])]
+            views = [("iPhone.png", []), ("iPhone-Audio-MIDI.png", ["showAudioMIDI"]),
+                     ("iPhone-Landscape.png", ["landscape"])]
         else:
             views = [("iPad.png", []), ("iPad-Landscape.png", ["landscape"])]
         views = [(args.screenshots / file, flags) for file, flags in views]

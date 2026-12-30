@@ -135,8 +135,8 @@ for a specific distribution channel.
   to end. The smaller controls play an accent or a break when available.
   Hold the beat title for direct actions such as skipping the intro.
   **Stop** appears during playback and ends it immediately.
-- To pick a part, hold the main pad, Space or a momentary MIDI pedal. After
-  750 ms the pad shows **Release for** and the next part's name. Keep holding
+- To pick a part, hold the main pad, Space or a momentary MIDI pedal.
+  The first sweep starts immediately. After 750 ms the pad shows **Release for** and the next part's name. Keep holding
   to cycle through the other parts in order. Each step lasts two quarter notes
   (0.85–1.2 seconds). The pad alternates gold and teal, and the matching
   outline marks the part you'll get if you release now. After the last choice,
@@ -146,8 +146,7 @@ for a specific distribution channel.
   with **Stop** at the lower right of the dial. In other layouts the beat
   title and parts sit above the tempo controls.
   The tempo selector, reset arrow and **Tap** are on the left. **Stop** is
-  on the right. Hold the BPM number until it highlights, then drag right or
-  up to speed up and left or down to slow down.
+  on the right. Drag the BPM number right or up to speed up and left or down to slow down.
   A short tap opens numeric entry. The − and + buttons adjust by one BPM.
   Tap **Tap** once per number on the dial.
   In 6/8 each tap is an eighth note. The reset arrow appears when you change
@@ -191,7 +190,24 @@ on GitHub and scroll to **Artifacts**. Sign in to download the ZIPs.
   folders and license notices. Extract the entire `kits` folder before opening
   an SFZ so its relative sample paths still work.
 
-- **Batteur-Screenshots** contains iPhone and iPad screenshots.
+- **Batteur-Screenshots** contains layout checks for smaller phones and tablets.
+- **Batteur-App-Store** contains native, opaque PNGs for the 6.9-inch iPhone
+  (1320 × 2868) and 13-inch iPad (2064 × 2752), including a landscape
+  shot for each. Review each image before uploading.
+
+To reproduce the store set on a Mac with a simulator runtime supporting
+iPhone 16 Pro Max and iPad Pro 13-inch (M4) or their successors, run
+
+```sh
+cd ios
+./build.sh
+python3 -B scripts/store_screenshots.py
+```
+
+The script creates and removes its own simulators. It saves the app window
+at native scale under `ios/build/AppStore`. The simulator-only capture mode
+plays Rock and holds the main switch through the same engine as a live tap.
+The iPad shows its beat library directly, so only iPhone has a separate Beats shot.
 
 ## Checks
 

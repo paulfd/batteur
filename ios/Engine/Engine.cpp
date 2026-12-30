@@ -187,7 +187,9 @@ static BTSwitchFeedback switchFeedback(BTPlayer* p, const PlaybackState& s, int 
 {
     using namespace batteur::ui;
     const auto& parts = p->info->parts;
-    p->switchView = computeMainSwitchView(s.status, part, parts, s.mainHeld, s.mainHoldProgress);
+    // Show the first sweep from touch-down without changing the audio-frame
+    // thresholds for a fill, a part change or cancellation.
+    p->switchView = computeMainSwitchView(s.status, part, parts, s.mainHeld, s.mainHoldProgress, 0.0);
     const auto& view = p->switchView;
     const bool showRelease = view.moves || view.cancels;
     const int next = view.holdTier + 1;

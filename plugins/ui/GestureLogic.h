@@ -111,7 +111,8 @@ inline MainSwitchView computeMainSwitchView(
     int partIndex,
     const std::vector<plugin::PartInfo>& parts,
     bool mainPressed,
-    double progress)
+    double progress,
+    double initialSettle = kHoldInitialSettle)
 {
     MainSwitchView view;
     const int numParts = static_cast<int>(parts.size());
@@ -140,7 +141,7 @@ inline MainSwitchView computeMainSwitchView(
     }
 
     const double frac = progress - static_cast<double>(tier);
-    const double settle = (tier == 0) ? kHoldInitialSettle : kHoldTierSettle;
+    const double settle = (tier == 0) ? initialSettle : kHoldTierSettle;
     if (frac >= settle)
         view.holdSweep = std::clamp(static_cast<float>((frac - settle) / (1.0 - settle)), 0.0f, 1.0f);
 
