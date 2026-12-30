@@ -3,6 +3,7 @@
 #include "MathHelpers.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 namespace batteur {
 
@@ -26,22 +27,24 @@ const Sequence& loopOf(const Part& part)
     return part.variedLoop.empty() ? part.mainLoop : part.variedLoop;
 }
 
-/// Bends the velocities rather than scaling them, so that the hard hits do not
-/// all end up at the maximum, and the ghost notes stay behind the others
-float applyIntensity(float velocity, float intensity)
+/// Going up leans on the accents and leaves the ghost notes behind. Going down takes more
+/// out of the accents, as a drummer who plays softly has less room for them.
+float applyIntensity(float velocity, float accent, float intensity)
 {
-    if (intensity == 0.0f || velocity <= 0.0f)
-        return velocity;
-
-    constexpr float hardestExponent { 0.55f };
-    constexpr float softestExponent { 1.5f };
-    constexpr float softestGain { 0.6f };
-    constexpr float quietest { 0.01f }; // Zero would be a note off
     if (intensity > 0.0f)
-        return std::pow(velocity, 1.0f + intensity * (hardestExponent - 1.0f));
+        return std::pow(velocity, 1.0f - intensity * (0.04f + 0.6f * accent * std::sqrt(accent)));
 
-    const float gain = 1.0f + intensity * (1.0f - softestGain);
-    return std::max(quietest, gain * std::pow(velocity, 1.0f - intensity * (softestExponent - 1.0f)));
+    return velocity * (1.0f + intensity * (0.25f + 0.2f * accent));
+}
+
+/// Within [-1, 1], mostly around 0, and the same for the same arguments
+float scatter(uint32_t pass, uint32_t place, uint32_t salt)
+{
+    uint32_t x = pass * 0x9e3779b1u ^ place * 0x85ebca6bu ^ salt * 0xc2b2ae35u;
+    x = (x ^ (x >> 15)) * 0x2c1b3c6du;
+    x = (x ^ (x >> 12)) * 0x297a2d39u;
+    x ^= x >> 15;
+    return static_cast<float>((x & 0xffffu) + (x >> 16)) / 65535.0f - 1.0f;
 }
 
 /// NaN is a zero
@@ -82,6 +85,7 @@ void Player::reset(bool clearPending)
     partIndex = 0;
     potentialNotesToMerge.clear();
     sequencePass = 0;
+    joiningSequence = false;
     if (clearPending)
         deferredNotes.clear();
 }
@@ -288,6 +292,7 @@ void Player::tick(int sampleCount)
             blockEnd -= offset;
             blockStart -= offset;
             position = startTime;
+            joiningSequence = true;
         };
 
         // Leave an intro, fill or transition for the main loop, although an ending
@@ -305,7 +310,7 @@ void Player::tick(int sampleCount)
             noteIt = std::find_if(
                 noteIt,
                 current->end(),
-                [&](const Sequence::value_type& v) { return v.timestamp >= position; }
+                [&](const Sequence::value_type& v) { return v.timestamp - (joiningSequence ? 0.0 : v.lead) >= position; }
             );
 
             // A sequence lasts at least one bar: one whose notes all sit
@@ -322,6 +327,7 @@ void Player::tick(int sampleCount)
                         break;
                     }
 
+                    dropNotesFrom(midiDelay(barLine));
                     if (stoppingWithoutEnding()) {
                         reset(false);
                         break;
@@ -355,6 +361,7 @@ void Player::tick(int sampleCount)
                     break;
                 }
 
+                dropNotesFrom(midiDelay(entry.switchTime));
                 startNextSequenceAt(entry.switchTime, entry.startTime);
                 continue;
             }
@@ -381,6 +388,7 @@ void Player::tick(int sampleCount)
                 blockEnd -= sequenceDuration;
                 blockStart -= sequenceDuration; // will be negative but it's OK!
                 position = max(0.0, position - sequenceDuration);
+                joiningSequence = false;
                 ++sequencePass;
 
                 if (leavingSequence) {
@@ -406,13 +414,15 @@ void Player::tick(int sampleCount)
             // A note right at the end of the block belongs to the next one, where a
             // button pressed at that very time can still replace it. The end is
             // subject to rounding, and must not go past the note.
-            if (noteIt->timestamp >= blockEnd - barLineTolerance) {
-                position = std::min(blockEnd, noteIt->timestamp);
+            // Notes are looked at ahead of time, as they can be played early.
+            const double lookTime = noteIt->timestamp - noteIt->lead;
+            if (lookTime >= blockEnd - barLineTolerance) {
+                position = std::max(position, std::min(blockEnd, lookTime));
                 break;
             }
 
             if (noteIt->busyness > busyness) {
-                position = noteIt->timestamp;
+                position = std::max(position, lookTime);
                 noteIt++;
                 continue;
             }
@@ -425,8 +435,10 @@ void Player::tick(int sampleCount)
                 << +noteIt->number << "/" << noteIt->timestamp << "/" << noteIt->duration);
 #endif
 
-            const int noteOnDelay = midiDelay(noteIt->timestamp);
-            const int noteOffDelay = std::max(noteOnDelay + 1, midiDelay(noteIt->timestamp + noteIt->duration));
+            const double noteOnTime = playedTime(*noteIt);
+            const int writtenDelay = midiDelay(noteIt->timestamp);
+            const int noteOnDelay = std::max(0, midiDelay(noteOnTime));
+            const int noteOffDelay = std::max(noteOnDelay + 1, midiDelay(noteOnTime + noteIt->duration));
             const auto potentialMergeIt = std::find_if(
                 potentialNotesToMerge.begin(),
                 potentialNotesToMerge.end(),
@@ -434,8 +446,8 @@ void Player::tick(int sampleCount)
             );
 
             const auto deferNote = [&] {
-                deferredNotes.push_back({ noteOnDelay, noteIt->number, applyIntensity(noteIt->velocity, intensity) });
-                deferredNotes.push_back({ noteOffDelay, noteIt->number, 0.0f });
+                deferredNotes.push_back({ noteOnDelay, noteIt->number, playedVelocity(*noteIt), writtenDelay });
+                deferredNotes.push_back({ noteOffDelay, noteIt->number, 0.0f, writtenDelay });
             };
             
             if (potentialMergeIt == potentialNotesToMerge.end()) {
@@ -459,9 +471,10 @@ void Player::tick(int sampleCount)
                 }
             }
 
-            position = noteIt->timestamp;
+            position = std::max(position, lookTime);
             noteIt++;
         }
+        joiningSequence = false;
     }
 
     std::sort(deferredNotes.begin(), deferredNotes.end(), [](const NoteEvents& lhs, const NoteEvents& rhs) {
@@ -483,8 +496,10 @@ void Player::tick(int sampleCount)
 
     deferredNotes.erase(deferredNotes.begin(), deferredIt);
 
-    for (auto& evt : deferredNotes)
+    for (auto& evt : deferredNotes) {
         evt.delay -= sampleCount;
+        evt.written -= sampleCount;
+    }
 
     auto potentialMergeIt = potentialNotesToMerge.begin();
     while (potentialMergeIt != potentialNotesToMerge.end()) {
@@ -610,6 +625,55 @@ void Player::setBusyness(float value) noexcept
 void Player::setIntensity(float value) noexcept
 {
     intensity = knobValue(value);
+}
+
+void Player::setTightness(float value) noexcept
+{
+    tightness = knobValue(value);
+}
+
+float Player::playedVelocity(const Note& note) const
+{
+    if (note.velocity <= 0.0f)
+        return note.velocity;
+
+    float velocity = note.velocity;
+    const float tight = tightness;
+    if (tight > 0.0f) {
+        velocity += tight * (note.evenVelocity - velocity);
+    } else if (tight < 0.0f) {
+        const auto place = static_cast<uint32_t>(std::lround(note.timestamp * 12.0));
+        velocity *= 1.0f - tight * note.velocityScatter * scatter(sequencePass, place, note.number);
+    }
+
+    const float currentIntensity = intensity;
+    if (currentIntensity != 0.0f)
+        velocity = applyIntensity(std::min(velocity, 1.0f), note.accent, currentIntensity);
+
+    // Zero would be a note off
+    return std::max(velocity, std::min(note.velocity, 0.01f));
+}
+
+double Player::playedTime(const Note& note) const
+{
+    const float tight = tightness;
+    if (tight >= 0.0f)
+        return note.timestamp + tight * note.correction;
+
+    // The hits that fall together move together for a part
+    const auto place = static_cast<uint32_t>(std::lround(note.timestamp * 12.0));
+    const float together = scatter(sequencePass, place, 1000);
+    const float alone = scatter(sequencePass, place, 1001u + note.number);
+    const double seconds = -tight * note.timingScatter * 0.5 * (together + alone);
+    return note.timestamp + std::max(seconds / secondsPerQuarter, -note.lead);
+}
+
+void Player::dropNotesFrom(int delay)
+{
+    deferredNotes.erase(std::remove_if(deferredNotes.begin(), deferredNotes.end(),
+        [delay](const NoteEvents& event) { return event.written >= delay; }), deferredNotes.end());
+    potentialNotesToMerge.erase(std::remove_if(potentialNotesToMerge.begin(), potentialNotesToMerge.end(),
+        [delay](const PlayedNote& note) { return note.delay >= delay; }), potentialNotesToMerge.end());
 }
 
 void Player::setNoteCallback(NoteCallback cb)

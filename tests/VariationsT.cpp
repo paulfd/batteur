@@ -221,11 +221,181 @@ TEST_CASE("[Variations] The knobs act while the beat plays")
     }
 }
 
+namespace {
+
+struct Hit {
+    double time; // In quarters, from the start of the loop
+    uint8_t number;
+    float velocity;
+};
+
+/// The hits of each pass of a one-bar loop, from the second one on
+std::vector<std::vector<Hit>> playBars(const BeatDescription& beat, float tightness, float intensity, int bars)
+{
+    Player player;
+    REQUIRE( player.loadBeatDescription(beat) );
+    player.setTempo(120.0); // 24000 samples per quarter
+    player.setTightness(tightness);
+    player.setIntensity(intensity);
+    std::vector<std::vector<Hit>> passes(static_cast<size_t>(bars));
+    int now { 0 };
+    player.setNoteCallback([&](int delay, uint8_t number, float velocity) {
+        const double time = (now + delay) / 24000.0;
+        // Early hits belong to the bar that comes
+        const auto bar = static_cast<size_t>((time + 0.1) / 4.0);
+        if (velocity > 0.0f && bar >= 1 && bar <= passes.size())
+            passes[bar - 1].push_back({ time - bar * 4.0, number, velocity });
+    });
+    player.start();
+    for (; now < (bars + 2) * 4 * 24000; now += 64)
+        player.tick(64);
+
+    for (auto& pass : passes) {
+        std::sort(pass.begin(), pass.end(), [](const Hit& lhs, const Hit& rhs) {
+            return std::lround(lhs.time * 4.0) != std::lround(rhs.time * 4.0)
+                ? lhs.time < rhs.time : lhs.number < rhs.number;
+        });
+    }
+    return passes;
+}
+
+// Played by hand: some hits are off by up to 0.03 quarters
+constexpr const char* played =
+    "[0, 0.1, 36, 0.8], [0, 0.1, 42, 0.62], [0.52, 0.1, 42, 0.42], [1.01, 0.1, 38, 0.82], [0.99, 0.1, 42, 0.55],"
+    "[1.48, 0.1, 42, 0.36], [1.77, 0.1, 38, 0.2], [2.01, 0.1, 36, 0.76], [2.02, 0.1, 42, 0.66], [2.53, 0.1, 42, 0.45],"
+    "[3, 0.1, 38, 0.78], [2.99, 0.1, 42, 0.58], [3.47, 0.1, 42, 0.38]";
+
+}
+
+TEST_CASE("[Variations] High intensity leans on the accents")
+{
+    const auto beat = loadBeat(rock);
+    const auto written = playBars(*beat, 0.0f, 0.0f, 1)[0];
+    const auto hard = playBars(*beat, 0.0f, 1.0f, 1)[0];
+    REQUIRE( hard.size() == written.size() );
+    float backbeat { 0.0f };
+    float offbeatHat { 0.0f };
+    float ghost { 0.0f };
+    for (size_t i = 0; i < hard.size(); ++i) {
+        const float change = hard[i].velocity - written[i].velocity;
+        if (hard[i].number == 38)
+            (written[i].velocity < 0.3f ? ghost : backbeat) = change;
+        else if (hard[i].number == 42 && written[i].velocity < 0.5f)
+            offbeatHat = change;
+    }
+    CHECK( backbeat > 0.1f );
+    CHECK( offbeatHat < 0.75f * backbeat );
+    CHECK( ghost < 0.5f * backbeat );
+}
+
+TEST_CASE("[Variations] A tight beat is on the grid, and the same in each bar")
+{
+    const auto beat = loadBeat(played);
+    const auto spreadOf = [](const std::vector<Hit>& hits) {
+        double worst { 0.0 };
+        float softest { 1.0f };
+        float loudest { 0.0f };
+        for (const auto& hit : hits) {
+            // The offbeats, whatever their common delay
+            if (hit.number != 42 || std::lround(hit.time * 2.0) % 2 == 0)
+                continue;
+
+            worst = std::max(worst, std::abs(hit.time - std::round(hit.time * 2.0) / 2.0));
+            softest = std::min(softest, hit.velocity);
+            loudest = std::max(loudest, hit.velocity);
+        }
+        return std::pair { worst, loudest - softest };
+    };
+    const auto written = playBars(*beat, 0.0f, 0.0f, 2);
+    const auto tight = playBars(*beat, 1.0f, 0.0f, 2);
+    REQUIRE( tight[0].size() == 13 );
+    REQUIRE( tight[1].size() == 13 );
+    CHECK( spreadOf(written[0]).first > 0.025 );
+    CHECK( spreadOf(tight[0]).first < 0.01 );
+    CHECK( spreadOf(tight[0]).second < 0.3f * spreadOf(written[0]).second );
+    for (size_t i = 0; i < tight[0].size(); ++i) {
+        CHECK( std::abs(tight[0][i].time - tight[1][i].time) < 1e-3 );
+        CHECK( tight[0][i].velocity == tight[1][i].velocity );
+    }
+}
+
+TEST_CASE("[Variations] A loose beat changes in each bar around hits that stay in place")
+{
+    const auto beat = loadBeat(rock);
+    constexpr int bars { 32 };
+    const auto loose = playBars(*beat, -1.0f, 0.0f, bars);
+    double anchors { 0.0 };
+    double hats { 0.0 };
+    double hatMean { 0.0 };
+    for (const auto& pass : loose) {
+        REQUIRE( pass.size() == 14 );
+        for (const auto& hit : pass) {
+            const double offset = (hit.time - std::round(hit.time * 4.0) / 4.0) * 0.5; // In seconds
+            if (hit.number == 42 && std::lround(hit.time * 2.0) % 2 == 1) {
+                hats = std::max(hats, std::abs(offset));
+                hatMean += offset / (4 * bars);
+            } else if (hit.velocity > 0.6f && hit.number != 42 && std::lround(hit.time * 4.0) % 4 == 0) {
+                anchors = std::max(anchors, std::abs(offset));
+            }
+        }
+    }
+    CHECK( anchors < 0.005 );
+    CHECK( hats > 0.006 );
+    CHECK( hats < 0.016 );
+    CHECK( std::abs(hatMean) < 0.002 ); // Neither late nor early as a whole
+    CHECK( loose[0][1].velocity != loose[1][1].velocity );
+}
+
+TEST_CASE("[Variations] No hit is lost or doubled when the beats are loose or tight")
+{
+    for (const auto& beat : loadBundledBeats()) {
+        INFO(beat->name);
+        PerformanceOptions options;
+        const auto count = perform(*beat, options).notes.size();
+        for (const float tightness : { -1.0f, -0.3f, 0.5f, 1.0f }) {
+            options.tightness = tightness;
+            INFO(tightness);
+            // Two hits of a drum a few milliseconds apart around a change can merge or not
+            const auto difference = static_cast<int>(perform(*beat, options).notes.size()) - static_cast<int>(count);
+            CHECK( std::abs(difference) <= 8 );
+        }
+    }
+}
+
+TEST_CASE("[Variations] A fill asked for right before a hit that was looked at replaces it")
+{
+    std::error_code error;
+    const auto beat = BeatDescription::buildFromString("test.json", R"({ "name": "Test", "bpm": 120, "parts": [ {
+        "sequence": { "notes": [[0, 0.1, 36, 0.8], [1, 0.1, 42, 0.6], [1.5, 0.1, 42, 0.6], [2, 0.1, 42, 0.6], [3, 0.1, 42, 0.6]] },
+        "fills": [ { "bars": 1, "notes": [[0, 0.1, 45, 0.8], [1.5, 0.1, 45, 0.8], [2, 0.1, 45, 0.8], [3, 0.1, 45, 0.8]] } ] } ] })", error);
+    REQUIRE( beat );
+    Player player;
+    REQUIRE( player.loadBeatDescription(*beat) );
+    std::vector<int> numbers;
+    player.setNoteCallback([&](int, uint8_t number, float velocity) {
+        if (velocity > 0.0f)
+            numbers.push_back(number);
+    });
+    player.start();
+    const auto advance = [&](double quarters) {
+        for (int i = 0; i < static_cast<int>(quarters * 24000 / 16); ++i)
+            player.tick(16);
+    };
+    advance(1.49);
+    CHECK( numbers == std::vector<int> { 36, 42 } );
+    player.fillIn();
+    advance(1.0);
+    CHECK( numbers == std::vector<int> { 36, 42, 45, 45 } );
+}
+
 TEST_CASE("[Variations] The knobs stay within their range")
 {
     auto* player = batteur_new();
     CHECK( batteur_get_busyness(player) == 0.0f );
     CHECK( batteur_get_intensity(player) == 0.0f );
+    CHECK( batteur_get_tightness(player) == 0.0f );
+    batteur_set_tightness(player, 7.0f);
+    CHECK( batteur_get_tightness(player) == 1.0f );
     batteur_set_busyness(player, 3.0f);
     batteur_set_intensity(player, -3.0f);
     CHECK( batteur_get_busyness(player) == 1.0f );

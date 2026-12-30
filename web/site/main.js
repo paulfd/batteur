@@ -354,7 +354,7 @@ async function prepareAudio(started) {
   audioReady = true;
   needsClick = false;
   applyTempo(tempoOf(beat));
-  applyFeel();
+  sendFeel();
   showState({ status, part, fill: 0 });
 }
 
@@ -622,64 +622,63 @@ bpmReadout.addEventListener('lostpointercapture', (event) => endTempoScrub(event
 $('volume').addEventListener('input', () => engine.setVolume(Number($('volume').value)));
 $('volume').addEventListener('change', () => remember({ volume: Number($('volume').value) }));
 
-// The feel: a pad over two sliders, that the keyboard and the screen readers use
+// The feel of the beat: 0 plays it as written
 
-function describeFeel(busyness, intensity) {
-  const words = [];
-  if (busyness !== 0)
-    words.push(busyness > 0 ? 'busier' : 'simpler');
+const FEEL = ['busyness', 'intensity', 'tightness'];
+const FEEL_SNAP = 0.04; // Around the middle, to find the beat as written again
+const KNOB_TRAVEL = 160; // From one end to the other, in pixels
 
-  if (intensity !== 0)
-    words.push(intensity > 0 ? 'harder' : 'softer');
+// Until one of them is chosen: ?feel=sliders, knobs or panel
+const feelLayout = new URLSearchParams(location.search).get('feel') ?? 'sliders';
+$('feel').classList.add(feelLayout === 'knobs' ? 'knobs' : 'sliders');
+document.body.classList.toggle('feel-in-panel', feelLayout === 'panel');
+if (feelLayout === 'panel')
+  $('sound-panel').querySelector('.panel-title').after($('feel'));
 
-  return words.join(', ') || 'as written';
-}
-
-function applyFeel() {
-  const busyness = $('busyness').valueAsNumber;
-  const intensity = $('intensity').valueAsNumber;
-  $('feel').style.setProperty('--x', (1 + busyness) / 2);
-  $('feel').style.setProperty('--y', (1 - intensity) / 2);
-  $('feel-value').textContent = describeFeel(busyness, intensity);
-  $('reset-feel').classList.toggle('unused', busyness === 0 && intensity === 0);
+function sendFeel() {
   if (audioReady)
-    engine.send('setFeel', busyness, intensity);
+    engine.send('setFeel', ...FEEL.map((id) => $(id).valueAsNumber));
 }
 
-function setFeel(busyness, intensity) {
-  $('busyness').value = busyness;
-  $('intensity').value = intensity;
-  applyFeel();
+function setFeel(id, value) {
+  const input = $(id);
+  input.value = value;
+  const control = input.closest('.control');
+  const shown = Math.round(100 * input.valueAsNumber);
+  control.style.setProperty('--value', input.valueAsNumber);
+  control.querySelector('.value').textContent = shown > 0 ? `+${shown}` : `${shown}`.replace('-', '−');
+  control.querySelector('.value').disabled = shown === 0;
+  sendFeel();
 }
 
-const FEEL_SNAP = 0.08; // Around the middle, to find the beat as written again
-function feelAt({ clientX, clientY }) {
-  const { left, top, width, height } = $('feel').getBoundingClientRect();
-  const snap = (value) => (Math.abs(value) < FEEL_SNAP ? 0 : Math.min(Math.max(value, -1), 1));
-  // The handle stays inside of the pad
-  const margin = 10;
-  const x = (clientX - left - margin) / (width - 2 * margin);
-  const y = (clientY - top - margin) / (height - 2 * margin);
-  setFeel(snap(2 * x - 1), snap(1 - 2 * y));
+const snapFeel = (value) => (Math.abs(value) < FEEL_SNAP ? 0 : value);
+
+for (const id of FEEL) {
+  const input = $(id);
+  const control = input.closest('.control');
+  input.addEventListener('input', () => setFeel(id, withPointer ? snapFeel(input.valueAsNumber) : input.valueAsNumber));
+  control.querySelector('.value').addEventListener('click', () => setFeel(id, 0));
+  setFeel(id, 0); // The browsers can restore the sliders
+  if (feelLayout !== 'knobs')
+    continue;
+
+  // A knob turns with a drag, up or to the right
+  const track = control.querySelector('.track');
+  let turn = null;
+  track.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary || event.button !== 0)
+      return;
+
+    event.preventDefault();
+    track.setPointerCapture(event.pointerId);
+    turn = { x: event.clientX, y: event.clientY, value: input.valueAsNumber };
+  });
+  track.addEventListener('pointermove', ({ clientX, clientY }) => {
+    if (turn)
+      setFeel(id, snapFeel(turn.value + 2 * (clientX - turn.x + turn.y - clientY) / KNOB_TRAVEL));
+  });
+  track.addEventListener('lostpointercapture', () => { turn = null; });
 }
-
-$('feel').addEventListener('pointerdown', (event) => {
-  if (!event.isPrimary || event.button !== 0)
-    return;
-
-  event.preventDefault();
-  $('feel').setPointerCapture(event.pointerId);
-  feelAt(event);
-});
-$('feel').addEventListener('pointermove', (event) => {
-  if ($('feel').hasPointerCapture(event.pointerId))
-    feelAt(event);
-});
-for (const id of ['busyness', 'intensity'])
-  $(id).addEventListener('input', applyFeel);
-
-$('reset-feel').addEventListener('click', () => setFeel(0, 0));
-setFeel(0, 0); // The browsers can restore the sliders
 
 // The panels of the small screens
 

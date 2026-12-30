@@ -61,11 +61,21 @@ BATTEUR_EXPORTED_API  double batteur_get_tempo(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_set_busyness(batteur_player_t* player, float busyness);
 BATTEUR_EXPORTED_API  float batteur_get_busyness(batteur_player_t* player);
 /**
- * How hard the drummer hits, from -1 for a soft touch to 1. Everything follows, fills
- * included, and 0 plays the velocities as written.
+ * How hard the drummer hits, from -1 for a soft touch to 1. Going up leans on the accents,
+ * such as the backbeat, and keeps the ghost notes behind. The fills follow too, and 0 plays
+ * the velocities as written.
  */
 BATTEUR_EXPORTED_API  void batteur_set_intensity(batteur_player_t* player, float intensity);
 BATTEUR_EXPORTED_API  float batteur_get_intensity(batteur_player_t* player);
+/**
+ * How regular the drummer is, from -1 for loose to 1 for tight. Going down moves the hits
+ * around and varies their velocities, differently each time the loop plays, while the
+ * first beat, the backbeat and the kicks on the beats stay in place. Going up brings the
+ * hits to the grid of the beat, with its swing, and evens their velocities out. The fills
+ * follow too, and 0 plays the beat as written.
+ */
+BATTEUR_EXPORTED_API  void batteur_set_tightness(batteur_player_t* player, float tightness);
+BATTEUR_EXPORTED_API  float batteur_get_tightness(batteur_player_t* player);
 BATTEUR_EXPORTED_API  batteur_beat_t* batteur_get_current_beat(batteur_player_t* player);
 BATTEUR_EXPORTED_API  void batteur_tick(batteur_player_t* player, int sample_count);
 BATTEUR_EXPORTED_API  void batteur_fill_in(batteur_player_t* player);

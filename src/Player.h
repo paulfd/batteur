@@ -34,6 +34,10 @@ public:
     /// From -1 for a soft touch to 1 for hard hits; 0 plays the beat as written
     void setIntensity(float intensity) noexcept;
     float getIntensity() const noexcept { return intensity; }
+    /// From -1 for a loose drummer to 1 for hits right on the grid of the beat, with its
+    /// swing, and with even velocities; 0 plays the beat as written
+    void setTightness(float tightness) noexcept;
+    float getTightness() const noexcept { return tightness; }
     void setNoteCallback(NoteCallback cb);
     enum class State { Stopped, Intro, Playing, Fill, Next, Ending };
     State getState() const noexcept;
@@ -47,6 +51,7 @@ private:
         int delay;
         uint8_t number;
         float velocity;
+        int written; // The delay up to the hit as it is written
     };
 
     struct PlayedNote {
@@ -108,6 +113,13 @@ private:
     double sampleRate { 48e3 };
     std::atomic<float> busyness { 0.0f };
     std::atomic<float> intensity { 0.0f };
+    std::atomic<float> tightness { 0.0f };
+    // Until the end of the block in which a sequence starts halfway
+    bool joiningSequence { false };
+    float playedVelocity(const Note& note) const;
+    double playedTime(const Note& note) const;
+    /// Forget the notes looked at ahead of time that another sequence replaces
+    void dropNotesFrom(int delay);
     int fillIndex { 0 }; // The next one to play
     int playedFill { -1 }; // The last one asked for, or -1 for a break
     int partIndex { 0 };

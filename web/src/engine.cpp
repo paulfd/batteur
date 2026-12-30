@@ -261,10 +261,11 @@ EMSCRIPTEN_KEEPALIVE void engine_set_tempo(double bpm, double nextBpm)
     engine.nextTempo = nextBpm;
 }
 
-EMSCRIPTEN_KEEPALIVE void engine_set_feel(float busyness, float intensity)
+EMSCRIPTEN_KEEPALIVE void engine_set_feel(float busyness, float intensity, float tightness)
 {
     batteur_set_busyness(engine.player, busyness);
     batteur_set_intensity(engine.player, intensity);
+    batteur_set_tightness(engine.player, tightness);
 }
 
 EMSCRIPTEN_KEEPALIVE void engine_accent(bool pressed)

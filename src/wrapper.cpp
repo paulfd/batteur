@@ -366,6 +366,24 @@ float batteur_get_intensity(batteur_player_t* player)
     return self->getIntensity();
 }
 
+void batteur_set_tightness(batteur_player_t* player, float tightness)
+{
+    if (!player)
+        return;
+
+    auto self = reinterpret_cast<batteur::Player*>(player);
+    self->setTightness(tightness);
+}
+
+float batteur_get_tightness(batteur_player_t* player)
+{
+    if (!player)
+        return 0.0f;
+
+    auto self = reinterpret_cast<batteur::Player*>(player);
+    return self->getTightness();
+}
+
 batteur_beat_t* batteur_get_current_beat(batteur_player_t* player)
 {
     if (!player)

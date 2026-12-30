@@ -15,6 +15,7 @@ struct PerformanceOptions {
     /// The knobs of the player, from -1 to 1
     float busyness { 0.0f };
     float intensity { 0.0f };
+    float tightness { 0.0f };
     /// The ending comes once all the parts were played and this much time went by
     double minimumSeconds { 60.0 };
     /// Two performances with the same seed are identical

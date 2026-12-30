@@ -4,11 +4,12 @@
 namespace batteur {
 
 /**
- * @brief Prepare what the busyness of the player changes in the main loop of each
- * part: which hits leave when it goes down, and which ones come when it goes up.
+ * @brief Prepare what the busyness, the intensity and the tightness of the player do
+ * to each note: which hits leave or come, which ones are the accents, and how far they
+ * can move.
  *
- * This fills Part::variedLoop once and for all when the beat loads, so that the
- * player only has to compare each hit with the current busyness.
+ * This fills Part::variedLoop and the fields of all the notes once and for all when the
+ * beat loads, so that the audio thread has little left to compute.
  */
 void prepareVariations(BeatDescription& beat);
 

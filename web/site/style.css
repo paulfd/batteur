@@ -133,7 +133,7 @@ main {
 
 /* The settings */
 
-.now { grid-area: now; display: grid; grid-template: 'beat' auto 'tempo' auto 'parts' auto / minmax(0, 1fr); gap: 1rem; align-content: end; margin-bottom: 1.5rem; }
+.now { grid-area: now; display: grid; grid-template: 'beat' auto 'tempo' auto 'feel' auto 'parts' auto / minmax(0, 1fr); gap: 1rem; align-content: end; margin-bottom: 1.5rem; }
 .now .beat { grid-area: beat; }
 label { display: block; color: var(--soft); }
 .now h2 { font-size: 1.625rem; font-weight: 600; line-height: 1.25; }
@@ -180,37 +180,6 @@ label { display: block; color: var(--soft); }
 #tap kbd, #stop kbd { margin-left: 0.25rem; }
 .sound { grid-area: sound; display: grid; gap: 0.625rem; }
 .sound > div:not(.panel-title) { display: grid; grid-template-columns: 5rem 1fr; align-items: center; }
-.sound > div.feel { grid-template-columns: 1fr; gap: 0.375rem; }
-.feel-title { display: flex; justify-content: space-between; color: var(--soft); font-size: 0.9375rem; }
-.feel-title output { color: var(--text); }
-#reset-feel.unused { visibility: hidden; }
-
-.pad {
-  --x: 0.5;
-  --y: 0.5;
-  position: relative;
-  height: 8rem;
-  border: 1px solid var(--edge);
-  border-radius: 0.5rem;
-  background:
-    linear-gradient(var(--groove), var(--groove)) center / 1px 100% no-repeat,
-    linear-gradient(var(--groove), var(--groove)) center / 100% 1px no-repeat,
-    var(--band);
-  cursor: crosshair;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.pad:focus-within:has(:focus-visible) { outline: 3px solid var(--cymbals); outline-offset: 3px; }
-.pad span { position: absolute; padding: 0 0.375rem; background: var(--band); color: var(--soft); font-size: 0.8125rem; pointer-events: none; }
-.pad .harder { top: 0.25rem; left: 50%; translate: -50%; }
-.pad .softer { bottom: 0.25rem; left: 50%; translate: -50%; }
-.pad .simpler { top: 50%; left: 0.125rem; translate: 0 -50%; }
-.pad .busier { top: 50%; right: 0.125rem; translate: 0 -50%; }
-.pad .handle { position: absolute; top: calc(10px + var(--y) * (100% - 20px)); left: calc(10px + var(--x) * (100% - 20px)); width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--text); translate: -50% -50%; pointer-events: none; }
-.pad input[type='range'] { position: absolute; inset: 0; height: 100%; opacity: 0; pointer-events: none; }
-
 .sound .kit-progress, .sound .kit-download { grid-column: 2; }
 
 input[type='range'] {
@@ -241,6 +210,45 @@ input[type='range']::-moz-range-thumb {
   border-radius: 50%;
   background: var(--text);
 }
+
+/* The feel: sliders or knobs with the beat as written in the middle */
+
+.feel { grid-area: feel; }
+.feel .value { padding: 0; border: 0; background: none; color: var(--text); font-size: 0.9375rem; text-align: right; }
+.feel .value:disabled { color: var(--soft); cursor: default; }
+
+.sliders .control { display: grid; grid-template-columns: 5rem 1fr 2.25rem; align-items: center; }
+.sliders input {
+  --at: calc(50% + var(--value) * (50% - 0.625rem));
+  background:
+    linear-gradient(90deg, transparent min(50%, var(--at)), var(--hats) 0 max(50%, var(--at)), transparent 0) center / 100% 0.25rem no-repeat,
+    linear-gradient(var(--edge), var(--edge)) center / 0.125rem 0.75rem no-repeat,
+    linear-gradient(var(--groove), var(--groove)) center / 100% 0.25rem no-repeat;
+}
+
+.knobs { display: grid; grid-template-columns: repeat(3, 1fr); }
+.knobs .control { display: grid; justify-items: center; }
+.knobs .track {
+  --turn: calc(var(--value) * 135deg);
+  position: relative;
+  order: -1;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, var(--raised) 74%, var(--back) 76% 82%, transparent 84%),
+    conic-gradient(from min(0deg, var(--turn)), var(--hats) max(var(--turn), -1 * var(--turn)), transparent 0),
+    conic-gradient(from -135deg, var(--groove) 270deg, transparent 0);
+  cursor: grab;
+  touch-action: none;
+}
+.knobs .track:active { cursor: grabbing; }
+.knobs .track::after { content: ''; position: absolute; top: 0.6875rem; left: calc(50% - 0.0938rem); width: 0.1875rem; height: 0.875rem; border-radius: 0.125rem; background: var(--text); transform-origin: 50% 1.3125rem; rotate: var(--turn); }
+.knobs .track:has(:focus-visible) { outline: 3px solid var(--cymbals); outline-offset: 3px; }
+.knobs input { opacity: 0; pointer-events: none; }
+.knobs .value { text-align: center; }
+
+.sound > div.feel { display: block; grid-area: auto; }
 
 select {
   width: 100%;
@@ -388,6 +396,7 @@ dialog td button + button { margin-left: 0.5rem; }
       'beat beat' auto
       'parts parts' auto
       'tempo stop' auto
+      'feel feel' auto
       'error error' auto
       'switches switches' auto
       / minmax(0, 1fr) auto;
@@ -401,6 +410,13 @@ dialog td button + button { margin-left: 0.5rem; }
   #parts { grid-area: parts; display: flex; flex-wrap: wrap; row-gap: 0.25rem; margin: 0 0 0.75rem -0.4375rem; font-size: 0.9375rem; }
   #parts li { padding: 0 0.4375rem; }
   .tempo { grid-area: tempo; grid-template: 'bpm reset tap' auto / auto auto auto; justify-content: start; margin-bottom: 1rem; }
+  .now .feel { margin-bottom: 0.875rem; }
+  .now .sliders { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+  .now .sliders .control { grid-template: 'label value' auto 'track track' auto / 1fr auto; }
+  .now .sliders .track { grid-area: track; }
+  .now .knobs .track { width: 3.5rem; height: 3.5rem; }
+  .now .knobs .track::after { top: 0.5625rem; height: 0.75rem; transform-origin: 50% 1.1875rem; }
+  .feel-in-panel .feel .control { grid-template-columns: 5.5rem 1fr 3rem; min-height: 3.25rem; }
   .bpm-readout { min-width: 3.75rem; }
   .bpm-field { font-size: 1.125rem; }
   #stop { grid-area: stop; place-self: center end; margin-bottom: 1rem; }
@@ -462,6 +478,7 @@ dialog td button + button { margin-left: 0.5rem; }
       'dial beat beat' auto
       'dial parts parts' auto
       'dial tempo stop' auto
+      'dial feel feel' auto
       'dial error error' auto
       'dial switches switches' minmax(0, 1fr)
       / minmax(0, 1fr) minmax(0, 1.2fr) auto;
@@ -470,5 +487,8 @@ dialog td button + button { margin-left: 0.5rem; }
   }
   .dial { margin: 0; }
   .tempo, #stop { margin-bottom: 0.5rem; }
+  .now .feel { margin-bottom: 0.375rem; }
+  .now .knobs .control { grid-template: 'track label' auto 'track value' auto / auto auto; column-gap: 0.5rem; justify-items: start; align-items: center; }
+  .now .knobs .track { grid-area: track; }
   .switches button { min-height: 0; }
 }

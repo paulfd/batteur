@@ -110,8 +110,8 @@ The velocity is optional.
 
 ## Changing the feel of a beat
 
-Two settings of the player change any beat while it plays, both from -1 to 1. At 0 the beat
-plays as written.
+Three settings of the player change any beat while it plays, all from -1 to 1. At 0 the
+beat plays as written.
 
 - `batteur_set_busyness()`: going down takes hits out of the main loop, from the ghost notes to
   the offbeats, until only the pulse is left. Going up adds ghost notes around the backbeat, kicks
@@ -119,10 +119,16 @@ plays as written.
   play it at the tempo of the beat. The hits to add and to remove are chosen when the beat loads,
   always in the same way, and follow its swing. They come and go in small steps, spaced
   evenly from one end to the other. The fills stay as they are.
-- `batteur_set_intensity()`: how hard everything is hit, fills included.
+- `batteur_set_intensity()`: how hard the drummer hits. Going up leans on the accents, such as the
+  backbeat and the kicks on the beats, and leaves the ghost notes and the offbeats behind. The fills
+  follow too.
+- `batteur_set_tightness()`: how regular the drummer is. Going down moves the hits around by up to
+  18 ms and varies their velocities, differently each time the loop plays, while the first beat, the
+  backbeat and the kicks on the beats stay in place. Going up brings the hits to the grid of the beat,
+  with its swing, and evens out their velocities. The fills follow too, but keep most of their shape.
 
-They can be heard in the [web demo](web), or with the `--busyness` and `--intensity` options of the
-[render demo](#render-demo).
+They can be heard in the [web demo](web), or with the `--busyness`, `--intensity` and `--tightness`
+options of the [render demo](#render-demo).
 
 ## Serializing beats
 

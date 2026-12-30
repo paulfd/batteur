@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <optional>
 #include <tuple>
@@ -87,6 +88,14 @@ constexpr double addedDuration { 0.125 };
 constexpr double timingSpread { 0.004 }; // In seconds
 constexpr float velocitySpread { 0.08f };
 
+// The timing: a hit further than this from the grid is meant to be there
+constexpr double furthestCorrection { 0.06 };
+constexpr double longestLead { 0.08 };
+// How much of the difference between similar hits goes away when a beat is tight. The
+// fills keep most of their shape.
+constexpr float loopEvenness { 0.85f };
+constexpr float fillEvenness { 0.3f };
+
 /// The same number within [-1, 1] for the same hit each time a beat loads
 double scatter(int slot, int number, unsigned salt)
 {
@@ -127,6 +136,76 @@ public:
         measureFeel();
     }
 
+    /// Prepare what the intensity and the tightness do to a sequence that goes with the loop
+    void describe(Sequence& sequence, float evenness) const
+    {
+        // Velocities of the similar hits: same drum, place in the beat, and ghost notes apart
+        using Kind = std::tuple<uint8_t, int, bool>;
+        std::map<uint8_t, float> loudest;
+        for (const auto& note : sequence)
+            loudest[note.number] = std::max(loudest[note.number], note.velocity);
+
+        const auto isTimekeeper = [](const Note& note) {
+            const auto role = roleOf(note.number);
+            return role == Role::Cymbal || role == Role::PedalHat;
+        };
+        const auto isQuiet = [&](const Note& note) {
+            return !isTimekeeper(note) && note.velocity < 0.6f * loudest[note.number];
+        };
+        std::map<Kind, std::pair<float, int>> kinds;
+        std::map<std::pair<int, uint8_t>, int> hitsAt; // Flams have several
+        for (const auto& note : sequence) {
+            const int slot = slotOf(note.timestamp);
+            auto& [sum, count] = kinds[{ note.number, inBeat(slot), isQuiet(note) }];
+            sum += note.velocity;
+            ++count;
+            ++hitsAt[{ slot, note.number }];
+        }
+
+        for (auto& note : sequence) {
+            const int slot = slotOf(note.timestamp);
+            const int place = inBeat(slot);
+            const auto role = roleOf(note.number);
+            const bool isDownbeat = slot % slotsPerBar == 0;
+            const auto& [sum, count] = kinds[{ note.number, place, isQuiet(note) }];
+            note.evenVelocity = note.velocity + evenness * (sum / static_cast<float>(count) - note.velocity);
+
+            // The first beat, the backbeat and the kicks on the beats hold the groove
+            const bool isAnchor = place == 0 && !isTimekeeper(note) && !isQuiet(note);
+            note.accent = accentOf(role, place, isDownbeat, isQuiet(note));
+            if (isAnchor) {
+                note.timingScatter = 0.004;
+                note.velocityScatter = 0.08f;
+            } else if (isQuiet(note)) {
+                note.timingScatter = 0.018;
+                note.velocityScatter = 0.35f;
+            } else {
+                note.timingScatter = place == 0 ? 0.009 : 0.014;
+                note.velocityScatter = isTimekeeper(note) ? 0.3f : 0.2f;
+            }
+
+            const double target = gridTime(slot) + feel[static_cast<size_t>(place)];
+            const double correction = target - note.timestamp;
+            const bool canMove = std::abs(correction) <= furthestCorrection && hitsAt[{ slot, note.number }] == 1;
+            note.correction = canMove ? correction : 0.0;
+
+            // Nothing comes ahead of a bar line, where the sequences follow each other
+            if (isDownbeat) {
+                note.correction = std::max(0.0, note.correction);
+                note.lead = 0.0;
+            } else {
+                note.lead = std::clamp(std::max(-note.correction, note.timingScatter * bpm / 60.0), 0.0, longestLead);
+            }
+            note.lead = std::min(note.lead, note.timestamp);
+        }
+
+        double earliest { std::numeric_limits<double>::infinity() };
+        for (auto note = sequence.rbegin(); note != sequence.rend(); ++note) {
+            earliest = std::min(earliest, note->timestamp - note->lead);
+            note->lead = note->timestamp - earliest;
+        }
+    }
+
     Sequence vary()
     {
         Sequence varied { loop };
@@ -147,6 +226,21 @@ private:
         int slot;
         double score;
     };
+
+    static float accentOf(Role role, int place, bool isDownbeat, bool isQuiet)
+    {
+        if (role == Role::Crash)
+            return 1.0f;
+
+        if (isQuiet)
+            return 0.0f;
+
+        const float onGrid = place == 0 ? (isDownbeat ? 1.0f : 0.9f) : (place == 2 ? 0.45f : 0.25f);
+        if (role == Role::PedalHat)
+            return 0.3f * onGrid;
+
+        return role == Role::Cymbal ? 0.65f * onGrid : onGrid;
+    }
 
     bool hasTriplets() const
     {
@@ -635,8 +729,27 @@ private:
 void prepareVariations(BeatDescription& beat)
 {
     for (auto& part : beat.parts) {
-        if (!part.mainLoop.empty())
-            part.variedLoop = Groove { part.mainLoop, beat }.vary();
+        if (part.mainLoop.empty())
+            continue;
+
+        Groove groove { part.mainLoop, beat };
+        part.variedLoop = groove.vary();
+        groove.describe(part.variedLoop, loopEvenness);
+        for (auto& fill : part.fills)
+            groove.describe(fill, fillEvenness);
+
+        if (part.transition)
+            groove.describe(*part.transition, fillEvenness);
+    }
+
+    const auto& firstLoop = beat.parts.front().mainLoop;
+    if (firstLoop.empty())
+        return;
+
+    const Groove groove { firstLoop, beat };
+    for (auto* sequence : { &beat.intro, &beat.ending, &beat.breakFill }) {
+        if (*sequence)
+            groove.describe(**sequence, fillEvenness);
     }
 }
 

@@ -12,13 +12,30 @@ namespace batteur {
 
 struct Note {
     Note(double timestamp, double duration, uint8_t number, float velocity)
-    : timestamp(timestamp), duration(duration), number(number), velocity(velocity) {}
+    : timestamp(timestamp), duration(duration), number(number), velocity(velocity), evenVelocity(velocity) {}
     double timestamp;
     double duration;
     uint8_t number;
     float velocity;
+
+    // What the settings of the player do to the note. These are prepared when the beat
+    // loads, see prepareVariations().
+
     /// Only played from this busyness up, see Part::variedLoop
     float busyness { -1.0f };
+    /// How much a hard hitting drummer leans on it, from 0 for a ghost note to 1
+    float accent { 0.5f };
+    /// Its velocity when the beat is tight
+    float evenVelocity;
+    /// How far it moves when the beat is tight, in quarters
+    double correction { 0.0 };
+    /// How far it can move when the beat is loose, in seconds
+    double timingScatter { 0.0 };
+    /// How much its velocity can change when the beat is loose
+    float velocityScatter { 0.0f };
+    /// How early the player has to look at it to move it ahead, in quarters. A note never
+    /// comes before the previous one once its lead is taken out.
+    double lead { 0.0 };
 };
 
 /**

@@ -133,6 +133,8 @@ int main(int argc, char** argv)
             cxxopts::value(performanceOptions.busyness)->default_value("0"))
         ("intensity", "from -1 for a soft touch to 1 for hard hits",
             cxxopts::value(performanceOptions.intensity)->default_value("0"))
+        ("tightness", "from -1 for a loose drummer to 1 for hits right on the grid",
+            cxxopts::value(performanceOptions.tightness)->default_value("0"))
         ("seed", "change it for another performance of the same beat",
             cxxopts::value(performanceOptions.seed)->default_value("1"))
         ("r,sample-rate", "audio sample rate in Hz", cxxopts::value(sampleRate)->default_value("48000"))

@@ -41,6 +41,23 @@
         </button>
         <button id="tap" class="outline" type="button" title="Tap once per number of the dial">Tap <kbd>T</kbd></button>
       </div>
+      <div id="feel" class="feel" role="group" aria-label="Feel">
+        <div class="control">
+          <label for="busyness">Busyness</label>
+          <div class="track"><input id="busyness" type="range" min="-1" max="1" step="0.01" value="0" title="Simpler to busier"></div>
+          <button class="value" type="button" aria-label="Busyness as written" title="Back to the beat as written">0</button>
+        </div>
+        <div class="control">
+          <label for="intensity">Intensity</label>
+          <div class="track"><input id="intensity" type="range" min="-1" max="1" step="0.01" value="0" title="Softer to harder"></div>
+          <button class="value" type="button" aria-label="Intensity as written" title="Back to the beat as written">0</button>
+        </div>
+        <div class="control">
+          <label for="tightness">Tightness</label>
+          <div class="track"><input id="tightness" type="range" min="-1" max="1" step="0.01" value="0" title="Looser to tighter"></div>
+          <button class="value" type="button" aria-label="Tightness as written" title="Back to the beat as written">0</button>
+        </div>
+      </div>
     </section>
 
     <div class="dial">
@@ -56,15 +73,6 @@
 
     <section id="sound-panel" class="panel sound" aria-label="Sound">
       <div class="panel-title"><h2>Sound</h2><button class="outline closes-panel" type="button">Close</button></div>
-      <div class="feel" role="group" aria-label="Feel">
-        <div class="feel-title"><span>Feel: <output id="feel-value">as written</output></span><button id="reset-feel" class="link unused" type="button">Reset</button></div>
-        <div id="feel" class="pad">
-          <span class="harder">Harder</span><span class="softer">Softer</span><span class="simpler">Simpler</span><span class="busier">Busier</span>
-          <i class="handle"></i>
-          <input id="busyness" type="range" min="-1" max="1" step="0.01" value="0" aria-label="Simpler to busier">
-          <input id="intensity" type="range" min="-1" max="1" step="0.01" value="0" aria-label="Softer to harder">
-        </div>
-      </div>
       <div>
         <label for="volume">Volume</label>
         <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8">
