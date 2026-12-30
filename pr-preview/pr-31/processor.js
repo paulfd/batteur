@@ -222,6 +222,7 @@ class BatteurProcessor extends AudioWorkletProcessor {
         part: module._engine_part(),
         fill: module._engine_fill(),
         position: module._engine_bar_position(),
+        sequencePosition: module._engine_sequence_position(),
         hits: this.hits,
       },
     });

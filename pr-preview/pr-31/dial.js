@@ -18,9 +18,6 @@ const RINGS = [
 const NAMES_LEFT = 0.06; // Where the names of the drums start, just after the first beat
 const ringOfNote = new Map(RINGS.flatMap((ring) => ring.notes.map((note) => [note, ring])));
 
-const CRASHES = [49, 52, 55, 57];
-const PEDAL_HAT = 44;
-
 // What the intensity does to a velocity, as applyIntensity() in src/Player.cpp
 const loudness = (accent, intensity) => 1 - intensity * (0.04 + 0.6 * accent ** 1.5);
 const softness = (accent, intensity) => 1 + intensity * (0.25 + 0.2 * accent);
@@ -31,18 +28,23 @@ const written = (velocity, accent, intensity) => (intensity > 0
   ? velocity ** (1 / loudness(accent, intensity))
   : velocity / softness(accent, intensity));
 
+const SAME_PLACE = 0.12; // In beats
+const HOLLOW = 0.006;
+
 export class Dial {
   constructor(canvas) {
     this.canvas = canvas;
     this.context = canvas.getContext('2d');
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
     this.marks = [];
-    this.preview = [];
+    this.loops = [[]];
+    this.part = 0;
+    this.busyness = 0;
     this.intensity = 0;
-    this.loudest = new Map();
+    this.looping = false;
+    this.changeTime = -Infinity; // Of the busyness
     this.beats = 4;
     this.divisions = 4;
-    this.pulse = 1; // In beats of the signature
     this.barDuration = 2;
     this.position = 0;
     this.time = 0;
@@ -73,28 +75,37 @@ export class Dial {
    * Show what a bar of the beat looks like, until it plays.
    *
    * @param {[number, number]} signature
-   * @param {{ note, velocity, position }[]} hits
+   * @param {[number, number, number, number, number][][]} loops the hits of each part:
+   * position, note, velocity, busyness from which it plays, and accent
    */
-  setBeat([beats, unit], hits) {
+  setBeat([beats, unit], loops) {
     if (beats !== this.beats)
       this.marks = []; // They would move
 
     this.beats = beats;
-    this.pulse = unit >= 8 && beats % 3 === 0 ? 3 : 1;
-    this.loudest = new Map();
-    for (const { note, velocity } of hits)
-      this.loudest.set(note, Math.max(velocity, this.loudest.get(note) ?? 0));
     this.divisions = Math.max(1, 16 / unit); // Up to the sixteenths
-    this.preview = hits.map((hit) => ({ ...hit, intensity: 0 }));
+    this.part = 0;
+    this.loops = loops.map((loop) => {
+      const hits = loop.map(([position, note, velocity, busyness, accent]) => ({
+        note, velocity, busyness, accent, intensity: 0, position: position % beats, bar: Math.floor(position / beats),
+      }));
+      hits.bars = 1 + Math.max(0, ...hits.map(({ bar }) => bar));
+      return hits;
+    });
     this.redraw();
   }
 
   /**
-   * Resize the hits that show already. The next ones come with their own velocities.
+   * Show right away what changes in the hits: their sizes, and the ones that come or go.
    *
+   * @param {number} busyness from -1 to 1
    * @param {number} intensity from -1 to 1
    */
-  setIntensity(intensity) {
+  setFeel(busyness, intensity) {
+    if (busyness !== this.busyness)
+      this.changeTime = performance.now() / 1000;
+
+    this.busyness = busyness;
     this.intensity = intensity;
     this.redraw();
   }
@@ -103,13 +114,16 @@ export class Dial {
     this.barDuration = seconds;
   }
 
-  setState({ position, hits, playing }) {
+  setState({ position, sequencePosition, part, hits, playing, looping }) {
     const now = performance.now() / 1000;
     this.position = position;
     this.time = now;
+    this.sequencePosition = sequencePosition;
+    this.part = part;
     this.playing = playing;
+    this.looping = looping;
     for (const hit of hits)
-      this.marks.push({ ...hit, time: now, intensity: this.intensity });
+      this.marks.push({ ...hit, time: now, intensity: this.intensity, accent: this.accentOf(hit) });
 
     this.redraw();
   }
@@ -145,7 +159,8 @@ export class Dial {
     this.lastDraw = now;
     this.namesOpacity = this.playing ? Math.max(0, this.namesOpacity - change) : Math.min(1, this.namesOpacity + change);
 
-    const position = this.position + (now - this.time) / this.barDuration * this.beats;
+    const elapsed = (now - this.time) / this.barDuration * this.beats;
+    const position = this.position + elapsed;
     const angle = position / this.beats * TURN;
     if (this.playing)
       this.drawTrail(angle);
@@ -153,15 +168,25 @@ export class Dial {
     // The marks last until the hand comes back
     this.marks = this.marks.filter(({ time }) => now - time < this.barDuration);
     if (this.playing || this.marks.length > 0) {
+      // Until the hand has been everywhere since the busyness changed
+      const changes = this.looping && now - this.changeTime < this.barDuration
+        ? this.changesFrom(this.sequencePosition + elapsed)
+        : { coming: [], leaving: new Set() };
+      for (const hit of changes.coming)
+        this.drawHit(hit, 1, 0, true);
+
       for (const mark of this.marks) {
         const age = (now - mark.time) / this.barDuration;
         const flash = this.calm.matches ? 0 : Math.max(0, 1 - (now - mark.time) / 0.18);
         // The last bar stays behind the hand, as a hint of the next one
-        this.drawHit(mark, Math.max(0.35, Math.min(1, 2.2 - 2.4 * age)), flash);
+        const opacity = Math.max(0.35, Math.min(1, 2.2 - 2.4 * age));
+        this.drawHit(mark, changes.leaving.has(mark) ? 0.12 : opacity, flash);
       }
     } else {
-      for (const hit of this.preview)
-        this.drawHit(hit, 0.6, 0);
+      for (const hit of this.loops[0]) {
+        if (hit.bar === 0 && hit.busyness <= this.busyness)
+          this.drawHit(hit, 0.6, 0);
+      }
     }
 
     this.drawNames();
@@ -272,34 +297,38 @@ export class Dial {
     context.restore();
   }
 
-  // How much the intensity leans on a hit, close to accentOf() in src/Variations.cpp
-  accentOf(note, velocity, position) {
-    if (CRASHES.includes(note))
-      return 1;
-
-    const { name } = ringOfNote.get(note);
-    const keepsTime = name === 'cymbals' || name === 'hats';
-    if (!keepsTime && velocity < 0.6 * (this.loudest.get(note) ?? 0))
-      return 0;
-
-    const beat = position / this.pulse;
-    const place = beat - Math.floor(beat);
-    const isOnBeat = place < 0.1 || place > 0.9;
-    const isBetweenBeats = place > 0.4 && place < 0.7; // The last triplet too
-    const accent = isOnBeat ? 0.9 : isBetweenBeats ? 0.45 : 0.25;
-    return accent * (note === PEDAL_HAT ? 0.3 : keepsTime ? 0.65 : 1);
+  isSamePlace(a, b) {
+    const distance = Math.abs(a.position - b.position);
+    return a.note === b.note && Math.min(distance, this.beats - distance) < SAME_PLACE;
   }
 
-  velocityOf({ note, velocity, position, intensity }) {
-    if (intensity === this.intensity)
-      return velocity;
-
-    // The ghost notes are told by the written velocity, which the accent hardly changes
-    const accent = this.accentOf(note, written(velocity, 0.5, intensity), position);
-    return played(written(velocity, accent, intensity), accent, this.intensity);
+  // The fills have their own hits, in between
+  accentOf(hit) {
+    const similar = this.loops[this.part]?.filter((other) => this.isSamePlace(hit, other)) ?? [];
+    const difference = ({ velocity }) => Math.abs(velocity - hit.velocity);
+    return similar.sort((a, b) => difference(a) - difference(b))[0]?.accent ?? 0.5;
   }
 
-  drawHit(hit, opacity, flash) {
+  // What the busyness changes the next time that the hand goes over each place
+  changesFrom(sequencePosition) {
+    const loop = this.loops[this.part] ?? [];
+    const bar = Math.floor(sequencePosition / this.beats);
+    const hand = sequencePosition - bar * this.beats;
+    const next = loop.filter((hit) => hit.bar === (hit.position > hand ? bar : bar + 1) % loop.bars);
+    const [coming, silent] = [next.filter(({ busyness }) => busyness <= this.busyness), next.filter(({ busyness }) => busyness > this.busyness)];
+    const isIn = (hits, hit) => hits.some((other) => this.isSamePlace(hit, other));
+    return {
+      coming: coming.filter((hit) => !isIn(this.marks, hit)),
+      leaving: new Set(this.marks.filter((mark) => mark.time < this.changeTime && isIn(silent, mark) && !isIn(coming, mark))),
+    };
+  }
+
+  velocityOf({ velocity, accent, intensity }) {
+    return intensity === this.intensity ? velocity : played(written(velocity, accent, intensity), accent, this.intensity);
+  }
+
+  // A hollow hit is about to come
+  drawHit(hit, opacity, flash, isHollow = false) {
     const { note, position } = hit;
     const ring = ringOfNote.get(note);
     if (!ring)
@@ -317,6 +346,12 @@ export class Dial {
     context.fillStyle = this.colors[ring.name];
     context.beginPath();
     context.arc(ring.radius * Math.cos(angle), ring.radius * Math.sin(angle), size, 0, TURN);
+    if (isHollow) {
+      context.strokeStyle = context.fillStyle;
+      context.lineWidth = HOLLOW;
+      context.stroke();
+      context.globalAlpha *= 0.3;
+    }
     context.fill();
     context.globalAlpha = 1;
   }
