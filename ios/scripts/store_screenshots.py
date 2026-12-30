@@ -1,5 +1,6 @@
 """Capture App Store PNGs on fresh simulators, leaving personal devices untouched."""
 
+import argparse
 import json
 from pathlib import Path
 import plistlib
@@ -15,7 +16,8 @@ from simulator import simctl
 
 # Both generations in each group have the same native pixel dimensions.
 MODELS = {
-    "iPhone": (("iPhone 16 Pro Max", "iPhone 17 Pro Max"), (1320, 2868)),
+    "iPhone": (("iPhone 16 Pro", "iPhone 17 Pro"), (1206, 2622)),
+    "iPhone-Pro-Max": (("iPhone 16 Pro Max", "iPhone 17 Pro Max"), (1320, 2868)),
     "iPad": (("iPad Pro 13-inch (M4)", "iPad Pro 13-inch (M5)"), (2064, 2752)),
 }
 # Consume each file as soon as the app writes it, including before a rotation.
@@ -100,8 +102,11 @@ def capture(family, app, destination):
 
 if __name__ == "__main__":
     try:
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--device", choices=MODELS, help="capture just this device size")
+        args = parser.parse_args()
         app = simulator_app(Path("build"))
-        for family in MODELS:
+        for family in ([args.device] if args.device else ["iPhone", "iPad"]):
             capture(family, app, Path("build/AppStore") / family)
     except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(f"::error::{error}")

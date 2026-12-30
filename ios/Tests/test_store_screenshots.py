@@ -8,13 +8,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from store_screenshots import check_png, create_device, install
+from store_screenshots import MODELS, check_png, create_device, install
 
 
 class StoreScreenshots(unittest.TestCase):
-    def test_creates_a_fresh_pro_max_on_latest_installed_runtime(self):
+    def test_creates_a_fresh_pro_on_latest_installed_runtime(self):
         inventory = {
-            "devicetypes": [{"name": "iPhone 16 Pro Max", "identifier": "max"}],
+            "devicetypes": [{"name": "iPhone 16 Pro Max", "identifier": "max"},
+                            {"name": "iPhone 16 Pro", "identifier": "pro"}],
             "runtimes": [
                 {"identifier": "sim.iOS-18", "version": "18.5", "isAvailable": True},
                 {"identifier": "sim.iOS-26", "version": "26.0", "isAvailable": True},
@@ -23,7 +24,7 @@ class StoreScreenshots(unittest.TestCase):
         }
         with patch("store_screenshots.simctl", return_value="new-device\n") as simctl:
             self.assertEqual(create_device("iPhone", inventory), "new-device")
-            simctl.assert_called_once_with("create", "Batteur iPhone 16 Pro Max", "max", "sim.iOS-26", capture=True)
+            simctl.assert_called_once_with("create", "Batteur iPhone 16 Pro", "pro", "sim.iOS-26", capture=True)
             with self.assertRaisesRegex(ValueError, "13-inch"):
                 create_device("iPad", inventory)
 
@@ -44,12 +45,16 @@ class StoreScreenshots(unittest.TestCase):
                 simctl.assert_called_once()
             self.assertEqual(plistlib.loads((app / "Info.plist").read_bytes()), info)
 
+    def test_required_screenshot_sizes(self):
+        self.assertEqual(MODELS["iPhone"][1], (1206, 2622))
+        self.assertEqual(MODELS["iPad"][1], (2064, 2752))
+
     def test_rejects_transparency_and_wrong_size(self):
         png = Path("test.png")
-        for color, expected in [(2, (1320, 2868)), (2, (2868, 1320)), (6, (1320, 2868))]:
-            header = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">IIBB", 1320, 2868, 8, color)
+        for color, expected in [(2, (1206, 2622)), (2, (2622, 1206)), (2, (1320, 2868)), (6, (1206, 2622))]:
+            header = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + struct.pack(">IIBB", 1206, 2622, 8, color)
             with patch.object(Path, "open", return_value=io.BytesIO(header)):
-                if color == 2 and expected[0] == 1320:
+                if color == 2 and expected[0] == 1206:
                     check_png(png, expected)
                 else:
                     with self.assertRaisesRegex(ValueError, "opaque RGB"):

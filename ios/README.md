@@ -191,12 +191,12 @@ on GitHub and scroll to **Artifacts**. Sign in to download the ZIPs.
   an SFZ so its relative sample paths still work.
 
 - **Batteur-Screenshots** contains layout checks for smaller phones and tablets.
-- **Batteur-App-Store** contains native, opaque PNGs for the 6.9-inch iPhone
-  (1320 × 2868) and 13-inch iPad (2064 × 2752), including a landscape
+- **Batteur-App-Store** contains native, opaque PNGs for the 6.3-inch iPhone
+  (1206 × 2622) and 13-inch iPad (2064 × 2752), including a landscape
   shot for each. Review each image before uploading.
 
 To reproduce the store set on a Mac with a simulator runtime supporting
-iPhone 16 Pro Max and iPad Pro 13-inch (M4) or their successors, run
+iPhone 16 Pro and iPad Pro 13-inch (M4) or their successors, run
 
 ```sh
 cd ios
@@ -204,7 +204,9 @@ cd ios
 python3 -B scripts/store_screenshots.py
 ```
 
-The script creates and removes its own simulators. It saves the app window
+The script creates and removes its own simulators. Use `--device iPhone`
+or `--device iPad` to refresh a single folder. For the separate 6.9-inch
+slot, use `--device iPhone-Pro-Max` (1320 × 2868). It saves the app window
 at native scale under `ios/build/AppStore`. The simulator-only capture mode
 plays Rock and holds the main switch through the same engine as a live tap.
 The iPad shows its beat library directly, so only iPhone has a separate Beats shot.

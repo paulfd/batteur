@@ -57,7 +57,7 @@ jobs:
           path: ios/build/Batteur-Tiny-Kits.zip
           archive: false
           if-no-files-found: error
-      - name: Capture App Store screenshots on iPhone Pro Max and iPad Pro
+      - name: Capture App Store screenshots on iPhone Pro and iPad Pro
         timeout-minutes: 22
         run: python3 -B scripts/store_screenshots.py
       - name: Upload App Store screenshots
