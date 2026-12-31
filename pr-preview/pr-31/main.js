@@ -16,7 +16,6 @@ const STATUS = ['Ready', 'Intro', 'Playing', 'Fill', 'Moving on', 'Ending'];
 const [STOPPED, , PLAYING, FILL, NEXT, ENDING] = STATUS.keys();
 const CONTROLS = { main: 'Main switch', accent: 'Accent switch', break: 'Break switch', tap: 'Tap tempo' };
 const KEYS = { Space: 'main', KeyA: 'accent', KeyB: 'break', KeyT: 'tap' };
-const LONGEST_TAP = 2000; // Between two taps, in milliseconds
 const FAMILIES = {
   'Funk and hip-hop': ['Funk', 'Hip-Hop'],
   'Jazz and blues': ['Blues', 'Jazz'],
@@ -262,8 +261,13 @@ async function selectBeat(entry) {
   if (!isCurrent)
     return;
 
+  const quarters = quartersPerTap(entry.signature);
+  if (beat && quartersPerTap(beat.signature) !== quarters)
+    taps = [];
+
   beat = entry;
   beatText = text;
+  $('tap').title = quarters === 1.5 ? 'Tap every third count starting on 1' : 'Tap once per number on the dial';
   $('beat-name').textContent = titleOf(beat);
   $('parts').replaceChildren(...beat.parts.map(({ name }) => Object.assign(document.createElement('li'), { textContent: name })));
   $('hold').hidden = beat.parts.length === 1;
@@ -513,18 +517,24 @@ function applyTempo(bpm) {
     engine.send('setTempo', bpm, tempoOf(selected));
 }
 
+function quartersPerTap([beats, unit]) {
+  return unit === 8 && beats >= 6 && beats % 3 === 0 ? 1.5 : 4 / unit;
+}
+
 let taps = [];
 function tapTempo(time) {
-  if (time - taps.at(-1) > LONGEST_TAP)
+  if (!beat)
+    return;
+
+  const quarters = quartersPerTap(beat.signature);
+  // Allow dotted-quarter taps down to 20 BPM.
+  const timeout = quarters === 1.5 ? 4500 : 2000;
+  if (time - taps.at(-1) > timeout)
     taps = [];
 
   taps = [...taps, time].slice(-TAPS);
-  if (taps.length < 2 || !beat)
-    return;
-
-  // One tap per beat of the signature, which the dial numbers
-  const [, unit] = beat.signature;
-  changeTempo(60000 * (taps.length - 1) / (time - taps[0]) * 4 / unit);
+  if (taps.length >= 2)
+    changeTempo(60000 * (taps.length - 1) / (time - taps[0]) * quarters);
 }
 
 $('reset-tempo').addEventListener('click', () => {
