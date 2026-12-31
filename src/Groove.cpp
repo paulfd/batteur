@@ -1,6 +1,7 @@
 #include "Groove.h"
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace batteur {
 
@@ -81,10 +82,18 @@ double Grid::timeOf(int slot) const
 
 std::vector<Hit> readHits(const Sequence& sequence, const Grid& grid)
 {
+    constexpr float ghostVelocityRatio { 0.6f };
+    std::map<uint8_t, float> loudest;
+    for (const auto& note : sequence)
+        loudest[note.number] = std::max(loudest[note.number], note.velocity);
+
     std::vector<Hit> hits;
     hits.reserve(sequence.size());
-    for (const auto& note : sequence)
-        hits.push_back({ note, drumOf(note.number), grid.slotOf(note.timestamp) });
+    for (const auto& note : sequence) {
+        const auto drum = drumOf(note.number);
+        const bool isGhost = !keepsTime(drum) && note.velocity < ghostVelocityRatio * loudest[note.number];
+        hits.push_back({ note, drum, grid.slotOf(note.timestamp), isGhost });
+    }
 
     return hits;
 }

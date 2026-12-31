@@ -56,22 +56,13 @@ float accentOf(Drum drum, int place, bool isDownbeat)
 /// The last step: how each hit follows the intensity and the tightness
 VariedSequence shape(const std::vector<Hit>& hits, const Grid& grid, Evenness evenness)
 {
-    std::map<uint8_t, float> loudest;
-    for (const auto& [note, drum, slot, busyness] : hits)
-        loudest[note.number] = std::max(loudest[note.number], note.velocity);
-
-    const auto keepsTime = [](const Hit& hit) { return hit.drum == Drum::Cymbal || hit.drum == Drum::PedalHat; };
-    const auto isGhost = [&](const Hit& hit) {
-        return !keepsTime(hit) && hit.note.velocity < 0.6f * loudest[hit.note.number];
-    };
-
     std::map<std::tuple<uint8_t, bool, int>, Mean> similarHits;
     std::map<std::pair<uint8_t, bool>, Mean> drumHits;
     std::map<std::pair<uint8_t, int>, int> hitsAt;
     for (const auto& hit : hits) {
         const auto number = hit.note.number;
-        similarHits[{ number, isGhost(hit), grid.slotInBeat(hit.slot) }].add(hit.note.velocity);
-        drumHits[{ number, isGhost(hit) }].add(hit.note.velocity);
+        similarHits[{ number, hit.isGhost, grid.slotInBeat(hit.slot) }].add(hit.note.velocity);
+        drumHits[{ number, hit.isGhost }].add(hit.note.velocity);
         ++hitsAt[{ number, hit.slot }];
     }
 
@@ -83,19 +74,19 @@ VariedSequence shape(const std::vector<Hit>& hits, const Grid& grid, Evenness ev
         const bool isDownbeat = grid.slotInBar(hit.slot) == 0;
         note.busyness = hit.busyness;
         note.canBeEarly = !isDownbeat;
-        note.accent = isGhost(hit) && hit.drum != Drum::Crash ? 0.0f : accentOf(hit.drum, place, isDownbeat);
+        note.accent = hit.isGhost && hit.drum != Drum::Crash ? 0.0f : accentOf(hit.drum, place, isDownbeat);
 
-        const float similar = similarHits[{ note.number, isGhost(hit), place }];
-        const float even = similar + evenness.drum * (drumHits[{ note.number, isGhost(hit) }] - similar);
+        const float similar = similarHits[{ note.number, hit.isGhost, place }];
+        const float even = similar + evenness.drum * (drumHits[{ note.number, hit.isGhost }] - similar);
         note.tightVelocity = note.velocity + evenness.similar * (even - note.velocity);
         const double shift = grid.playedTimeOf(hit.slot) - note.timestamp;
         const bool isFlam = hitsAt[{ note.number, hit.slot }] > 1;
         note.tightShift = isFlam || std::abs(shift) > furthestCorrection ? 0.0 : shift;
 
         // The first beat, the backbeat and the kicks on the beats hold the groove
-        const auto looseness = isGhost(hit) ? ghost
-            : place == 0 && !keepsTime(hit) ? anchor
-            : Looseness { place == 0 ? 0.024 : 0.038, keepsTime(hit) ? 0.45f : 0.35f };
+        const auto looseness = hit.isGhost ? ghost
+            : place == 0 && !keepsTime(hit.drum) ? anchor
+            : Looseness { place == 0 ? 0.024 : 0.038, keepsTime(hit.drum) ? 0.45f : 0.35f };
         note.looseShift = std::min(looseness.shift * grid.bpm / 60.0, VariedNote::mostEarly);
         note.looseVelocity = looseness.velocity;
         sequence.push_back(note);

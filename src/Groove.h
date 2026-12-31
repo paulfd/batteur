@@ -10,6 +10,7 @@ namespace batteur {
 enum class Drum { Kick, Snare, CrossStick, Cymbal, PedalHat, Crash, Other };
 
 Drum drumOf(uint8_t number);
+inline bool keepsTime(Drum drum) { return drum == Drum::Cymbal || drum == Drum::PedalHat; }
 
 /// The sixteenth notes or the triplets of a loop, and how far from them it is played
 struct Grid {
@@ -43,6 +44,8 @@ struct Hit {
     Note note;
     Drum drum;
     int slot;
+    /// Much quieter than the other hits of the drum, except for what keeps the time
+    bool isGhost;
     /// It plays from this busyness up
     float busyness { -1.0f };
 };

@@ -20,6 +20,7 @@ constexpr uint8_t crossStick { 37 };
 
 bool isRide(uint8_t number) { return number == 51 || number == 53 || number == 59; }
 bool isSnareLike(const Hit& hit) { return hit.drum == Drum::Snare || hit.drum == Drum::CrossStick; }
+bool isBackbeat(const Hit& hit) { return isSnareLike(hit) && !hit.isGhost; }
 
 /// The busyness at which a group of hits changes, from its first hit to its last. The groups
 /// overlap, so that the kit changes as a whole. Only the order of the hits matters in the
@@ -69,7 +70,6 @@ constexpr double fastestRide { 0.15 };
 constexpr double fastestGhost { 0.09 };
 constexpr double fastestFoot { 0.12 };
 
-constexpr float ghostVelocityRatio { 0.7f }; // Below this one, compared to the backbeat
 constexpr double addedDuration { 0.125 };
 constexpr double timingSpread { 0.004 }; // In seconds
 constexpr float velocitySpread { 0.08f };
@@ -111,13 +111,6 @@ public:
 private:
     // What the loop holds
 
-    bool isGhost(const Hit& hit) const
-    {
-        return hit.drum == Drum::Snare && hit.note.velocity < ghostVelocityRatio * loudestSnare;
-    }
-
-    bool isBackbeat(const Hit& hit) const { return isSnareLike(hit) && !isGhost(hit); }
-
     template <class Predicate>
     bool has(int slot, Predicate&& predicate) const
     {
@@ -134,7 +127,7 @@ private:
 
     bool hasBackbeat(int slot) const
     {
-        return has(slot, [this](const Hit& hit) { return isBackbeat(hit); });
+        return has(slot, isBackbeat);
     }
 
     template <class Predicate>
@@ -184,10 +177,9 @@ private:
         };
         const auto isCymbal = [](const Hit& hit) { return hit.drum == Drum::Cymbal; };
         const auto isKick = [](const Hit& hit) { return hit.drum == Drum::Kick; };
-        const auto isLoudSnare = [this](const Hit& hit) { return isBackbeat(hit); };
         const double beats = grid.slotCount() / static_cast<double>(grid.slotsPerBeat);
         const bool keepsCymbalOffbeats = countAt(offbeat, isCymbal) > 1.5 * countAt(0, isCymbal);
-        const bool keepsSnareOffbeats = countAt(offbeat, isLoudSnare) > std::max(0.5 * beats, 1.5 * countAt(0, isLoudSnare));
+        const bool keepsSnareOffbeats = countAt(offbeat, isBackbeat) > std::max(0.5 * beats, 1.5 * countAt(0, isBackbeat));
         const bool keepsKicks = countAt(0, isKick) > 0.75 * beats;
 
         // In these groups, the hits at the same place of the bar leave together, the quietest
@@ -218,7 +210,7 @@ private:
                 break;
             case Drum::Snare:
             case Drum::CrossStick:
-                if (isGhost(hit))
+                if (hit.isGhost)
                     ghosts.push_back(&hit);
                 else if (place != 0 && !(place == offbeat && keepsSnareOffbeats))
                     offbeatSnares.push_back(&hit);
@@ -289,7 +281,9 @@ private:
 
         velocity *= 1.0f + velocitySpread * static_cast<float>(scatter(slot, number, 2));
         const Note note { timestamp, addedDuration, number, std::clamp(velocity, 0.05f, 1.0f) };
-        hits.push_back({ note, drumOf(number), grid.slotOf(timestamp), busyness });
+        const auto drum = drumOf(number);
+        const bool isGhost = drum == Drum::Snare || drum == Drum::CrossStick;
+        hits.push_back({ note, drum, grid.slotOf(timestamp), isGhost, busyness });
     }
 
     void add(int slot, uint8_t number, float velocity, float busyness)
@@ -350,7 +344,7 @@ private:
         }
 
         if (const auto* snare = find(Drum::Snare)) {
-            const float mean = meanVelocity([this](const Hit& hit) { return isGhost(hit); }, 0.35f * loudestSnare);
+            const float mean = meanVelocity([](const Hit& hit) { return hit.drum == Drum::Snare && hit.isGhost; }, 0.35f * loudestSnare);
             addBest(std::move(candidates), ghostsPerBeat, ghostsCome, snare->note.number, std::min(mean, 0.4f * loudestSnare));
         } else {
             addBest(std::move(candidates), crossSticksPerBeat, crossSticksCome, crossStick, 0.5f * loudestSnare);
@@ -467,7 +461,7 @@ private:
             return;
 
         const float velocity = 0.8f * meanVelocity([](const Hit& hit) { return hit.drum == Drum::PedalHat; }, 0.45f);
-        for (int slot = 0; slot < grid.slotCount(); slot += 1) {
+        for (int slot = 0; slot < grid.slotCount(); ++slot) {
             if (grid.slotInBeat(slot) == 0 && !hasDrum(slot, Drum::PedalHat))
                 add(slot, pedalHat, velocity, comesAt(pedalHatsCome, slot));
         }
