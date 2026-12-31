@@ -60,6 +60,8 @@ struct FeelSliders: View {
         Text(text).font(.instrument(columns ? 13 : 15, strong: active))
             .foregroundStyle(active ? Color.ink : .soft)
             .lineLimit(1).minimumScaleFactor(0.7)
+            // Shrink for lack of width only, so that all the words have the same size
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityHidden(true)
     }
 
