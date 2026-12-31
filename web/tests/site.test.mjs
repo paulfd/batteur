@@ -259,6 +259,61 @@ test('changes the feel of the beat', () => open(async (page) => {
   };
 })));
 
+test('plays the hits that the sliders ask for', () => open(async (page) => {
+  const [hits] = JSON.parse(await read('loops/Motown Soul.json'));
+  // To a twelfth of a beat, as the same hit is a bit off from one bar to the other
+  const name = ({ note, position }) => `${note} at ${Math.round(position * 12) % 48}/12`;
+  // Where each hit of the first part is in the bar, up to some busyness
+  const expected = (busyness) => [...new Set(hits
+    .filter((hit) => hit[3] <= busyness)
+    .map(([position, note]) => name({ note, position: position % 4 })))].sort();
+  // What the audio thread says that it played, on the closest of these places
+  const played = async () => {
+    await page.waitForTimeout(300); // The next hits have the new positions of the sliders
+    await page.evaluate(() => { window.played = []; });
+    await page.waitForTimeout(2500); // The loop lasts two bars, of a second each at 240 bpm
+    const heard = await page.evaluate(() => window.played);
+    const places = hits.map(([position, note]) => ({ note, position: position % 4 }));
+    const distance = (a, b) => Math.min(Math.abs(a.position - b.position), 4 - Math.abs(a.position - b.position));
+    const names = heard.map((hit) => {
+      const [closest] = places.filter(({ note }) => note === hit.note).sort((a, b) => distance(a, hit) - distance(b, hit));
+      assert.ok(closest && distance(closest, hit) < 0.06, `${name(hit)} is not in the beat`);
+      return name(closest);
+    });
+    const mean = heard.reduce((sum, { velocity }) => sum + velocity, 0) / heard.length;
+    return { names: [...new Set(names)].sort(), mean };
+  };
+  const slide = (id, key) => page.locator(`#${id}`).press(key);
+
+  await page.getByRole('button', { name: 'Motown Soul' }).click();
+  await page.locator('#beat-name', { hasText: 'Motown Soul' }).waitFor();
+  await page.getByRole('button', { name: 'Change the feel' }).click();
+  await page.locator('#main').click();
+  await faster(page);
+  await status(page, 'Playing');
+  const written = await played();
+  assert.deepEqual(written.names, expected(0));
+  await slide('busyness', 'Home');
+  assert.deepEqual((await played()).names, expected(-1));
+  await slide('busyness', 'End');
+  assert.deepEqual((await played()).names, expected(1));
+  await page.locator('#reset-feel').click();
+  await slide('intensity', 'Home');
+  const soft = await played();
+  assert.deepEqual(soft.names, expected(0));
+  assert.ok(soft.mean < 0.8 * written.mean);
+  await slide('intensity', 'End');
+  assert.ok((await played()).mean > 1.05 * written.mean);
+}, {}, (page) => page.addInitScript(() => {
+  window.played = [];
+  window.AudioWorkletNode = class extends AudioWorkletNode {
+    constructor(...args) {
+      super(...args);
+      this.port.addEventListener('message', ({ data }) => window.played.push(...(data.state?.hits ?? [])));
+    }
+  };
+})));
+
 test('shows on the dial what the feel changes', () => open(async (page) => {
   await page.locator('#open-feel').click();
   // The pixels of the kicks, in red, or of the hats, in blue

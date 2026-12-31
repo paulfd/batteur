@@ -277,12 +277,17 @@ std::string Beat::json() const
 }
 
 Session::Session(const Beat& beat, Settings settings)
-    : beatHandle(batteur_load_beat_from_string("test.json", beat.json().c_str()))
+    : Session(beat.json(), settings)
+{
+}
+
+Session::Session(const std::string& json, Settings settings)
+    : beatHandle(batteur_load_beat_from_string("test.json", json.c_str()))
     , playerHandle(batteur_new())
     , settings(settings)
-    , barLength(beat.quartersPerBar())
 {
     REQUIRE( beatHandle );
+    barLength = batteur_get_time_numerator(beat()) * 4.0 / batteur_get_time_denominator(beat());
     batteur_note_cb(player(), &onNote, this);
     batteur_set_sample_rate(player(), settings.sampleRate);
     REQUIRE( batteur_load(player(), beatHandle.get()) );
@@ -302,6 +307,8 @@ void Session::press(char button)
     case 'B': return batteur_break(player());
     case 'E': return batteur_stop(player());
     case 'X': return batteur_all_off(player());
+    case '<': return batteur_set_busyness(player(), -1.0f);
+    case '=': return batteur_set_busyness(player(), 0.0f);
     default: FAIL("Unknown button " << button);
     }
 }

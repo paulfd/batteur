@@ -3,6 +3,7 @@ project(batteur)
 set(BATTEUR_TEST_SOURCES
     BehaviorT.cpp
     EdgeCasesT.cpp
+    FeelT.cpp
     FilesT.cpp
     FileReadingT.cpp
     HelpersT.cpp
