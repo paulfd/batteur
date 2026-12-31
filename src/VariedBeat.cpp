@@ -157,16 +157,16 @@ VariedBeat::VariedBeat(BeatDescription description)
     : written(std::move(description))
 {
     const auto varyLoop = [](const Sequence& loop, const Grid& grid) {
-        const auto written = readHits(loop, grid);
-        const auto arranged = arrange(written, grid);
+        const auto hits = readHits(loop, grid);
+        const auto arranged = arrange(hits, grid);
         auto varied = shape(arranged, grid, loopEvenness);
         varied.bars = loop.bars;
         return varied;
     };
     const auto varyFill = [](const Sequence& fill, const Grid& grid) {
         // The busyness leaves the fills alone
-        const auto written = readHits(fill, grid);
-        auto varied = shape(written, grid, fillEvenness);
+        const auto hits = readHits(fill, grid);
+        auto varied = shape(hits, grid, fillEvenness);
         varied.bars = fill.bars;
         return varied;
     };
