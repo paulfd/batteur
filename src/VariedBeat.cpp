@@ -1,4 +1,5 @@
 #include "VariedBeat.h"
+#include "Arrangement.h"
 #include "Groove.h"
 #include "MathHelpers.h"
 #include <algorithm>
@@ -156,12 +157,16 @@ VariedBeat::VariedBeat(BeatDescription description)
     : written(std::move(description))
 {
     const auto varyLoop = [](const Sequence& loop, const Grid& grid) {
-        auto varied = shape(arrange(readHits(loop, grid), grid), grid, loopEvenness);
+        const auto written = readHits(loop, grid);
+        const auto arranged = arrange(written, grid);
+        auto varied = shape(arranged, grid, loopEvenness);
         varied.bars = loop.bars;
         return varied;
     };
     const auto varyFill = [](const Sequence& fill, const Grid& grid) {
-        auto varied = shape(readHits(fill, grid), grid, fillEvenness);
+        // The busyness leaves the fills alone
+        const auto written = readHits(fill, grid);
+        auto varied = shape(written, grid, fillEvenness);
         varied.bars = fill.bars;
         return varied;
     };

@@ -1,5 +1,5 @@
 #pragma once
-// How a loop is made: the steps between a BeatDescription and a VariedBeat
+// How a loop is made: its grid, and what each of its hits is
 #include "BeatDescription.h"
 #include <array>
 #include <cstdint>
@@ -50,10 +50,7 @@ struct Hit {
     float busyness { -1.0f };
 };
 
-/// The first step: what each note is
+/// What each note of a sequence is, on the grid of the loop that it goes with
 std::vector<Hit> readHits(const Sequence& sequence, const Grid& grid);
-
-/// The second one: from which busyness each hit of a loop plays, along with new hits
-std::vector<Hit> arrange(const std::vector<Hit>& loop, const Grid& grid);
 
 }
