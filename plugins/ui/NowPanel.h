@@ -1,8 +1,10 @@
 #pragma once
 
 #include "../core/Types.h"
+#include "EditorHost.h"
 #include "GestureLogic.h"
 #include "Widgets.h"
+#include <array>
 #include <functional>
 #include <memory>
 #include <string>
@@ -19,6 +21,7 @@ public:
     void setScale(float scale);
     void setBeat(const std::shared_ptr<const plugin::BeatInfo>& info, const plugin::BeatStatus& status);
     void setPlayback(const plugin::PlaybackState& state, int comingPartIndex, bool tempoSynced, int comingHoldTier);
+    void setFeel(const plugin::EditorHost& host);
     void setTapPressedVisual(bool pressed);
     bool isEditingBpm() const noexcept { return editingBpm_; }
     void finishBpmEdit(bool commit);
@@ -28,6 +31,9 @@ public:
     std::function<void()> onEndTempoEdit;
     std::function<void()> onResetTempo;
     std::function<void()> onTap;
+    std::function<void(plugin::ParamId)> onBeginFeelEdit;
+    std::function<void(plugin::ParamId, float)> onFeelChange;
+    std::function<void(plugin::ParamId)> onEndFeelEdit;
 
 protected:
     void draw(visage::Canvas& canvas) override;
@@ -39,6 +45,14 @@ protected:
     void mouseUp(const visage::MouseEvent& event) override;
 
 private:
+    /// The middle plays the beat as written
+    struct FeelControl {
+        plugin::ParamId param;
+        const char* low;
+        const char* high;
+        RangeSlider slider { -1.0f, 1.0f, 0.01f };
+    };
+
     struct Layout {
         float w = 0.0f;
         float h = 0.0f;
@@ -51,11 +65,19 @@ private:
         float resetSize = 0.0f;
         float tapW = 0.0f;
         bool showTapKey = true;
+        float titleW = 0.0f;
+        float titleRowH = 0.0f;
+        float titleY = 0.0f; // Of its last line
+        float feelRowH = 0.0f;
+        float feelY = 0.0f;
+        std::vector<std::string> titleLines;
     };
 
     Layout computeLayout() const;
     float bpmTextX(const Layout& l) const;
     void beginBpmEdit();
+    void openFeel(bool open);
+    void resetFeel();
     void updateCursor(float x, float y);
 
     float scale_ = 1.0f;
@@ -76,6 +98,14 @@ private:
     OutlineButton quickerBtn_;
     ResetButton resetBtn_;
     OutlineButton tapBtn_;
+    FeelButton feelBtn_;
+    OutlineButton resetFeelBtn_;
+    bool feelOpen_ = false;
+    std::array<FeelControl, 3> feel_ { {
+        { plugin::ParamId::Busyness, "Simpler", "Busier" },
+        { plugin::ParamId::Intensity, "Softer", "Harder" },
+        { plugin::ParamId::Tightness, "Looser", "Tighter" },
+    } };
     visage::TextEditor bpmEditor_;
     visage::Bounds bpmClickArea_;
 };

@@ -14,10 +14,10 @@ public:
     DialFrame();
 
     void setScale(float scale);
-    void setBeat(int timeNum, int timeDenom, std::vector<DialMark> preview);
-    void setBarDuration(double seconds);
-    void setState(float position, bool playing, double nowSec);
-    void addHit(uint8_t note, float velocity, float barPosition, double nowSec);
+    void setBeat(const plugin::BeatInfo& beat);
+    void setFeel(const Settings& feel, double nowSec);
+    void setState(const plugin::PlaybackState& state, double nowSec);
+    void addHit(const plugin::HitEvent& hit, double nowSec);
     void setCenterText(std::string status, std::string subtext);
     void tick(double nowSec);
 
@@ -31,8 +31,7 @@ protected:
 
 private:
     void measureLabels(float radiusScale, float dpiScale);
-    void drawHit(visage::Canvas& canvas, float cx, float cy, float R,
-        const DialMark& mark, float opacity, float flash);
+    void drawDot(visage::Canvas& canvas, float cx, float cy, float R, const DialDot& dot);
 
     DialModel model_;
     std::array<LabelSpan, 5> labelSpans_ {};

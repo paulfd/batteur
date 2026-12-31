@@ -1,7 +1,7 @@
 # Shared configuration for the LV2 and CLAP plugins
 # The LV2 minor version has to be incremented when adding ports; an odd minor
 # or micro version denotes a development version.
-set (BATTEUR_LV2_VERSION_MINOR   3)
+set (BATTEUR_LV2_VERSION_MINOR   5)
 set (BATTEUR_LV2_VERSION_MICRO   0)
 set (PLUGIN_NAME                 "batteur")
 set (PLUGIN_DISPLAY_NAME         "Batteur")

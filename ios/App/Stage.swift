@@ -9,6 +9,7 @@ struct Stage: View {
     let session: Session
     @Environment(\.scenePhase) private var scene
     @State private var panel: Panel?
+    @State private var feelOpen = false
     @FocusState private var keyboard: Bool
     @State private var keys: Set<KeyEquivalent> = []
 
@@ -20,6 +21,8 @@ struct Stage: View {
             let inset: CGFloat = sidebar ? 24 : 16
             let available = proxy.size.width - 2 * inset
             let width = landscape ? max(288, (available - 20) * 0.55) : available
+            // Not enough height for a slider per line
+            let shortFeel = !sidebar && proxy.size.height < 640
             let pads = PadLayout(width: width, layout: layout, hasBreak: session.hasBreak)
             VStack(spacing: sidebar ? 16 : 10) {
                 header(sidebar: sidebar, narrow: proxy.size.width < 380)
@@ -28,7 +31,7 @@ struct Stage: View {
                     HStack(spacing: 20) {
                         Dial(session: session)
                         VStack(spacing: 10) {
-                            controls(narrow: width < 328)
+                            controls(narrow: width < 328, shortFeel: shortFeel, titleFirst: true)
                             Switches(session: session, pads: pads, height: 0)
                         }
                         .frame(width: width)
@@ -57,7 +60,7 @@ struct Stage: View {
                     Switches(session: session, pads: pads, height: proxy.size.height < 720 ? 88 : 110)
                 case .compact:
                     Dial(session: session)
-                    controls(narrow: width < 328)
+                    controls(narrow: width < 328, shortFeel: shortFeel)
                     Switches(session: session, pads: pads, height: proxy.size.height < 720 ? 110 : 128)
                 }
             }
@@ -101,6 +104,10 @@ struct Stage: View {
             if ProcessInfo.processInfo.arguments.contains("showAudioMIDI") {
                 panel = .connections
             }
+            if ProcessInfo.processInfo.arguments.contains("showFeel") {
+                feelOpen = true
+                session.feel = Feel(busyness: 0.7, intensity: 0.4, tightness: -0.6)
+            }
             #endif
             keyboard = panel == nil
         }
@@ -128,19 +135,15 @@ struct Stage: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
-    private func controls(large: Bool = false, narrow: Bool = false, stacked: Bool = false) -> some View {
+    // The sliders open away from the title and its gears, which stay in place.
+    private func controls(large: Bool = false, narrow: Bool = false, stacked: Bool = false,
+                          shortFeel: Bool = false, titleFirst: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: large ? 14 : 6) {
-            if stacked {
-                BeatTitle(session: session, large: large)
-                Tempo(session: session, large: large, narrow: narrow, separateStop: true)
-                PartList(session: session, large: large, vertical: true)
-            } else {
-                VStack(alignment: .leading, spacing: large ? 10 : 6) {
-                    BeatTitle(session: session, large: large)
-                    PartList(session: session, large: large, vertical: false)
-                }
-                Tempo(session: session, large: large, narrow: narrow)
-            }
+            if feelOpen && !titleFirst { FeelSliders(session: session, columns: shortFeel) }
+            BeatTitle(session: session, large: large, feelOpen: $feelOpen)
+            if feelOpen && titleFirst { FeelSliders(session: session, columns: shortFeel) }
+            Tempo(session: session, large: large, narrow: narrow, separateStop: stacked)
+            PartList(session: session, large: large, vertical: stacked)
         }
     }
 
@@ -174,27 +177,46 @@ struct Stage: View {
 private struct BeatTitle: View {
     let session: Session
     let large: Bool
+    @Binding var feelOpen: Bool
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(session.title).font(.instrument(large ? 28 : 20, strong: true))
-                .lineLimit(2).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .contextMenu {
-                    if session.state == 0 {
-                        Button("Skip intro") { session.press(14) }
-                    } else {
-                        if session.parts.count > 1 { Button("Next part") { session.press(17) } }
-                        Button("Ending") { session.press(19) }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Text(session.title).font(.instrument(large ? 28 : 20, strong: true))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        if session.state == 0 {
+                            Button("Skip intro") { session.press(14) }
+                        } else {
+                            if session.parts.count > 1 { Button("Next part") { session.press(17) } }
+                            Button("Ending") { session.press(19) }
+                        }
                     }
-                }
-            if !session.pending.isEmpty {
-                Button { session.select(session.id) } label: {
-                    Text("Next: \(session.pendingTitle)").foregroundStyle(Color.gold)
-                        .font(.instrument(16, strong: true)).lineLimit(2)
-                }.accessibilityHint("Cancel the queued beat")
+                FeelButton(session: session, open: $feelOpen)
+                Spacer(minLength: 0)
+                if !large { next }
+                // Keeps its place while hidden, so that the title doesn't move.
+                Button("Reset") { session.feel = Feel() }
+                    .font(.instrument(16)).foregroundStyle(Color.soft).underline(!session.feel.isAsWritten)
+                    .fixedSize().frame(minHeight: 44).contentShape(Rectangle())
+                    .accessibilityHint("Back to the beat as written")
+                    .opacity(!feelOpen ? 0 : (session.feel.isAsWritten ? 0.5 : 1))
+                    .disabled(!feelOpen || session.feel.isAsWritten)
+                    .accessibilityHidden(!feelOpen)
             }
+            .padding(.vertical, -6) // The buttons are taller than the title
+            if large { next }
+        }
+    }
+
+    @ViewBuilder private var next: some View {
+        if !session.pending.isEmpty {
+            Button { session.select(session.id) } label: {
+                Text("Next: \(session.pendingTitle)").foregroundStyle(Color.gold)
+                    .font(.instrument(16, strong: true)).lineLimit(large ? 2 : 1)
+                    .minimumScaleFactor(0.8)
+            }.accessibilityHint("Cancel the queued beat")
         }
     }
 }

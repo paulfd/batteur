@@ -4,6 +4,7 @@
 #include "TapTempo.h"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <vector>
 
 #ifdef BATTEUR_TEST_MIDI_MAPPER
@@ -12,6 +13,51 @@
 
 using namespace batteur::ui;
 using namespace batteur::plugin;
+
+namespace {
+
+PlaybackState playingAt(float position, float tempo = 120.0f)
+{
+    PlaybackState state;
+    state.status = Status::Playing;
+    state.barPosition = std::fmod(position, 4.0f);
+    state.sequencePosition = position;
+    state.effectiveTempo = tempo;
+    return state;
+}
+
+batteur::VariedNote hitAt(double position, uint8_t number, float busyness = -1.0f)
+{
+    batteur::VariedNote note { batteur::Note { position, 0.1, number, 0.5f } };
+    note.busyness = busyness;
+    return note;
+}
+
+/// A bar with a kick, a snare that leaves early, and a kick to add up to 1.25 times the tempo,
+/// then the same bar
+std::vector<batteur::VariedSequence> loopToVary()
+{
+    batteur::VariedSequence loop;
+    for (double bar : { 0.0, 4.0 }) {
+        loop.push_back(hitAt(bar, 36));
+        loop.push_back(hitAt(bar + 1.0, 38, -0.5f));
+        loop.push_back(hitAt(bar + 2.5, 36, 0.5f));
+        loop.back().fastestSpeed = 1.25;
+    }
+    loop.bars = 2;
+    return { loop };
+}
+
+const DialDot* find(const std::vector<DialDot>& dots, uint8_t note, float position)
+{
+    for (const auto& dot : dots) {
+        if (dot.note == note && dot.position == Catch::Approx(position))
+            return &dot;
+    }
+    return nullptr;
+}
+
+} // namespace
 
 TEST_CASE("DialModel matches web dial ring mapping, durations, opacity, and fading", "[ui][dial]")
 {
@@ -27,9 +73,9 @@ TEST_CASE("DialModel matches web dial ring mapping, durations, opacity, and fadi
     REQUIRE(barDurationSeconds(4, 4, 120.0) == Catch::Approx(2.0));
     REQUIRE(barDurationSeconds(6, 8, 120.0) == Catch::Approx(1.5));
 
-    REQUIRE(hitRadius(0.0f, 0.0f) == Catch::Approx(0.012f));
-    REQUIRE(hitRadius(1.0f, 0.0f) == Catch::Approx(0.036f));
-    REQUIRE(hitRadius(1.0f, 1.0f) == Catch::Approx(0.056f));
+    REQUIRE(hitRadius(0.0f, 0.0f) == Catch::Approx(0.008f));
+    REQUIRE(hitRadius(1.0f, 0.0f) == Catch::Approx(0.04f));
+    REQUIRE(hitRadius(1.0f, 1.0f) == Catch::Approx(0.06f));
 
     REQUIRE(hitOpacity(0.0, 2.0) == Catch::Approx(1.0f));
     REQUIRE(hitOpacity(2.0, 2.0) == Catch::Approx(0.35f));
@@ -37,10 +83,9 @@ TEST_CASE("DialModel matches web dial ring mapping, durations, opacity, and fadi
     REQUIRE(hitFlash(0.2) == Catch::Approx(0.0f));
 
     DialModel model;
-    model.setBeat(4, 4, {});
-    model.setBarDuration(2.0);
-    model.setState(0.0f, true, 0.0);
-    model.addHit(36, 0.9f, 0.0f, 0.0);
+    model.setBeat(4, 4, 120.0, {});
+    model.setState(playingAt(0.0f), 0.0);
+    model.addHit({ 36, 0.9f, 0.0f }, 0.0);
     REQUIRE(model.marks().size() == 1);
     REQUIRE(model.interpolatedAngle(0.5) == Catch::Approx(kTurn * 0.25f));
 
@@ -51,6 +96,87 @@ TEST_CASE("DialModel matches web dial ring mapping, durations, opacity, and fadi
 
     model.pruneAndStep(2.1);
     REQUIRE(model.marks().empty());
+}
+
+TEST_CASE("The stopped dial shows what the feel changes", "[ui][dial]")
+{
+    DialModel model;
+    model.setBeat(4, 4, 120.0, loopToVary());
+    auto dots = model.dots(0.0);
+    REQUIRE(dots.size() == 2);
+    REQUIRE(dots[0].velocity == Catch::Approx(0.5f));
+    REQUIRE(dots[0].opacity == Catch::Approx(0.6f));
+    REQUIRE(dots[0].reachStart == dots[0].reachEnd);
+
+    REQUIRE(model.setFeel({ 1.0f, 1.0f, 0.0f }, 1.0));
+    REQUIRE(!model.setFeel({ 1.0f, 1.0f, 0.0f }, 1.0));
+    dots = model.dots(1.0);
+    REQUIRE(dots.size() == 3);
+    const auto* added = find(dots, 36, 2.5f);
+    REQUIRE(added);
+    REQUIRE(added->hollow);
+    REQUIRE(!dots[0].hollow);
+    REQUIRE(dots[0].velocity > 0.5f);
+
+    // Too fast for the added hit
+    PlaybackState state;
+    state.effectiveTempo = 180.0f;
+    model.setState(state, 1.0);
+    REQUIRE(model.dots(1.0).size() == 2);
+
+    model.setFeel({ -1.0f, 0.0f, 0.0f }, 2.0);
+    dots = model.dots(2.0);
+    REQUIRE(find(dots, 36, 0.0f)->opacity == Catch::Approx(0.6f));
+    REQUIRE(find(dots, 38, 1.0f)->opacity == Catch::Approx(0.12f));
+}
+
+TEST_CASE("The dial shows where the hits of a loose beat can be", "[ui][dial]")
+{
+    auto loops = loopToVary();
+    for (auto& note : loops[0])
+        note.looseShift = 0.1;
+
+    DialModel model;
+    model.setBeat(4, 4, 120.0, loops);
+    model.setFeel({ 0.0f, 0.0f, -0.5f }, 0.0);
+    const auto dots = model.dots(0.0);
+    const auto* first = find(dots, 36, 0.0f);
+    REQUIRE(first->reachStart == 0.0f); // Never before the bar
+    REQUIRE(first->reachEnd == Catch::Approx(0.05f));
+    const auto* snare = find(dots, 38, 1.0f);
+    REQUIRE(snare->reachStart == Catch::Approx(0.95f));
+    REQUIRE(snare->reachEnd == Catch::Approx(1.05f));
+
+    // The positions are in beats, also when they are eighths
+    model.setBeat(8, 8, 120.0, loops);
+    REQUIRE(find(model.dots(0.0), 38, 2.0f)->reachEnd == Catch::Approx(2.1f));
+}
+
+TEST_CASE("The playing dial shows the hits that are about to come or leave", "[ui][dial]")
+{
+    DialModel model;
+    model.setBeat(4, 4, 120.0, loopToVary());
+    model.setState(playingAt(0.0f), 0.0);
+    model.addHit({ 36, 0.5f, 0.0f }, 0.0);
+    model.setState(playingAt(1.0f), 0.5);
+    model.addHit({ 38, 0.5f, 1.0f }, 0.5);
+    model.setState(playingAt(1.5f), 0.75);
+    REQUIRE(model.dots(0.75).size() == 2);
+
+    model.setFeel({ 1.0f, 0.0f, 0.0f }, 0.75);
+    auto dots = model.dots(0.75);
+    REQUIRE(find(dots, 36, 2.5f)->hollow);
+    REQUIRE(dots.size() == 3);
+
+    // The sizes follow the slider, also for what was played before
+    model.setFeel({ 1.0f, 1.0f, 0.0f }, 0.8);
+    REQUIRE(find(model.dots(0.8), 38, 1.0f)->velocity > 0.5f);
+
+    model.setFeel({ -1.0f, 0.0f, 0.0f }, 0.9);
+    dots = model.dots(0.9);
+    REQUIRE(!find(dots, 36, 2.5f));
+    REQUIRE(find(dots, 38, 1.0f)->opacity == Catch::Approx(0.12f));
+    REQUIRE(find(dots, 36, 0.0f)->opacity > 0.3f);
 }
 
 TEST_CASE("TapTempo matches web site.test.mjs timings including 6/8", "[ui][tap]")

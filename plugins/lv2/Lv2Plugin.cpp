@@ -477,6 +477,9 @@ void Lv2Plugin::readControlPorts()
     updateSetting(PORT_TRANSPORT_SYNC, plugin::ParamId::TransportSync, 0.0f);
     updateSetting(PORT_MIDI_TRIGGERS, plugin::ParamId::MidiTriggers, 1.0f);
     updateSetting(PORT_MIDI_PASSTHROUGH, plugin::ParamId::MidiPassthrough, 1.0f);
+    updateSetting(PORT_BUSYNESS, plugin::ParamId::Busyness, 0.0f);
+    updateSetting(PORT_INTENSITY, plugin::ParamId::Intensity, 0.0f);
+    updateSetting(PORT_TIGHTNESS, plugin::ParamId::Tightness, 0.0f);
 
     if (updateSwitch(PORT_MAIN, plugin::ParamId::MainSwitch))
         sendPartNotify_ = true;
@@ -683,6 +686,7 @@ void Lv2Plugin::sendUiUpdates(uint32_t sampleCount)
         pkt.partIndex = state.partIndex;
         pkt.fillIndex = state.fillIndex;
         pkt.barPosition = state.barPosition;
+        pkt.sequencePosition = state.sequencePosition;
         pkt.effectiveTempo = state.effectiveTempo;
         pkt.mainHoldProgress = state.mainHoldProgress;
         pkt.flags = (state.mainHeld ? kUiFlagMainHeld : 0u)

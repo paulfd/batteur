@@ -133,7 +133,7 @@ private:
     };
 
     static std::shared_ptr<const BeatInfo> buildBeatInfo(
-        const BeatDescription& beat, BeatOrigin origin, const std::string& idOrPath);
+        const VariedBeat& beat, BeatOrigin origin, const std::string& idOrPath);
     LoadResult executeLoad(const LoadRequest& request) const;
     bool publishLoadResult(LoadResult& result);
     bool applyPendingReadyBeat(bool scheduleRetire, bool allowNextBarLine);
@@ -223,6 +223,7 @@ private:
     std::atomic<int> statePartIndex_ { 0 };
     std::atomic<int> stateFillIndex_ { 0 };
     std::atomic<float> stateBarPosition_ { 0.0f };
+    std::atomic<float> stateSequencePosition_ { 0.0f };
     std::atomic<float> stateEffectiveTempo_ { kDefaultTempo };
     std::atomic<bool> stateTempoCustomized_ { false };
     std::atomic<bool> stateMainHeld_ { false };

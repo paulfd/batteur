@@ -1,5 +1,6 @@
 #pragma once
 
+#include "VariedBeat.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -117,12 +118,6 @@ struct PartInfo {
     float accentVelocity = kDefaultAccentVelocity;
 };
 
-struct PreviewHit {
-    uint8_t note = 0;
-    float velocity = 0.0f;
-    float position = 0.0f; // in beats within the first bar of part 0
-};
-
 struct BeatInfo {
     std::string name;
     std::string group;
@@ -139,7 +134,7 @@ struct BeatInfo {
     bool hasEnding = false;
     bool hasBreak = false;
     std::vector<PartInfo> parts;
-    std::vector<PreviewHit> preview;
+    std::vector<VariedSequence> loops; // The main loop of each part
     std::array<bool, 128> usedNotes {};
 };
 
@@ -179,6 +174,7 @@ struct PlaybackState {
     int partIndex = 0;
     int fillIndex = 0;
     float barPosition = 0.0f;
+    float sequencePosition = 0.0f; // In beats, as barPosition, but from the start of the loop or fill
     float effectiveTempo = kDefaultTempo;
     bool tempoCustomized = false;
     bool mainHeld = false;
@@ -256,6 +252,9 @@ enum class ParamId {
     MidiTriggers,
     MidiPassthrough,
     OutputChannel,
+    Busyness, // The feel, from -1 to 1. At 0, the beat plays as written.
+    Intensity,
+    Tightness,
     kCount
 };
 

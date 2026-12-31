@@ -193,13 +193,14 @@ Both plugins share the same engine (`plugins/core/`) and behavior:
 - After a fill, a transition or the intro, the part starts from its beginning on the next bar. Without a transition, the next part starts on the next bar too.
 - The accent switch plays the accent of the current part, or the note set by the "Accent note" control if the part has none.
 - The break switch plays the break of the beat, if it has one. As for a fill, the main loop comes back afterwards.
+- **Feel** (`busy`, `intensity`, `tightness` / `Busy`, `Intensity`, `Tightness`): from -1 to 1, make the beat simpler or busier, softer or harder, looser or tighter, also while it plays. At 0, it plays as written.
 - **Transport sync** (`transportsync` / `Transport Sync`): optionally auto-starts without intro on host transport play and stops on host transport stop.
 - **MIDI trigger keyswitches** (`miditriggers` / `MIDI Triggers`, notes 12–20 = C0–G#0): control the main switch, start, start-without-intro, fill, break, next part, accent, ending, and immediate stop. Non-trigger notes pass through when MIDI passthrough (`midithru` / `MIDI Passthrough`) is enabled.
 
 ### LV2 extensions
 
 The LV2 plugin (`plugins/lv2/`, bundle `batteur.lv2`) keeps ports 0–15 backward-compatible,
-adds optional ports 16–18 (`transportsync`, `miditriggers`, `midithru`), and supports:
+adds optional ports 16–18 (`transportsync`, `miditriggers`, `midithru`) and 19–21 (`busy`, `intensity`, `tightness`), and supports:
 - `pset:Bank` / `pset:Preset` grouped by beat genre
 - `state:mapPath` / `state:freePath` / `state:threadSafeRestore` / `state:StateChanged`
 - `work:schedule` background beat loading with coalescing and off-thread retirement
@@ -214,8 +215,8 @@ The native CLAP plugin (`plugins/clap/`, `batteur.clap`) is a note-generator / n
 plugin supporting:
 - **Preset Discovery** (`CLAP_PRESET_DISCOVERY_FACTORY_ID`): factory soundpacks for all bundled beats plus an optional user beat directory (`~/.local/share/batteur/beats`, `~/Library/Application Support/batteur/beats`, `%APPDATA%/batteur/beats`) for `.json`, `.sty`, and `.prs` files
 - **Note Names** (`clap.note-name`) advertising trigger keyswitches and active beat drum names
-- **Remote Controls** (`clap.remote-controls`) with `Main` and `Settings` pages
-- **Parameters** including direct trigger actions (`Trigger Start`, `Fill`, `Next Part`, `Ending`, `Stop Now`), tempo/transport sync, MIDI triggers/passthrough, and output channel
+- **Remote Controls** (`clap.remote-controls`) with `Main`, `Settings` and `Feel` pages
+- **Parameters** including direct trigger actions (`Trigger Start`, `Fill`, `Next Part`, `Ending`, `Stop Now`), tempo/transport sync, MIDI triggers/passthrough, output channel, and the feel (`Busy`, `Intensity`, `Tightness`)
 - **Versioned JSON state** (`clap.state`) and background worker thread
 
 The plugins and standalone app ship with a Visage-based UI (`plugins/ui/`) designed

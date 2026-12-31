@@ -9,12 +9,15 @@ The UI depends only on `EditorHost` (`EditorHost.h`), optional
 `StandaloneSettings` (`StandaloneSettings.h`), and value types in
 `plugins/core/Types.h` / `plugins/core/BundledBeats.h`:
 
-- **Circular bar dial** (`DialModel.h`, `Dial.cpp`): `BeatInfo::preview` (first bar of part 0),
+- **Circular bar dial** (`DialModel.h`, `Dial.cpp`): `BeatInfo::loops` (first bar of part 0 while stopped),
   `PlaybackState::barPosition`, sweeping trail, ring labels, and live hits drained from `EditorHost::drainHits()`.
+  It shows what the feel changes right away: sizes, hits about to come (hollow) or leave (faint), and how far a loose
+  hit can move (arcs). `DialModel::dots()` computes it, also for the iOS app.
 - **Beat browser** (`BeatBrowser.cpp`): `EditorHost::bundledBeats()` grouped by `BundledBeat::family`,
   next-beat bar-line badge, click-active-to-cancel, plus external `.json` / `.sty` / `.prs` files via `loadBeatFile()`.
 - **Now panel** (`NowPanel.cpp`): beat title, tempo stepper/scrubber/editor, reset-to-beat-tempo icon,
-  tap tempo (`TapTempo.h`, `T`), and parts strip highlighting current & coming parts.
+  tap tempo (`TapTempo.h`, `T`), and parts strip highlighting current & coming parts. The gears next to the title open the three sliders of the feel
+  (`ParamId::Busyness`, `Intensity`, `Tightness`), as in the web UI.
 - **Gesture switch bar** (`GestureLogic.h`, `SwitchBar.cpp`): main single-switch gesture pad (`Space`)
   with press/hold/double-press legends, tempo-clamped stepped hold sweep (0.75 s initial hold,
   0.85–1.20 s per part tier with live next-part hints and final cancel tier), accent crash (`A`), and

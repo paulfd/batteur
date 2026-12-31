@@ -31,7 +31,10 @@ enum ParamClapId : clap_id {
     kParamTriggerNextPart = 12,
     kParamTriggerEnding = 13,
     kParamTriggerStopNow = 14,
-    kClapParamCount = 15
+    kParamBusyness = 15,
+    kParamIntensity = 16,
+    kParamTightness = 17,
+    kClapParamCount = 18
 };
 
 } // namespace batteur::clap

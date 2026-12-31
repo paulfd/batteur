@@ -146,9 +146,16 @@ for a specific distribution channel.
   release on grey **Cancel** to stay on the current part.
 - In wide iPad windows, the dial fills the center between the controls
   and the library. The beat title, tempo and parts stack on the left,
-  with **Stop** at the lower right of the dial. In other layouts the beat
-  title and parts sit above the tempo controls.
-  The tempo selector, reset arrow and **Tap** are on the left. **Stop** is
+  with **Stop** at the lower right of the dial. In other layouts the parts are
+  in a row under the tempo controls.
+- The gears next to the title open three sliders that change the feel of the
+  beat: **Simpler** to **Busier**, **Softer** to **Harder** and **Looser** to
+  **Tighter**. The middle plays the beat as written. Double tap a slider to put
+  it back there, or tap **Reset** for all of them. The dial follows the sliders:
+  hollow dots are hits about to be added, faint ones are about to leave, and
+  the arcs show how far a loose hit can move. A dot on the gears tells that the
+  beat is not as written.
+- The tempo selector, reset arrow and **Tap** are on the left. **Stop** is
   on the right. Drag the BPM number right or up to speed up and left or down to slow down.
   A short tap opens numeric entry. The − and + buttons adjust by one BPM.
   Tap **Tap** once per number on the dial.

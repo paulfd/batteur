@@ -48,6 +48,38 @@ enum StageLayout {
     }
 }
 
+// How the beat is played, from -1 to 1. At 0, it plays as written.
+struct Feel: Equatable {
+    struct Control {
+        let id: String
+        let low, high: String
+        let value: WritableKeyPath<Feel, Double>
+    }
+
+    static let controls = [
+        Control(id: "busyness", low: "Simpler", high: "Busier", value: \.busyness),
+        Control(id: "intensity", low: "Softer", high: "Harder", value: \.intensity),
+        Control(id: "tightness", low: "Looser", high: "Tighter", value: \.tightness)
+    ]
+    static let snap = 0.06 // Around the middle, to find the beat as written again
+
+    var busyness = 0.0
+    var intensity = 0.0
+    var tightness = 0.0
+    var isAsWritten: Bool { self == Feel() }
+
+    // The position goes from 0 to 1 over the slider.
+    static func value(at position: Double) -> Double {
+        let value = min(1, max(-1, 2 * position - 1))
+        return abs(value) < snap ? 0 : value
+    }
+
+    static func description(of value: Double, _ control: Control) -> String {
+        let percentage = Int((100 * abs(value)).rounded())
+        return percentage == 0 ? "As written" : "\(value < 0 ? control.low : control.high), \(percentage)%"
+    }
+}
+
 func beatTitle(_ name: String) -> String {
     name.replacingOccurrences(of: #"([0-9])-([0-9])$"#, with: "$1/$2", options: .regularExpression)
 }

@@ -288,4 +288,61 @@ mod:preferMomentaryOnByDefault a lv2:PortProperty .
         lv2:default 1 ;
         lv2:minimum 0 ;
         lv2:maximum 1 ;
+    ] , [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 19 ;
+        lv2:symbol "busy" ;
+        lv2:name "Busy" ;
+        lv2:portProperty lv2:connectionOptional ;
+        lv2:default 0.0 ;
+        lv2:minimum -1.0 ;
+        lv2:maximum 1.0 ;
+        lv2:scalePoint [
+            rdfs:label "Simplest" ;
+            rdf:value -1.0
+        ] , [
+            rdfs:label "As written" ;
+            rdf:value 0.0
+        ] , [
+            rdfs:label "Busiest" ;
+            rdf:value 1.0
+        ] ;
+    ] , [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 20 ;
+        lv2:symbol "intensity" ;
+        lv2:name "Intensity" ;
+        lv2:portProperty lv2:connectionOptional ;
+        lv2:default 0.0 ;
+        lv2:minimum -1.0 ;
+        lv2:maximum 1.0 ;
+        lv2:scalePoint [
+            rdfs:label "Softest" ;
+            rdf:value -1.0
+        ] , [
+            rdfs:label "As written" ;
+            rdf:value 0.0
+        ] , [
+            rdfs:label "Hardest" ;
+            rdf:value 1.0
+        ] ;
+    ] , [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 21 ;
+        lv2:symbol "tightness" ;
+        lv2:name "Tightness" ;
+        lv2:portProperty lv2:connectionOptional ;
+        lv2:default 0.0 ;
+        lv2:minimum -1.0 ;
+        lv2:maximum 1.0 ;
+        lv2:scalePoint [
+            rdfs:label "Loosest" ;
+            rdf:value -1.0
+        ] , [
+            rdfs:label "As written" ;
+            rdf:value 0.0
+        ] , [
+            rdfs:label "Tightest" ;
+            rdf:value 1.0
+        ] ;
     ] .

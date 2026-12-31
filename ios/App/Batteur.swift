@@ -34,6 +34,7 @@ extension Color {
     static let groove = Color(rgb: 0x32506c)
     static let soft = Color(rgb: 0xa3b7ca)
     static let gold = Color(rgb: 0xf2c14e)
+    static let sky = Color(rgb: 0x8ab8ff)
     static let coral = Color(rgb: 0xff7a59)
 }
 

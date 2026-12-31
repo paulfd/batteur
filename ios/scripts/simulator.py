@@ -103,9 +103,11 @@ def main():
         args.screenshots.mkdir(parents=True, exist_ok=True)
         if args.family == "iphone":
             views = [("iPhone.png", []), ("iPhone-Audio-MIDI.png", ["showAudioMIDI"]),
-                     ("iPhone-Landscape.png", ["landscape"])]
+                     ("iPhone-Landscape.png", ["landscape"]), ("iPhone-Feel.png", ["showFeel"]),
+                     ("iPhone-Feel-Landscape.png", ["showFeel", "landscape"])]
         else:
-            views = [("iPad.png", []), ("iPad-Landscape.png", ["landscape"])]
+            views = [("iPad.png", []), ("iPad-Landscape.png", ["landscape"]),
+                     ("iPad-Feel.png", ["showFeel"])]
         views = [(args.screenshots / file, flags) for file, flags in views]
     else:
         flags = ["showAudioMIDI"] if args.audio_midi else []

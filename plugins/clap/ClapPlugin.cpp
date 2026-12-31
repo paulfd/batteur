@@ -146,11 +146,11 @@ void ClapPlugin::applyClapParam(clap_id id, double value)
     const double clamped = std::clamp(value, spec->minValue, spec->maxValue);
     paramValues_[static_cast<size_t>(id)].store(clamped, std::memory_order_relaxed);
 
-    if (id < kParamTriggerStart) {
+    if (const auto param = coreParamForId(id)) {
         const float coreValue = (id == kParamOutputChannel)
             ? static_cast<float>(clamped - 1.0)
             : static_cast<float>(clamped);
-        core_->setParam(static_cast<plugin::ParamId>(id), coreValue);
+        core_->setParam(*param, coreValue);
         return;
     }
 
@@ -178,6 +178,9 @@ void ClapPlugin::applyRestoredParams() noexcept
     core_->setParam(plugin::ParamId::MidiTriggers, static_cast<float>(loadParam(kParamMidiTriggers)));
     core_->setParam(plugin::ParamId::MidiPassthrough, static_cast<float>(loadParam(kParamMidiPassthrough)));
     core_->setParam(plugin::ParamId::OutputChannel, static_cast<float>(loadParam(kParamOutputChannel) - 1.0));
+    core_->setParam(plugin::ParamId::Busyness, static_cast<float>(loadParam(kParamBusyness)));
+    core_->setParam(plugin::ParamId::Intensity, static_cast<float>(loadParam(kParamIntensity)));
+    core_->setParam(plugin::ParamId::Tightness, static_cast<float>(loadParam(kParamTightness)));
 
     core_->syncSwitches(
         loadParam(kParamMainSwitch) >= 0.5,
@@ -547,12 +550,12 @@ bool ClapPlugin::isValidParamId(clap_id id) const noexcept
 
 uint32_t ClapPlugin::remoteControlsPageCount() noexcept
 {
-    return 2;
+    return 3;
 }
 
 bool ClapPlugin::remoteControlsPageGet(uint32_t index, clap_remote_controls_page* page) noexcept
 {
-    if (!page || index >= 2)
+    if (!page || index >= remoteControlsPageCount())
         return false;
 
     std::memset(page, 0, sizeof(*page));
@@ -573,6 +576,11 @@ bool ClapPlugin::remoteControlsPageGet(uint32_t index, clap_remote_controls_page
         page->param_ids[5] = kParamTransportSync;
         page->param_ids[6] = kParamTriggerFill;
         page->param_ids[7] = kParamTriggerNextPart;
+    } else if (index == 2) {
+        copyString(page->page_name, sizeof(page->page_name), "Feel");
+        page->param_ids[0] = kParamBusyness;
+        page->param_ids[1] = kParamIntensity;
+        page->param_ids[2] = kParamTightness;
     } else {
         copyString(page->page_name, sizeof(page->page_name), "Settings");
         page->param_ids[0] = kParamAccentNote;
@@ -743,10 +751,7 @@ size_t ClapPlugin::drainHits(plugin::HitEvent* out, size_t maxCount)
 
 float ClapPlugin::paramValue(plugin::ParamId id) const
 {
-    const auto cid = static_cast<clap_id>(id);
-    if (cid >= kParamTriggerStart)
-        return 0.0f;
-
+    const clap_id cid = idForCoreParam(id);
     const double raw = paramValues_[static_cast<size_t>(cid)].load(std::memory_order_relaxed);
     return static_cast<float>(cid == kParamOutputChannel ? raw - 1.0 : raw);
 }
@@ -759,7 +764,7 @@ void ClapPlugin::beginEdit(plugin::ParamId id)
 
 void ClapPlugin::setParam(plugin::ParamId id, float value)
 {
-    const auto cid = static_cast<clap_id>(id);
+    const clap_id cid = idForCoreParam(id);
     const ParamSpec* spec = findParamSpec(cid);
     if (!spec)
         return;
@@ -854,7 +859,7 @@ void ClapPlugin::tellHost(const UiEvent& event, const clap_output_events* out) c
     if (!out || !out->try_push)
         return;
 
-    const auto cid = static_cast<clap_id>(event.param);
+    const clap_id cid = idForCoreParam(event.param);
     if (event.type == UiEvent::Type::Value || event.type == UiEvent::Type::ResetTempo) {
         clap_event_param_value change {};
         change.header = { sizeof(change), 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 };
@@ -884,7 +889,7 @@ void ClapPlugin::handleUiEvents(const clap_output_events* out)
             tellHost(event, out);
             break;
         case UiEvent::Type::Value:
-            applyClapParam(static_cast<clap_id>(event.param), event.value);
+            applyClapParam(idForCoreParam(event.param), event.value);
             tellHost(event, out);
             break;
         case UiEvent::Type::Action:

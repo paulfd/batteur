@@ -5,7 +5,7 @@
 namespace batteur::lv2 {
 
 /// Port indices for the batteur LV2 plugin.
-/// Indices 0..15 MUST NEVER change to preserve existing host sessions.
+/// Indices 0..21 MUST NEVER change to preserve existing host sessions.
 enum PortIndex : uint32_t {
     PORT_IN = 0,
     PORT_OUT = 1,
@@ -27,7 +27,11 @@ enum PortIndex : uint32_t {
     PORT_TRANSPORT_SYNC = 16,
     PORT_MIDI_TRIGGERS = 17,
     PORT_MIDI_PASSTHROUGH = 18,
-    PORT_COUNT = 19
+    // Optional ports added in minor version 5
+    PORT_BUSYNESS = 19,
+    PORT_INTENSITY = 20,
+    PORT_TIGHTNESS = 21,
+    PORT_COUNT = 22
 };
 
 } // namespace batteur::lv2

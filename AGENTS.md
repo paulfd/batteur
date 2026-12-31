@@ -17,6 +17,6 @@ Before modifying CMake scripts, dependencies, compiler flags, targets, or CI wor
 Follow the C++17 coding style in [`.clang-format`](.clang-format) (WebKit-based, 4-space indent, no column limit).
 
 - The LV2 `run()`, CLAP `process()`, and standalone audio callbacks drive `batteur::plugin::Core::process()` / `Player::tick()` / `KitManager::renderBlock()` on the real-time audio thread: never allocate heap memory, throw exceptions, perform I/O, or block on locks there. Control changes go through the lock-free SPSC queue (`Player::messages`), beat parsing, SFZ kit loading, and retired object destruction run on background threads, and the note callback is guarded with `std::try_to_lock` and skipped when the lock is unavailable.
-- Never renumber existing LV2 ports 0–18 or CLAP parameter IDs 0–14.
+- Never renumber existing LV2 ports 0–21 or CLAP parameter IDs 0–17.
 - Keep the public C header [`src/batteur.h`](src/batteur.h) free of C++ and third-party header dependencies.
 - Add a blank line after unbraced single-statement `if`, `for`, or `while` statements before any following statement (unless immediately followed by a closing `}`).

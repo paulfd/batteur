@@ -15,15 +15,20 @@ struct Beat: Identifiable {
     }
 }
 
-struct Dot {
-    let phase, velocity: Double
+// What the dial draws, computed by the engine as for the plug-ins.
+struct Dot: Equatable {
+    let phase, radius, opacity, flash: Double
+    let reach: ClosedRange<Double>
     let ring: Int
-    let time: TimeInterval
-    init(_ mark: BTMark, at time: TimeInterval = 0) {
-        phase = Double(mark.phase)
-        velocity = Double(mark.velocity)
-        ring = Int(mark.ring)
-        self.time = time
+    let hollow: Bool
+    init(_ dot: BTDot) {
+        phase = Double(dot.phase)
+        radius = Double(dot.radius)
+        opacity = Double(dot.opacity)
+        flash = Double(dot.flash)
+        reach = Double(dot.reachStart)...Double(max(dot.reachStart, dot.reachEnd))
+        ring = Int(dot.ring)
+        hollow = dot.hollow
     }
 }
 
@@ -117,6 +122,9 @@ struct SwitchFeedback: Equatable {
     var denominator = 4
     var hasBreak = false
     var tempo = 120.0
+    var feel = Feel() {
+        didSet { btFeel(player.handle, Float(feel.busyness), Float(feel.intensity), Float(feel.tightness)) }
+    }
     var phase = 0.0
     var status = "Ready"
     var dots: [Dot] = []
@@ -154,7 +162,6 @@ struct SwitchFeedback: Equatable {
     private var outPort: MIDIPortRef = 0
     private var interrupted = false
     private var taps = TapTempo()
-    private var preview: [Dot] = []
     private var lastFrame = 0.0
     private var observers: [NSObjectProtocol] = []
     private var timer: Timer?
@@ -411,9 +418,7 @@ struct SwitchFeedback: Equatable {
     private func update() {
         let p = player.handle
         let s = btPoll(p)
-        var mark = BTMark()
         let nextID = String(cString: s.id)
-        let oldState = lastState
         lastState = Int(s.state)
         if state != lastState {
             state = lastState
@@ -443,19 +448,10 @@ struct SwitchFeedback: Equatable {
             denominator = Int(s.denominator)
             hasBreak = s.hasBreak
             parts = (0..<s.count).map { String(cString: btPart(p, $0)) }
-            preview = []
-            while btPreview(p, Int32(preview.count), &mark) { preview.append(Dot(mark)) }
-            dots = []
         }
-        let now = ProcessInfo.processInfo.systemUptime
-        let bar = barDuration
-        if state == 0 {
-            if changed || oldState != 0 { dots = preview }
-            while btHit(p, &mark) {}
-            return
-        }
-        if oldState == 0 { dots = [] }
-        dots.removeAll { now - $0.time > bar }
-        while btHit(p, &mark) { dots.append(Dot(mark, at: now)) }
+        var dot = BTDot()
+        var nextDots: [Dot] = []
+        while btDot(p, Int32(nextDots.count), &dot) { nextDots.append(Dot(dot)) }
+        if dots != nextDots { dots = nextDots }
     }
 }

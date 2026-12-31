@@ -285,6 +285,9 @@ namespace {
                 host_.resetTempoToBeat();
             };
             nowPanel_.onTap = [this] { handleTap(); };
+            nowPanel_.onBeginFeelEdit = [this](plugin::ParamId id) { host_.beginEdit(id); };
+            nowPanel_.onFeelChange = [this](plugin::ParamId id, float value) { host_.setParam(id, value); };
+            nowPanel_.onEndFeelEdit = [this](plugin::ParamId id) { host_.endEdit(id); };
 
             dial_.onStop = [this] { host_.triggerAction(plugin::Action::AllOff); };
 
@@ -493,14 +496,9 @@ namespace {
             if (beatChanged) {
                 beatInfo_ = info;
                 beatStatus_ = status;
-                if (beatInfo_) {
-                    std::vector<DialMark> preview;
-                    preview.reserve(beatInfo_->preview.size());
-                    for (const auto& hit : beatInfo_->preview)
-                        preview.push_back({ hit.note, hit.velocity, hit.position, 0.0 });
+                if (beatInfo_)
+                    dial_.setBeat(*beatInfo_);
 
-                    dial_.setBeat(beatInfo_->timeNum, beatInfo_->timeDenom, std::move(preview));
-                }
                 nowPanel_.setBeat(beatInfo_, beatStatus_);
                 beatError_ = status.failed ? status.error : std::string();
                 if (!status.failed)
@@ -509,18 +507,18 @@ namespace {
                 updateErrorBanner();
             }
 
+            const Settings feel { host_.paramValue(plugin::ParamId::Busyness),
+                host_.paramValue(plugin::ParamId::Intensity), host_.paramValue(plugin::ParamId::Tightness) };
+            nowPanel_.setFeel(host_);
+            dial_.setFeel(feel, now);
+            const bool playing = (pb.status != plugin::Status::Stopped);
+            dial_.setState(pb, now);
+
             // Drain live hits for dial
             plugin::HitEvent hits[64];
             const size_t nHits = host_.drainHits(hits, 64);
             for (size_t i = 0; i < nHits; ++i)
-                dial_.addHit(hits[i].note, hits[i].velocity, hits[i].barPosition, now);
-
-            // Sync dial tempo & state
-            if (beatInfo_)
-                dial_.setBarDuration(barDurationSeconds(beatInfo_->timeNum, beatInfo_->timeDenom, pb.effectiveTempo));
-
-            const bool playing = (pb.status != plugin::Status::Stopped);
-            dial_.setState(pb.barPosition, playing, now);
+                dial_.addHit(hits[i], now);
 
             int numFills = 0;
             if (beatInfo_ && pb.partIndex >= 0 && pb.partIndex < static_cast<int>(beatInfo_->parts.size()))

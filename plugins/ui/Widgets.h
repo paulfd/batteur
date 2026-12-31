@@ -77,6 +77,19 @@ protected:
     void draw(visage::Canvas& canvas) override;
 };
 
+/// The double gear of web/site/index.html. It opens the feel, and tells when it is not as written.
+class FeelButton final : public OutlineButton {
+public:
+    void setState(bool open, bool changed);
+
+protected:
+    void draw(visage::Canvas& canvas) override;
+
+private:
+    bool open_ = false;
+    bool changed_ = false;
+};
+
 class RangeSlider : public visage::Frame {
 public:
     RangeSlider(float minVal = 0.0f, float maxVal = 1.0f, float step = 0.0f);
@@ -85,6 +98,8 @@ public:
     float value() const noexcept { return value_; }
     void setScale(float scale) { scale_ = scale; }
     void setEnabled(bool enabled);
+    /// The middle is the neutral value: easy to find again, also with a double click
+    void setCentered(bool centered) { centered_ = centered; }
 
     std::function<void()> onBeginEdit;
     std::function<void(float)> onChange;
@@ -100,12 +115,14 @@ protected:
 
 private:
     float valueFromX(float x) const noexcept;
+    void change(float value);
 
     float min_ = 0.0f;
     float max_ = 1.0f;
     float step_ = 0.0f;
     float value_ = 0.0f;
     float scale_ = 1.0f;
+    bool centered_ = false;
     bool enabled_ = true;
     bool hovered_ = false;
     bool dragging_ = false;

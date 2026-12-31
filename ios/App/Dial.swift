@@ -8,7 +8,7 @@ private struct Ring {
 
 private let rings = [
     Ring(name: "Cymbals", radius: 0.785, color: .gold),
-    Ring(name: "Hats", radius: 0.68, color: Color(rgb: 0x8ab8ff)),
+    Ring(name: "Hats", radius: 0.68, color: .sky),
     Ring(name: "Toms", radius: 0.575, color: .mintDrum),
     Ring(name: "Snare", radius: 0.47, color: .white),
     Ring(name: "Kick", radius: 0.365, color: .coral)
@@ -24,8 +24,7 @@ struct Dial: View {
             let side = min(proxy.size.width, proxy.size.height)
             ZStack {
                 BarFace(beats: session.numerator, unit: session.denominator,
-                        marks: session.dots, phase: session.phase, playing: playing,
-                        duration: session.barDuration, calm: calm)
+                        dots: session.dots, phase: session.phase, playing: playing, calm: calm)
                 RingNames()
                     .opacity(playing ? 0 : 1)
                     .animation(calm ? nil : .linear(duration: 0.4), value: playing)
@@ -75,10 +74,9 @@ private struct RingNames: View {
 private struct BarFace: View {
     let beats: Int
     let unit: Int
-    let marks: [Dot]
+    let dots: [Dot]
     let phase: Double
     let playing: Bool
-    let duration: Double
     let calm: Bool
 
     var body: some View {
@@ -104,20 +102,8 @@ private struct BarFace: View {
                 ])
                 context.fill(sector, with: .conicGradient(fade, center: .zero, angle: end))
             }
-            let now = ProcessInfo.processInfo.systemUptime
-            for mark in marks where rings.indices.contains(mark.ring) {
-                let ring = rings[mark.ring]
-                let age = now - mark.time
-                let flash = playing && !calm ? max(0, 1 - age / 0.18) : 0
-                let radius = r * CGFloat(0.012 + 0.024 * mark.velocity + 0.02 * flash)
-                var opacity = playing ? min(1, max(0.35, 2.2 - 2.4 * age / duration)) : 0.6
-                let angle = CGFloat(mark.phase) * 2 * CGFloat.pi
-                let point = CGPoint(x: sin(angle) * ring.radius * r, y: -cos(angle) * ring.radius * r)
-                if !playing && point.y < 0 && point.x > 0.06 * r - radius {
-                    let width = min(0.075 * r, max(0.055 * r, 10)) * CGFloat(ring.name.count) * 0.58
-                    if point.x < 0.06 * r + width + radius { opacity *= 0.2 }
-                }
-                context.fill(circle(point, radius), with: .color(ring.color.opacity(opacity)))
+            for dot in dots where rings.indices.contains(dot.ring) {
+                draw(dot, &context, radius: r)
             }
             if playing {
                 context.rotate(by: .radians(2 * .pi * phase))
@@ -125,6 +111,34 @@ private struct BarFace: View {
                 context.fill(Path(hand), with: .color(.ink))
             }
         }.accessibilityHidden(true)
+    }
+
+    private func draw(_ dot: Dot, _ context: inout GraphicsContext, radius r: CGFloat) {
+        let ring = rings[dot.ring]
+        let radius = r * CGFloat(dot.radius + (calm ? 0 : 0.02 * dot.flash))
+        let angle = CGFloat(dot.phase) * 2 * CGFloat.pi
+        let point = CGPoint(x: sin(angle) * ring.radius * r, y: -cos(angle) * ring.radius * r)
+        var opacity = dot.opacity
+        if !playing && point.y < 0 && point.x > 0.06 * r - radius {
+            // Very faint behind a name
+            let width = min(0.075 * r, max(0.055 * r, 10)) * CGFloat(ring.name.count) * 0.58
+            if point.x < 0.06 * r + width + radius { opacity *= 0.2 }
+        }
+        if dot.reach.upperBound > dot.reach.lowerBound {
+            // Where the hit can be when the beat is loose
+            var arc = Path()
+            arc.addArc(center: .zero, radius: ring.radius * r,
+                       startAngle: .radians((dot.reach.lowerBound - 0.25) * 2 * .pi),
+                       endAngle: .radians((dot.reach.upperBound - 0.25) * 2 * .pi), clockwise: false)
+            context.stroke(arc, with: .color(ring.color.opacity(0.4 * opacity)),
+                           style: StrokeStyle(lineWidth: radius, lineCap: .round))
+        }
+        let shape = circle(point, radius)
+        context.fill(shape, with: .color(ring.color.opacity(dot.hollow ? 0.3 * opacity : opacity)))
+        if dot.hollow {
+            // About to come, or added to the beat while it is stopped
+            context.stroke(shape, with: .color(ring.color.opacity(opacity)), lineWidth: 0.006 * r)
+        }
     }
 
     private func ticks(_ context: inout GraphicsContext, radius r: CGFloat) {

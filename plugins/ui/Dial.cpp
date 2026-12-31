@@ -11,6 +11,7 @@ namespace {
     constexpr float kStopW = 104.0f;
     constexpr float kStopH = 38.0f;
     constexpr float kStopGap = 8.0f;
+    constexpr float kHollow = 0.006f; // The line around the hits to come
 } // namespace
 
 DialFrame::DialFrame()
@@ -31,29 +32,30 @@ void DialFrame::setScale(float scale)
     redraw();
 }
 
-void DialFrame::setBeat(int timeNum, int timeDenom, std::vector<DialMark> preview)
+void DialFrame::setBeat(const plugin::BeatInfo& beat)
 {
-    model_.setBeat(timeNum, timeDenom, std::move(preview));
+    model_.setBeat(beat.timeNum, beat.timeDenom, static_cast<double>(beat.bpm), beat.loops);
     redraw();
 }
 
-void DialFrame::setBarDuration(double seconds)
+void DialFrame::setFeel(const Settings& feel, double nowSec)
 {
-    model_.setBarDuration(seconds);
+    if (model_.setFeel(feel, nowSec))
+        redraw();
 }
 
-void DialFrame::setState(float position, bool playing, double nowSec)
+void DialFrame::setState(const plugin::PlaybackState& state, double nowSec)
 {
     nowSec_ = nowSec;
-    model_.setState(position, playing, nowSec);
-    stopButton_.setVisible(playing);
+    model_.setState(state, nowSec);
+    stopButton_.setVisible(model_.playing());
     redraw();
 }
 
-void DialFrame::addHit(uint8_t note, float velocity, float barPosition, double nowSec)
+void DialFrame::addHit(const plugin::HitEvent& hit, double nowSec)
 {
     nowSec_ = nowSec;
-    model_.addHit(note, velocity, barPosition, nowSec);
+    model_.addHit(hit, nowSec);
     redraw();
 }
 
@@ -107,28 +109,42 @@ void DialFrame::measureLabels(float R, float dpiScale)
     }
 }
 
-void DialFrame::drawHit(Canvas& canvas, float cx, float cy, float R,
-    const DialMark& mark, float opacity, float flash)
+void DialFrame::drawDot(Canvas& canvas, float cx, float cy, float R, const DialDot& dot)
 {
-    const int ringIdx = ringIndexForNote(mark.note);
+    const int ringIdx = ringIndexForNote(dot.note);
     if (ringIdx < 0)
         return;
 
     const auto& ring = kDialRings[static_cast<size_t>(ringIdx)];
-    const float place = mark.position / static_cast<float>(model_.beats()) * kTurn;
-    const float angle = place - kTurn * 0.25f;
-    const float rNorm = hitRadius(mark.velocity, flash);
+    const float turnPerBeat = kTurn / static_cast<float>(model_.beats());
+    const float place = dot.position * turnPerBeat;
+    const float rNorm = hitRadius(dot.velocity, dot.flash);
     const float margin = rNorm / ring.radius;
     const float alpha = applyLabelCoverDim(
-        opacity, model_.namesOpacity(), place, margin,
+        dot.opacity, model_.namesOpacity(), place, margin,
         labelSpans_[static_cast<size_t>(ringIdx)].start,
         labelSpans_[static_cast<size_t>(ringIdx)].end);
 
-    const float px = cx + ring.radius * R * std::cos(angle);
-    const float py = cy + ring.radius * R * std::sin(angle);
+    const float ringR = ring.radius * R;
+    if (dot.reachEnd > dot.reachStart) {
+        const float half = (dot.reachEnd - dot.reachStart) * 0.5f * turnPerBeat;
+        const float middle = (dot.reachEnd + dot.reachStart) * 0.5f * turnPerBeat - kTurn * 0.25f;
+        const float thickness = rNorm * R;
+        const float outer = ringR + thickness * 0.5f;
+        canvas.setColor(theme::withAlpha(ring.color, 0.4f * alpha));
+        canvas.roundedArc(cx - outer, cy - outer, 2.0f * outer, thickness, middle, half);
+    }
+
+    const float px = cx + ringR * std::sin(place);
+    const float py = cy - ringR * std::cos(place);
     const float d = rNorm * 2.0f * R;
-    canvas.setColor(theme::withAlpha(ring.color, alpha));
+    canvas.setColor(theme::withAlpha(ring.color, dot.hollow ? 0.3f * alpha : alpha));
     canvas.circle(px - d * 0.5f, py - d * 0.5f, d);
+    if (dot.hollow) {
+        const float line = kHollow * R;
+        canvas.setColor(theme::withAlpha(ring.color, alpha));
+        canvas.ring(px - (d + line) * 0.5f, py - (d + line) * 0.5f, d + line, line);
+    }
 }
 
 void DialFrame::draw(Canvas& canvas)
@@ -206,18 +222,8 @@ void DialFrame::draw(Canvas& canvas)
         }
     }
 
-    // Hit marks (live when playing or fading, preview when stopped)
-    if (model_.playing() || !model_.marks().empty()) {
-        for (const auto& mark : model_.marks()) {
-            const double age = nowSec_ - mark.timeSec;
-            const float opacity = hitOpacity(age, model_.barDuration());
-            const float flash = hitFlash(age);
-            drawHit(canvas, cx, cy, R, mark, opacity, flash);
-        }
-    } else {
-        for (const auto& hit : model_.preview())
-            drawHit(canvas, cx, cy, R, hit, 0.6f, 0.0f);
-    }
+    for (const auto& dot : model_.dots(nowSec_))
+        drawDot(canvas, cx, cy, R, dot);
 
     // Ring labels fading out while playing
     if (model_.namesOpacity() > 0.005f) {

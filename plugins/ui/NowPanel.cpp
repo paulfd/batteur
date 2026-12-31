@@ -15,12 +15,15 @@ namespace {
     constexpr float kNoteGap = 6.0f;
     constexpr float kBpmFontSize = 18.0f;
     constexpr float kBpmEditorMargin = 2.0f;
+    constexpr float kFeelButtonSize = 32.0f;
+    constexpr float kFeelWordW = 54.0f;
 } // namespace
 
 NowPanel::NowPanel()
     : slowerBtn_("\u2212")
     , quickerBtn_("+")
     , tapBtn_("Tap", "T")
+    , resetFeelBtn_("Reset")
 {
     slowerBtn_.setBordered(false);
     slowerBtn_.setFontSize(18.0f);
@@ -36,6 +39,21 @@ NowPanel::NowPanel()
     addChild(resetBtn_, false);
     addChild(tapBtn_);
     addChild(bpmEditor_, false);
+    addChild(feelBtn_);
+    resetFeelBtn_.setBordered(false);
+    resetFeelBtn_.setTextColor(theme::kSoft);
+    addChild(resetFeelBtn_, false);
+    for (auto& control : feel_) {
+        addChild(control.slider, false);
+        control.slider.setCentered(true);
+        control.slider.setValue(0.0f);
+        const auto param = control.param;
+        control.slider.onBeginEdit = [this, param] { onBeginFeelEdit(param); };
+        control.slider.onChange = [this, param](float value) { onFeelChange(param, value); };
+        control.slider.onEndEdit = [this, param] { onEndFeelEdit(param); };
+    }
+    feelBtn_.onClick = [this] { openFeel(!feelOpen_); };
+    resetFeelBtn_.onClick = [this] { resetFeel(); };
 
     bpmEditor_.setJustification(Font::kLeft);
     bpmEditor_.setBackgroundRounding(4.0f);
@@ -79,6 +97,11 @@ void NowPanel::setScale(float scale)
     quickerBtn_.setScale(scale);
     resetBtn_.setScale(scale);
     tapBtn_.setScale(scale);
+    feelBtn_.setScale(scale);
+    resetFeelBtn_.setScale(scale);
+    for (auto& control : feel_)
+        control.slider.setScale(scale);
+
     bpmEditor_.setFont(makeFont(Weight::SemiBold, kBpmFontSize * scale));
     bpmEditor_.setMargin(kBpmEditorMargin * scale, 0.0f);
     resized();
@@ -145,6 +168,44 @@ void NowPanel::setPlayback(const plugin::PlaybackState& state, int comingPartInd
         tapBtn_.setEnabled(editable);
         resetBtn_.setVisible(showReset);
         redraw();
+    }
+}
+
+void NowPanel::setFeel(const plugin::EditorHost& host)
+{
+    bool changed = false;
+    for (auto& control : feel_) {
+        const float value = host.paramValue(control.param);
+        if (value != control.slider.value()) {
+            control.slider.setValue(value);
+            redraw(); // The words
+        }
+        changed = changed || value != 0.0f;
+    }
+    feelBtn_.setState(feelOpen_, changed);
+    resetFeelBtn_.setEnabled(changed);
+}
+
+void NowPanel::openFeel(bool open)
+{
+    feelOpen_ = open;
+    resetFeelBtn_.setVisible(open);
+    for (auto& control : feel_)
+        control.slider.setVisible(open);
+
+    resized();
+    redraw();
+}
+
+void NowPanel::resetFeel()
+{
+    for (auto& control : feel_) {
+        if (control.slider.value() == 0.0f)
+            continue;
+
+        onBeginFeelEdit(control.param);
+        onFeelChange(control.param, 0.0f);
+        onEndFeelEdit(control.param);
     }
 }
 
@@ -231,6 +292,19 @@ NowPanel::Layout NowPanel::computeLayout() const
         l.tapW = tapBtn_.preferredWidth(false);
 
     l.bpmBoxW = std::clamp(l.w - l.tapW - resetW, minBoxW, maxBoxW);
+
+    // The title keeps the room of its buttons, so that it does not move when the feel opens
+    const Font titleFont = makeFont(Weight::SemiBold, 24.0f * scale_, dpiScale());
+    l.titleRowH = 30.0f * scale_;
+    l.titleW = l.w - (kFeelButtonSize + 8.0f) * scale_ - resetFeelBtn_.preferredWidth();
+    l.titleLines = wrapText(beatTitle_, titleFont, l.titleW);
+    const float nextH = nextBeatText_.empty() ? 0.0f : 24.0f * scale_;
+    l.titleY = l.tempoY - 16.0f * scale_ - nextH - l.titleRowH;
+    const float titleTop = l.titleY - static_cast<float>(std::max<size_t>(1, l.titleLines.size()) - 1) * l.titleRowH;
+    // Smaller windows have less room for the sliders
+    const float feelBottom = titleTop - 8.0f * scale_;
+    l.feelRowH = std::clamp(feelBottom / 3.0f, 20.0f * scale_, 32.0f * scale_);
+    l.feelY = feelBottom - 3.0f * l.feelRowH;
     return l;
 }
 
@@ -254,6 +328,19 @@ void NowPanel::resized()
 
     tapBtn_.setKeyCap(l.showTapKey ? "T" : "");
     tapBtn_.setBounds(l.w - l.tapW, l.tempoY, l.tapW, l.bpmRowH);
+
+    // The gears follow the end of the title
+    const Font titleFont = makeFont(Weight::SemiBold, 24.0f * scale_, dpiScale());
+    const float titleEnd = l.titleLines.empty() ? 0.0f : std::min(l.titleW, textWidth(l.titleLines.back(), titleFont) + 8.0f * scale_);
+    const float feelSize = kFeelButtonSize * scale_;
+    const float buttonY = l.titleY + (l.titleRowH - feelSize) * 0.5f;
+    feelBtn_.setBounds(titleEnd, buttonY, feelSize, feelSize);
+    const float resetFeelW = resetFeelBtn_.preferredWidth();
+    resetFeelBtn_.setBounds(l.w - resetFeelW, buttonY, resetFeelW, feelSize);
+
+    const float wordW = kFeelWordW * scale_;
+    for (size_t i = 0; i < feel_.size(); ++i)
+        feel_[i].slider.setBounds(wordW, l.feelY + static_cast<float>(i) * l.feelRowH, l.w - 2.0f * wordW, l.feelRowH);
 }
 
 void NowPanel::mouseMove(const visage::MouseEvent& event)
@@ -338,22 +425,30 @@ void NowPanel::draw(Canvas& canvas)
     const Layout l = computeLayout();
 
     // Beat title + optional "Next: <beat>" positioned directly above tempo block
-    float titleBottom = l.tempoY - 16.0f * scale_;
     if (!nextBeatText_.empty()) {
         const Font nf = makeFont(Weight::SemiBold, 14.0f * scale_, canvas.dpiScale());
         canvas.setColor(theme::kCymbals);
-        canvas.text(elideText(nextBeatText_, nf, l.w), nf, Font::kLeft, 0.0f, titleBottom - 20.0f * scale_, l.w, 20.0f * scale_);
-        titleBottom -= 24.0f * scale_;
+        canvas.text(elideText(nextBeatText_, nf, l.w), nf, Font::kLeft, 0.0f, l.tempoY - 36.0f * scale_, l.w, 20.0f * scale_);
     }
 
     const Font tf = makeFont(Weight::SemiBold, 24.0f * scale_, canvas.dpiScale());
-    const auto lines = wrapText(beatTitle_, tf, l.w);
-    const float lineH = 30.0f * scale_;
-    float ty = titleBottom - static_cast<float>(lines.size()) * lineH;
     canvas.setColor(theme::kText);
-    for (const auto& line : lines) {
-        canvas.text(line, tf, Font::kLeft, 0.0f, ty, l.w, lineH);
-        ty += lineH;
+    for (size_t i = 0; i < l.titleLines.size(); ++i) {
+        const float y = l.titleY - static_cast<float>(l.titleLines.size() - 1 - i) * l.titleRowH;
+        canvas.text(l.titleLines[i], tf, Font::kLeft, 0.0f, y, l.w, l.titleRowH);
+    }
+
+    if (feelOpen_) {
+        const Font regular = makeFont(Weight::Regular, 14.0f * scale_, canvas.dpiScale());
+        const Font bold = makeFont(Weight::SemiBold, 14.0f * scale_, canvas.dpiScale());
+        for (size_t i = 0; i < feel_.size(); ++i) {
+            const float y = l.feelY + static_cast<float>(i) * l.feelRowH;
+            const float value = feel_[i].slider.value();
+            canvas.setColor(value < 0.0f ? theme::kText : theme::kSoft);
+            canvas.text(feel_[i].low, value < 0.0f ? bold : regular, Font::kLeft, 0.0f, y, l.w, l.feelRowH);
+            canvas.setColor(value > 0.0f ? theme::kText : theme::kSoft);
+            canvas.text(feel_[i].high, value > 0.0f ? bold : regular, Font::kRight, 0.0f, y, l.w, l.feelRowH);
+        }
     }
 
     // BPM bordered box (full pill including - and + shades while scrubbing)

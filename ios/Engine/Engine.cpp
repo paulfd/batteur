@@ -5,7 +5,10 @@
 #include "DialModel.h"
 #include "GestureLogic.h"
 #include "Theme.h"
+#include <chrono>
 #include <sfizz.h>
+#include <utility>
+#include <vector>
 
 using namespace batteur::plugin;
 
@@ -53,6 +56,8 @@ struct BTPlayer final : Host {
     std::shared_ptr<const BeatInfo> info;
     BeatStatus status;
     batteur::ui::MainSwitchView switchView;
+    batteur::ui::DialModel dial;
+    std::vector<batteur::ui::DialDot> dots;
     int frames = block;
 
     ~BTPlayer() override
@@ -79,10 +84,6 @@ struct BTPlayer final : Host {
     {
         play(delay, key, velocity);
         output.push({ key, static_cast<uint8_t>(std::clamp(std::lround(velocity * 127), 0L, 127L)) });
-    }
-    BTMark mark(uint8_t key, float pos, float velocity) const
-    {
-        return { pos / std::max(1, info->timeNum), velocity, batteur::ui::ringIndexForNote(key) };
     }
 };
 
@@ -133,6 +134,13 @@ bool btLoad(BTPlayer* p, const char* id, bool file)
 }
 void btCancel(BTPlayer* p) { p->core.cancelPendingBeat(); }
 void btTempo(BTPlayer* p, float bpm) { p->tempo.store(bpm); }
+void btFeel(BTPlayer* p, float busyness, float intensity, float tightness)
+{
+    // The core only stores these, atomically
+    p->core.setParam(ParamId::Busyness, busyness);
+    p->core.setParam(ParamId::Intensity, intensity);
+    p->core.setParam(ParamId::Tightness, tightness);
+}
 void btNote(BTPlayer* p, uint8_t key, uint8_t velocity)
 {
     if (key < 128 && velocity < 128 && !p->input.push({ key, velocity }))
@@ -203,15 +211,34 @@ static BTSwitchFeedback switchFeedback(BTPlayer* p, const PlaybackState& s, int 
     };
 }
 
+static void updateDial(BTPlayer* p, const PlaybackState& state, bool beatChanged)
+{
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (beatChanged)
+        p->dial.setBeat(p->info->timeNum, p->info->timeDenom, p->info->bpm, p->info->loops);
+
+    p->dial.setFeel({ p->core.paramValue(ParamId::Busyness), p->core.paramValue(ParamId::Intensity),
+                        p->core.paramValue(ParamId::Tightness) },
+        now);
+    p->dial.setState(state, now);
+    HitEvent hit;
+    while (p->core.drainHits(&hit, 1) > 0)
+        p->dial.addHit(hit, now);
+
+    p->dial.pruneAndStep(now);
+    p->dots = p->dial.dots(now);
+}
+
 BTSnapshot btPoll(BTPlayer* p)
 {
     p->core.flushRetired();
     release(p->retired.exchange(nullptr));
-    p->info = p->core.beatInfo();
+    const auto previous = std::exchange(p->info, p->core.beatInfo());
     p->status = p->core.beatStatus();
     const auto& b = *p->info;
     const auto s = p->core.playbackState();
     const int part = std::clamp(s.partIndex, 0, int(b.parts.size()) - 1);
+    updateDial(p, s, p->info != previous);
     return { int(s.status), part, s.fillIndex, int(b.parts.size()), b.parts[part].numFills,
         b.timeNum, b.timeDenom, s.effectiveTempo, s.barPosition / std::max(1, b.timeNum),
         switchFeedback(p, s, part), b.hasBreak, s.tempoCustomized, b.idOrPath.c_str(), b.name.c_str(),
@@ -219,21 +246,14 @@ BTSnapshot btPoll(BTPlayer* p)
         b.author.c_str(), b.license.c_str() };
 }
 const char* btPart(BTPlayer* p, int i) { return p->info->parts.at(i).name.c_str(); }
-bool btPreview(BTPlayer* p, int i, BTMark* mark)
+bool btDot(BTPlayer* p, int i, BTDot* dot)
 {
-    if (size_t(i) >= p->info->preview.size())
+    if (size_t(i) >= p->dots.size())
         return false;
 
-    const auto& h = p->info->preview[i];
-    *mark = p->mark(h.note, h.position, h.velocity);
-    return true;
-}
-bool btHit(BTPlayer* p, BTMark* mark)
-{
-    HitEvent h;
-    if (!p->core.drainHits(&h, 1))
-        return false;
-
-    *mark = p->mark(h.note, h.barPosition, h.velocity);
+    const auto& d = p->dots[i];
+    const float beats = static_cast<float>(p->dial.beats());
+    *dot = { d.position / beats, batteur::ui::hitRadius(d.velocity, 0), d.opacity, d.flash,
+        d.reachStart / beats, d.reachEnd / beats, batteur::ui::ringIndexForNote(d.note), d.hollow };
     return true;
 }
