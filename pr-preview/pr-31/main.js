@@ -247,13 +247,11 @@ let onfirstbeat;
 const firstBeat = new Promise((resolve) => { onfirstbeat = resolve; });
 
 async function selectBeat(entry) {
-  const [text, loops] = await Promise.all(['beats', 'loops'].map(async (folder) => {
-    const response = await fetch(`${folder}/${encodeURIComponent(entry.file)}`);
-    if (!response.ok)
-      throw new Error(`Could not download ${entry.name} (${response.status})`);
+  const response = await fetch(`beats/${encodeURIComponent(entry.file)}`);
+  if (!response.ok)
+    throw new Error(`Could not download ${entry.name} (${response.status})`);
 
-    return response.text();
-  }));
+  const text = await response.text();
   if (entry !== selected)
     return; // Another one was chosen since
 
@@ -273,7 +271,7 @@ async function selectBeat(entry) {
   $('hold').hidden = beat.parts.length === 1;
   $('hold').lastChild.textContent = beat.parts.length > 2 ? ' Pick part' : ' Next part';
   $('break').hidden = !beat.hasBreak;
-  dial.setBeat(beat.signature, JSON.parse(loops));
+  dial.setBeat(beat.signature, beat.loops);
   setTempo(tempoOf(beat));
   document.querySelector('.tempo').inert = false;
   onfirstbeat();
@@ -636,7 +634,7 @@ function sendFeel() {
     engine.send('setFeel', ...FEEL.map((id) => $(id).valueAsNumber));
 }
 
-function setFeel(id, value) {
+function showFeel(id, value) {
   const input = $(id);
   input.value = value;
   input.style.setProperty('--value', input.valueAsNumber);
@@ -646,6 +644,13 @@ function setFeel(id, value) {
   const percentage = Math.round(100 * Math.abs(input.valueAsNumber));
   const word = (input.valueAsNumber < 0 ? low : high).textContent;
   input.setAttribute('aria-valuetext', percentage === 0 ? 'As written' : `${word}, ${percentage}%`);
+}
+
+/** @param {Object<string, number>} values the sliders that change */
+function setFeel(values) {
+  for (const [id, value] of Object.entries(values))
+    showFeel(id, value);
+
   const changed = FEEL.some((name) => $(name).valueAsNumber !== 0);
   dial.setFeel($('busyness').valueAsNumber, $('intensity').valueAsNumber);
   $('reset-feel').disabled = !changed;
@@ -657,12 +662,13 @@ function setFeel(id, value) {
 for (const id of FEEL) {
   $(id).addEventListener('input', () => {
     const value = $(id).valueAsNumber;
-    setFeel(id, withPointer && Math.abs(value) < FEEL_SNAP ? 0 : value);
+    setFeel({ [id]: withPointer && Math.abs(value) < FEEL_SNAP ? 0 : value });
   });
-  $(id).addEventListener('dblclick', () => setFeel(id, 0));
-  setFeel(id, 0); // The browsers can restore the sliders
+  $(id).addEventListener('dblclick', () => setFeel({ [id]: 0 }));
 }
-$('reset-feel').addEventListener('click', () => FEEL.forEach((id) => setFeel(id, 0)));
+const AS_WRITTEN = Object.fromEntries(FEEL.map((id) => [id, 0]));
+setFeel(AS_WRITTEN); // The browsers can restore the sliders
+$('reset-feel').addEventListener('click', () => setFeel(AS_WRITTEN));
 $('open-feel').addEventListener('click', () => {
   const open = $('feel').hidden;
   $('feel').hidden = !open;

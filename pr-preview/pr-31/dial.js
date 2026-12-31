@@ -47,6 +47,7 @@ export class Dial {
     this.divisions = 4;
     this.barDuration = 2;
     this.position = 0;
+    this.sequencePosition = 0;
     this.time = 0;
     this.playing = false;
     this.frame = 0;
@@ -183,12 +184,19 @@ export class Dial {
         this.drawHit(mark, changes.leaving.has(mark) ? 0.12 : opacity, flash);
       }
     } else {
+      // The first bar, with the hits that the busyness adds to any of them
+      const written = this.loops[0].filter(({ bar, busyness }) => bar === 0 && busyness <= 0);
+      for (const hit of written)
+        this.drawHit(hit, hit.busyness <= this.busyness ? 0.6 : 0.12);
+
+      const added = [];
       for (const hit of this.loops[0]) {
-        const isAdded = hit.busyness > 0;
-        const plays = hit.busyness <= this.busyness;
-        if (hit.bar === 0 && (plays || !isAdded))
-          this.drawHit(hit, plays ? (isAdded ? 0.9 : 0.6) : 0.12, 0, isAdded);
+        const isAdded = hit.busyness > 0 && hit.busyness <= this.busyness;
+        if (isAdded && ![...written, ...added].some((other) => this.isSamePlace(hit, other)))
+          added.push(hit);
       }
+      for (const hit of added)
+        this.drawHit(hit, 0.9, 0, true);
     }
 
     this.drawNames();
@@ -307,7 +315,7 @@ export class Dial {
   // The fills have their own hits, in between
   accentOf(hit) {
     const similar = this.loops[this.part]?.filter((other) => this.isSamePlace(hit, other)) ?? [];
-    const difference = ({ velocity }) => Math.abs(velocity - hit.velocity);
+    const difference = ({ velocity, accent }) => Math.abs(played(velocity, accent, this.intensity) - hit.velocity);
     return similar.sort((a, b) => difference(a) - difference(b))[0]?.accent ?? 0.5;
   }
 
@@ -330,7 +338,7 @@ export class Dial {
   }
 
   // A hollow hit is about to come, or is added to the beat while it is stopped
-  drawHit(hit, opacity, flash, isHollow = false) {
+  drawHit(hit, opacity, flash = 0, isHollow = false) {
     const { note, position } = hit;
     const ring = ringOfNote.get(note);
     if (!ring)
