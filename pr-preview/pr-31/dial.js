@@ -18,15 +18,14 @@ const RINGS = [
 const NAMES_LEFT = 0.06; // Where the names of the drums start, just after the first beat
 const ringOfNote = new Map(RINGS.flatMap((ring) => ring.notes.map((note) => [note, ring])));
 
-// What the intensity does to a velocity, as applyIntensity() in src/VariedBeat.cpp
-const loudness = (accent, intensity) => 1 - intensity * (0.04 + 0.6 * accent ** 1.5);
-const softness = (accent, intensity) => 1 + intensity * (0.25 + 0.2 * accent);
-const played = (velocity, accent, intensity) => (intensity > 0
-  ? velocity ** loudness(accent, intensity)
-  : velocity * softness(accent, intensity));
-const written = (velocity, accent, intensity) => (intensity > 0
-  ? velocity ** (1 / loudness(accent, intensity))
-  : velocity / softness(accent, intensity));
+// The velocity of a hit of the loops, as VariedNote::variation() in src/VariedBeat.cpp, but
+// without what changes from one time to the next in a loose beat
+function velocityWith({ intensity, tightness }, { velocity, tightVelocity, accent }) {
+  const even = velocity + Math.max(0, tightness) * (tightVelocity - velocity);
+  return intensity > 0
+    ? even ** (1 - intensity * (0.04 + 0.6 * accent ** 1.5))
+    : even * (1 + intensity * (0.25 + 0.2 * accent));
+}
 
 const SAME_PLACE = 0.12; // In beats
 const HOLLOW = 0.006;
@@ -39,10 +38,10 @@ export class Dial {
     this.marks = [];
     this.loops = [[]];
     this.part = 0;
-    this.busyness = 0;
-    this.intensity = 0;
+    this.feel = { busyness: 0, intensity: 0, tightness: 0 };
+    this.tempo = 120;
     this.looping = false;
-    this.changeTime = -Infinity; // Of the busyness
+    this.changeTime = -Infinity; // Of which hits play
     this.beats = 4;
     this.divisions = 4;
     this.barDuration = 2;
@@ -76,8 +75,7 @@ export class Dial {
    * Show what a bar of the beat looks like, until it plays.
    *
    * @param {[number, number]} signature
-   * @param {[number, number, number, number, number][][]} loops the hits of each part:
-   * position, note, velocity, busyness from which it plays, and accent
+   * @param {number[][][]} loops the hits of each part, as engine_describe_loops() lists them
    */
   setBeat([beats, unit], loops) {
     if (beats !== this.beats)
@@ -87,8 +85,16 @@ export class Dial {
     this.divisions = Math.max(1, 16 / unit); // Up to the sixteenths
     this.part = 0;
     this.loops = loops.map((loop) => {
-      const hits = loop.map(([position, note, velocity, busyness, accent]) => ({
-        note, velocity, busyness, accent, intensity: 0, position: position % beats, bar: Math.floor(position / beats),
+      const hits = loop.map(([position, note, velocity, busyness, fastestTempo, accent, tightVelocity, looseShift]) => ({
+        position: position % beats,
+        bar: Math.floor(position / beats),
+        note,
+        velocity,
+        busyness,
+        fastestTempo: fastestTempo ?? Infinity,
+        accent,
+        tightVelocity,
+        looseShift,
       }));
       hits.bars = 1 + Math.max(0, ...hits.map(({ bar }) => bar));
       return hits;
@@ -97,22 +103,35 @@ export class Dial {
   }
 
   /**
-   * Show right away what changes in the hits: their sizes, and the ones that come or go.
+   * Show right away what changes in the hits: their sizes, how far they can move, and the
+   * ones that come or go.
    *
-   * @param {number} busyness from -1 to 1
-   * @param {number} intensity from -1 to 1
+   * @param {{ busyness: number, intensity: number, tightness: number }} feel from -1 to 1
    */
-  setFeel(busyness, intensity) {
-    if (busyness !== this.busyness)
+  setFeel(feel) {
+    if (feel.busyness !== this.feel.busyness)
       this.changeTime = performance.now() / 1000;
 
-    this.busyness = busyness;
-    this.intensity = intensity;
+    this.feel = feel;
     this.redraw();
   }
 
-  setBarDuration(seconds) {
-    this.barDuration = seconds;
+  /**
+   * @param {number} bpm
+   * @param {number} barDuration in seconds
+   */
+  setTempo(bpm, barDuration) {
+    if (bpm !== this.tempo)
+      this.changeTime = performance.now() / 1000;
+
+    this.tempo = bpm;
+    this.barDuration = barDuration;
+    this.redraw();
+  }
+
+  // As VariedNote::plays() in src/VariedBeat.h
+  plays({ busyness, fastestTempo }) {
+    return busyness <= this.feel.busyness && this.tempo <= fastestTempo;
   }
 
   setState({ position, sequencePosition, part, hits, playing, looping }) {
@@ -124,7 +143,7 @@ export class Dial {
     this.playing = playing;
     this.looping = looping;
     for (const hit of hits)
-      this.marks.push({ ...hit, time: now, intensity: this.intensity, accent: this.accentOf(hit) });
+      this.marks.push({ ...hit, time: now, feel: this.feel, origin: this.originOf(hit) });
 
     this.redraw();
   }
@@ -169,7 +188,7 @@ export class Dial {
     // The marks last until the hand comes back
     this.marks = this.marks.filter(({ time }) => now - time < this.barDuration);
     if (this.playing || this.marks.length > 0) {
-      // Until the hand has been everywhere since the busyness changed
+      // Until the hand has been everywhere since the change
       const changes = this.looping && now - this.changeTime < this.barDuration
         ? this.changesFrom(this.sequencePosition + elapsed)
         : { coming: [], leaving: new Set() };
@@ -187,11 +206,11 @@ export class Dial {
       // The first bar, with the hits that the busyness adds to any of them
       const written = this.loops[0].filter(({ bar, busyness }) => bar === 0 && busyness <= 0);
       for (const hit of written)
-        this.drawHit(hit, hit.busyness <= this.busyness ? 0.6 : 0.12);
+        this.drawHit(hit, this.plays(hit) ? 0.6 : 0.12);
 
       const added = [];
       for (const hit of this.loops[0]) {
-        const isAdded = hit.busyness > 0 && hit.busyness <= this.busyness;
+        const isAdded = hit.busyness > 0 && this.plays(hit);
         if (isAdded && ![...written, ...added].some((other) => this.isSamePlace(hit, other)))
           added.push(hit);
       }
@@ -312,20 +331,21 @@ export class Dial {
     return a.note === b.note && Math.min(distance, this.beats - distance) < SAME_PLACE;
   }
 
-  // The fills have their own hits, in between
-  accentOf(hit) {
+  // The hit of the loop that was just played. The fills have their own hits, in between.
+  originOf(hit) {
     const similar = this.loops[this.part]?.filter((other) => this.isSamePlace(hit, other)) ?? [];
-    const difference = ({ velocity, accent }) => Math.abs(played(velocity, accent, this.intensity) - hit.velocity);
-    return similar.sort((a, b) => difference(a) - difference(b))[0]?.accent ?? 0.5;
+    const difference = (other) => Math.abs(velocityWith(this.feel, other) - hit.velocity);
+    return similar.sort((a, b) => difference(a) - difference(b))[0]
+      ?? { ...hit, accent: 0.5, tightVelocity: hit.velocity, looseShift: 0 };
   }
 
-  // What the busyness changes the next time that the hand goes over each place
+  // What the busyness or the tempo changes the next time that the hand goes over each place
   changesFrom(sequencePosition) {
     const loop = this.loops[this.part] ?? [];
     const bar = Math.floor(sequencePosition / this.beats);
     const hand = sequencePosition - bar * this.beats;
     const next = loop.filter((hit) => hit.bar === (hit.position > hand ? bar : bar + 1) % loop.bars);
-    const [coming, silent] = [next.filter(({ busyness }) => busyness <= this.busyness), next.filter(({ busyness }) => busyness > this.busyness)];
+    const [coming, silent] = [next.filter((hit) => this.plays(hit)), next.filter((hit) => !this.plays(hit))];
     const isIn = (hits, hit) => hits.some((other) => this.isSamePlace(hit, other));
     return {
       coming: coming.filter((hit) => !isIn(this.marks, hit)),
@@ -333,8 +353,30 @@ export class Dial {
     };
   }
 
-  velocityOf({ velocity, accent, intensity }) {
-    return intensity === this.intensity ? velocity : played(written(velocity, accent, intensity), accent, this.intensity);
+  // A mark was played with the feel of that time
+  velocityOf({ velocity, origin, feel }) {
+    return velocity * velocityWith(this.feel, origin) / velocityWith(feel, origin);
+  }
+
+  // Where a hit can be when the beat is loose. The ones on the first beat never come early,
+  // also when they are written just ahead of it.
+  drawReach(ring, { position, looseShift }, width) {
+    const reach = -this.feel.tightness * looseShift;
+    if (reach <= 0)
+      return;
+
+    const barStart = position > this.beats - SAME_PLACE ? position : 0;
+    const { context } = this;
+    const angleOf = (place) => place / this.beats * TURN - TURN / 4;
+    context.save();
+    context.globalAlpha *= 0.4;
+    context.strokeStyle = this.colors[ring.name];
+    context.lineWidth = width;
+    context.lineCap = 'round';
+    context.beginPath();
+    context.arc(0, 0, ring.radius, angleOf(Math.max(barStart, position - reach)), angleOf(position + reach));
+    context.stroke();
+    context.restore();
   }
 
   // A hollow hit is about to come, or is added to the beat while it is stopped
@@ -347,12 +389,14 @@ export class Dial {
     const { context } = this;
     const place = position / this.beats * TURN;
     const angle = place - TURN / 4;
-    const size = 0.008 + 0.032 * this.velocityOf(hit) + 0.02 * flash;
+    const velocity = hit.origin ? this.velocityOf(hit) : velocityWith(this.feel, hit);
+    const size = 0.008 + 0.032 * velocity + 0.02 * flash;
     // Very faint behind a name
     const { start, end } = this.names.get(ring);
     const margin = size / ring.radius;
     const covered = place > start - margin && place < end + margin;
     context.globalAlpha = covered ? opacity * (1 - 0.8 * this.namesOpacity) : opacity;
+    this.drawReach(ring, hit.origin ?? hit, size);
     context.fillStyle = this.colors[ring.name];
     context.beginPath();
     context.arc(ring.radius * Math.cos(angle), ring.radius * Math.sin(angle), size, 0, TURN);

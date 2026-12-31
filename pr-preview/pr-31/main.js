@@ -237,7 +237,7 @@ function setTempo(bpm) {
   $('bpm').parentElement.dataset.value = bpm;
   // The tempo is in quarters
   const [beats, unit] = beat.signature;
-  dial.setBarDuration(beats * (4 / unit) * 60 / bpm);
+  dial.setTempo(bpm, beats * (4 / unit) * 60 / bpm);
   const own = Math.round(beat.bpm);
   $('reset-tempo').classList.toggle('unused', chosenTempo === null);
   $('reset-tempo').title = `Back to the tempo of the beat, ${own}`;
@@ -652,7 +652,7 @@ function setFeel(values) {
     showFeel(id, value);
 
   const changed = FEEL.some((name) => $(name).valueAsNumber !== 0);
-  dial.setFeel($('busyness').valueAsNumber, $('intensity').valueAsNumber);
+  dial.setFeel(Object.fromEntries(FEEL.map((name) => [name, $(name).valueAsNumber])));
   $('reset-feel').disabled = !changed;
   $('open-feel').classList.toggle('changed', changed); // To tell it with the sliders hidden
   $('open-feel').setAttribute('aria-label', changed ? 'Change the feel, not as written' : 'Change the feel');
