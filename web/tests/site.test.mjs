@@ -422,11 +422,29 @@ test('taps the tempo, with a key and with MIDI', () => open(async (page) => {
   assert.equal(await bpm([30000, 30750, 31500]), '80');
   await page.locator('#midi').getByRole('button', { name: 'Close' }).click();
 
-  // Along with the six numbers of the dial, which are eighths
+  // Tap counts 1 and 4 of a 6/8 bar
   await page.getByRole('button', { name: 'Rock Ballad' }).click();
   await page.locator('#beat-name', { hasText: 'Rock Ballad' }).waitFor();
-  const eighth = 60000 / 70 / 2;
-  assert.equal(await bpm([0, 1, 2, 3, 4, 5].map((beat) => 50000 + beat * eighth), 'KeyT'), '70');
+  assert.equal(await page.locator('#tap').getAttribute('title'), 'Tap every third count starting on 1');
+  const dottedQuarter = 60000 / 70 * 1.5;
+  assert.equal(await bpm([0, 1, 2, 3, 4, 5].map((beat) => 50000 + beat * dottedQuarter), 'KeyT'), '70');
+  assert.equal(await bpm([62000, 66500]), '20');
+  assert.equal(await bpm([71001, 73251]), '40');
+
+  // A live change keeps the tempo, but the first quarter-note tap starts a new window.
+  assert.equal(await bpm([80000, 80500], 'KeyT'), '180');
+  await page.locator('#main').click();
+  await status(page, 'Playing');
+  await page.getByRole('button', { name: 'Jazz Waltz' }).click();
+  await page.locator('#beat-name', { hasText: 'Jazz Waltz' }).waitFor();
+  assert.equal(await page.locator('#tap').getAttribute('title'), 'Tap once per number on the dial');
+  assert.equal(await bpm([81000], 'KeyT'), '180');
+  assert.equal(await bpm([81500], 'KeyT'), '120');
+
+  // Slow Blues has four dotted-quarter pulses per 12/8 bar.
+  await page.getByRole('button', { name: 'Slow Blues' }).click();
+  await page.locator('#beat-name', { hasText: 'Slow Blues' }).waitFor();
+  assert.equal(await bpm([82000, 83000, 84000, 85000]), '90');
 }));
 
 test('changes the beat on the next bar line', () => open(async (page) => {

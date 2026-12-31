@@ -260,6 +260,7 @@ private struct Tempo: View {
     @GestureState private var adjustment: TempoDrag?
 
     var body: some View {
+        let quarters = TapTempo.quartersPerTap(numerator: session.numerator, denominator: session.denominator)
         HStack(spacing: large && !narrow ? 6 : 2) {
             HStack(spacing: 0) {
                 step(-1)
@@ -274,7 +275,7 @@ private struct Tempo: View {
             reset.frame(maxWidth: separateStop ? .infinity : nil, alignment: .leading)
             Button("Tap") { session.tap() }.buttonStyle(Outline(inset: narrow ? 6 : 10, minHeight: 46))
                 .frame(minWidth: narrow ? 44 : 54)
-                .accessibilityHint("Tap once per number on the dial")
+                .accessibilityHint(quarters == 1.5 ? "Tap every third count starting on 1" : "Tap once per number on the dial")
             if !separateStop {
                 Spacer(minLength: 0)
                 StopButton(session: session, inset: narrow ? 6 : 10)

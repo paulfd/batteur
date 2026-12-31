@@ -54,14 +54,25 @@ func beatTitle(_ name: String) -> String {
 
 struct TapTempo {
     private var times: [TimeInterval] = []
+    private var lastQuarters: Double?
 
-    // Each tap advances one numbered tick. The engine always takes quarter notes.
-    mutating func record(_ time: TimeInterval, denominator: Int) -> Double? {
-        if let last = times.last, time - last > 2 || time <= last { times.removeAll() }
+    static func quartersPerTap(numerator: Int, denominator: Int) -> Double {
+        denominator == 8 && numerator >= 6 && numerator.isMultiple(of: 3) ? 1.5 : 4 / Double(denominator)
+    }
+
+    mutating func record(_ time: TimeInterval, numerator: Int, denominator: Int) -> Double? {
+        guard denominator > 0 else { return nil }
+        let quarters = Self.quartersPerTap(numerator: numerator, denominator: denominator)
+        // Allow dotted-quarter taps down to 20 BPM.
+        let timeout = quarters == 1.5 ? 4.5 : 2
+        if let last = times.last, quarters != lastQuarters || time - last > timeout || time <= last {
+            times.removeAll()
+        }
+        lastQuarters = quarters
         times.append(time)
         if times.count > 5 { times.removeFirst() }
-        guard times.count > 1, denominator > 0 else { return nil }
-        let bpm = 240 * Double(times.count - 1) / ((time - times[0]) * Double(denominator))
+        guard times.count > 1 else { return nil }
+        let bpm = 60 * Double(times.count - 1) / (time - times[0]) * quarters
         return min(300, max(20, bpm.rounded()))
     }
 }

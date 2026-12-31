@@ -151,9 +151,11 @@ for a specific distribution channel.
   The tempo selector, reset arrow and **Tap** are on the left. **Stop** is
   on the right. Drag the BPM number right or up to speed up and left or down to slow down.
   A short tap opens numeric entry. The − and + buttons adjust by one BPM.
-  Tap **Tap** once per number on the dial.
-  In 6/8 each tap is an eighth note. The reset arrow appears when you change
-  the tempo and restores the original value.
+  In compound meters such as 6/8, 9/8 and 12/8, press **Tap** every third
+  eighth note starting on 1. Tap on 1 and 4 in 6/8, or 1, 4, 7 and 10 in 12/8.
+  In other meters, including 3/8, tap once per number on the dial.
+  BPM always counts quarter notes. The reset arrow
+  appears when you change the tempo and restores the original value.
 - With a keyboard, use Space for the main switch, A for Accent, B for Break,
   T for tempo and Escape to stop.
 - On iPhone and in narrow iPad windows, **Audio & MIDI** opens with the drum

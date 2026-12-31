@@ -89,10 +89,10 @@ public:
     void disableHostSync() noexcept;
     void triggerActionRt(plugin::Action action) noexcept { core_->triggerAction(action); }
     void setTempoRt(float bpm) noexcept { applyClapParam(kParamTempo, static_cast<double>(bpm)); }
-    int activeBeatTimeDenomRt() const noexcept
+    TimeSignature activeBeatSignatureRt() const noexcept
     {
         const auto* info = core_->activeBeatInfo();
-        return (info && info->timeDenom > 0) ? info->timeDenom : 4;
+        return info ? TimeSignature { info->timeNum, info->timeDenom } : TimeSignature { 4, 4 };
     }
 
 private:

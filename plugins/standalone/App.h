@@ -45,7 +45,7 @@ public:
     MidiMapper& midiMapper() noexcept { return mapper_; }
 
     /// Inject a raw MIDI message (for tests and hardware MIDI).
-    void injectMidi(uint8_t status, uint8_t data1, uint8_t data2);
+    void injectMidi(uint8_t status, uint8_t data1, uint8_t data2, MidiMessage::Clock::time_point time = MidiMessage::Clock::now());
 
     std::function<void(const Settings&)> onSettingsChanged;
 

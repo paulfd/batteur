@@ -6,9 +6,12 @@ the audio thread, so that the notes fall at the right sample. The page plays the
 [bundled beats](../beats) on the [AVL Drumkits Balanced](site/kits/README.md).
 
 The main switch follows the same gestures as the one of the LV2 plug-in, and the accent switch plays the
-accent of the part. The tempo follows the last taps on the tap button, one per number of the dial. A MIDI pedal or keyboard can press
-all of them, in the browsers with [Web MIDI](https://caniuse.com/midi). "Learn" maps the next note or controller
-to one of them.
+accent of the part. In compound meters such as 6/8, 9/8 and 12/8, press **Tap** every third eighth note
+starting on 1. Tap on 1 and 4 for Rock Ballad, or 1, 4, 7 and 10 for Slow Blues. In other meters, including
+3/8, tap once per number on the dial. BPM always counts quarter notes.
+
+In browsers with [Web MIDI](https://caniuse.com/midi), you can use a MIDI
+pedal or keyboard for these controls. "Learn" maps the next note or controller to the selected control.
 
 A beat that is chosen while another one plays starts on the next bar line, without its intro. "Stop" and Escape silence the page
 at once. The address holds the beat, such as `?beat=Jazz+Waltz`.

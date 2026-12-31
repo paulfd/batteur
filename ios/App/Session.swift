@@ -393,7 +393,7 @@ struct SwitchFeedback: Equatable {
         btTempo(player.handle, 0)
     }
     func tap() {
-        if let bpm = taps.record(ProcessInfo.processInfo.systemUptime, denominator: denominator) {
+        if let bpm = taps.record(ProcessInfo.processInfo.systemUptime, numerator: numerator, denominator: denominator) {
             setTempo(bpm)
         }
     }
@@ -437,7 +437,7 @@ struct SwitchFeedback: Equatable {
             if !id.isEmpty && beats.contains(where: { $0.id == nextID }) {
                 UserDefaults.standard.set(nextID, forKey: "beat")
             }
-            if state == 0 || denominator != Int(s.denominator) { taps = TapTempo() }
+            if state == 0 { taps = TapTempo() }
             id = nextID
             title = beatTitle(String(cString: s.name))
             credit = [String(cString: s.author), String(cString: s.license)]
