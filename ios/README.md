@@ -158,9 +158,11 @@ for a specific distribution channel.
 - The tempo selector, reset arrow and **Tap** are on the left. **Stop** is
   on the right. Drag the BPM number right or up to speed up and left or down to slow down.
   A short tap opens numeric entry. The − and + buttons adjust by one BPM.
-  Tap **Tap** once per number on the dial.
-  In 6/8 each tap is an eighth note. The reset arrow appears when you change
-  the tempo and restores the original value.
+  In compound meters such as 6/8, 9/8 and 12/8, press **Tap** every third
+  eighth note starting on 1. Tap on 1 and 4 in 6/8, or 1, 4, 7 and 10 in 12/8.
+  In other meters, including 3/8, tap once per number on the dial.
+  BPM always counts quarter notes. The reset arrow
+  appears when you change the tempo and restores the original value.
 - With a keyboard, use Space for the main switch, A for Accent, B for Break,
   T for tempo and Escape to stop.
 - On iPhone and in narrow iPad windows, **Audio & MIDI** opens with the drum
@@ -182,13 +184,18 @@ for a specific distribution channel.
   kit and use **Remove Imported Kit**. The originals stay in Files.
 - In **Audio & MIDI**, tap the route picker beside the current audio output
   to choose speakers or headphones. Select the MIDI input and output here too.
-  Open **MIDI assignments**, select **Learn** and press a key or controller to assign it.
+  Scroll down to **MIDI assignments**, tap **Learn** beside an action, then
+  press a key or pedal. If Input is Off, select a source above while Learn
+  is active. Tap **Cancel** to keep the previous assignment.
   The app remembers the mapping and channel. Use a momentary pedal for holds.
   For Bluetooth MIDI, put the peripheral in
   pairing mode, tap **Pair Bluetooth MIDI**, connect, dismiss the browser
   and select the input or output. Input accepts notes on all channels.
-  By default CC64 and note 12 act as the main switch. Notes 13–20 trigger start, start
-  without intro, fill, break, next part, accent, ending and immediate stop.
+  CC64 defaults to the main switch. MIDI note numbers have built-in shortcuts
+  unless you assign that note on the incoming channel. Clearing the assignment
+  restores the shortcut. Note 12 operates the main switch, 13 starts playback,
+  14 starts without an intro, 15 triggers a fill, 16 triggers a break, 17 moves
+  to the next part, 18 plays an accent, 19 starts the ending and 20 stops immediately.
   Other notes play the local kit. Generated MIDI goes to the chosen destination
   on channel 10 alongside local audio.
 - For Bluetooth audio, pair headphones or a speaker in iOS Settings, then select

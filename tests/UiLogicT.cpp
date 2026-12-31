@@ -182,21 +182,49 @@ TEST_CASE("The playing dial shows the hits that are about to come or leave", "[u
 TEST_CASE("TapTempo matches web site.test.mjs timings including 6/8", "[ui][tap]")
 {
     TapTempo tap;
-    REQUIRE(tap.tap(1000.0, 4) == 0);
-    REQUIRE(tap.tap(1600.0, 4) == 100);
-    REQUIRE(tap.tap(2210.0, 4) == 99); // average of 1000..2210
-    REQUIRE(tap.tap(2800.0, 4) == 100);
-    REQUIRE(tap.tap(9000.0, 4) == 0); // > 2000ms resets window
-    REQUIRE(tap.tap(9400.0, 4) == 150);
-    REQUIRE(tap.tap(9410.0, 4) == 293);
+    REQUIRE(tap.tap(1000.0, 4, 4) == 0);
+    REQUIRE(tap.tap(1600.0, 4, 4) == 100);
+    REQUIRE(tap.tap(2210.0, 4, 4) == 99); // average of 1000..2210
+    REQUIRE(tap.tap(2800.0, 4, 4) == 100);
+    REQUIRE(tap.tap(9000.0, 4, 4) == 0); // > 2000ms resets window
+    REQUIRE(tap.tap(9400.0, 4, 4) == 150);
+    REQUIRE(tap.tap(9410.0, 4, 4) == 293);
 
     tap.reset();
-    const double eighth = 60000.0 / 70.0 / 2.0;
+    const double dottedQuarter = 60000.0 / 70.0 * 1.5;
     int last = 0;
     for (int i = 0; i < 6; ++i)
-        last = tap.tap(50000.0 + i * eighth, 8);
+        last = tap.tap(50000.0 + i * dottedQuarter, 6, 8);
 
     REQUIRE(last == 70);
+}
+
+TEST_CASE("Compound eighth-note meters share the dotted-quarter pulse", "[ui][tap]")
+{
+    TapTempo tap;
+    REQUIRE(tap.tap(0.0, 6, 8) == 0);
+    REQUIRE(tap.tap(1000.0, 9, 8) == 90);
+    REQUIRE(tap.tap(2000.0, 12, 8) == 90);
+    REQUIRE(tap.tap(3000.0, 15, 8) == 90);
+    REQUIRE(tap.tap(3500.0, 7, 8) == 0);
+    REQUIRE(tap.tap(4000.0, 7, 8) == 60);
+}
+
+TEST_CASE("TapTempo accepts slow dotted quarters and forgets taps from a different pulse", "[ui][tap]")
+{
+    TapTempo tap;
+    REQUIRE(tap.tap(0.0, 6, 8) == 0);
+    REQUIRE(tap.tap(4500.0, 6, 8) == 20);
+    REQUIRE(tap.tap(9001.0, 6, 8) == 0);
+    REQUIRE(tap.tap(11251.0, 6, 8) == 40);
+
+    REQUIRE(tap.tap(11500.0, 3, 8) == 0);
+    REQUIRE(tap.tap(12000.0, 3, 8) == 60);
+    REQUIRE(tap.tap(12500.0, 6, 8) == 0);
+    REQUIRE(tap.tap(13250.0, 6, 8) == 120);
+    REQUIRE(tap.tap(13500.0, 4, 4) == 0);
+    REQUIRE(tap.tap(14000.0, 3, 4) == 120);
+    REQUIRE(tap.tap(16001.0, 4, 4) == 0);
 }
 
 TEST_CASE("GestureLogic formats titles, details, labels, counters, and main switch views", "[ui][gesture]")

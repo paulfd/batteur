@@ -280,9 +280,9 @@ void App::notifySettingsChanged()
         onSettingsChanged(settings_);
 }
 
-void App::injectMidi(uint8_t status, uint8_t data1, uint8_t data2)
+void App::injectMidi(uint8_t status, uint8_t data1, uint8_t data2, MidiMessage::Clock::time_point time)
 {
-    midiQueue_.push({ { status, data1, data2 }, MidiMessage::Clock::now() });
+    midiQueue_.push({ { status, data1, data2 }, time });
 }
 
 void App::prepareAudio(uint32_t sampleRate)
@@ -345,7 +345,8 @@ void App::drainMidiForAudio(uint32_t frames, std::vector<clap_event_midi>& outMi
                 case MidiMapper::Control::Tap:
                     if (trig.pressed) {
                         const double ms = std::chrono::duration<double, std::milli>(msg.time.time_since_epoch()).count();
-                        const int bpm = midiTapTempo_.tap(ms, plugin_->activeBeatTimeDenomRt());
+                        const auto signature = plugin_->activeBeatSignatureRt();
+                        const int bpm = midiTapTempo_.tap(ms, signature.num, signature.denom);
                         if (bpm > 0)
                             plugin_->setTempoRt(static_cast<float>(bpm));
                     }
