@@ -245,8 +245,10 @@ test('changes the feel of the beat', () => open(async (page) => {
   await reset.waitFor({ state: 'hidden' });
   assert.deepEqual(await feel(), [1, 0.01, 0]);
   await page.getByRole('button', { name: 'Change the feel, not as written' }).click();
+  const sent = await page.evaluate(() => window.feels.length);
   await reset.click();
   assert.deepEqual(await feel(), [0, 0, 0]);
+  assert.equal(await page.evaluate(() => window.feels.length), sent + 1);
   assert.ok(await reset.isDisabled());
 }, {}, (page) => page.addInitScript(() => {
   window.feels = [];
@@ -260,7 +262,7 @@ test('changes the feel of the beat', () => open(async (page) => {
 })));
 
 test('plays the hits that the sliders ask for', () => open(async (page) => {
-  const [hits] = JSON.parse(await read('loops/Motown Soul.json'));
+  const { loops: [hits] } = JSON.parse(await read('beats/index.json')).find(({ name }) => name === 'Motown Soul');
   // To a twelfth of a beat, as the same hit is a bit off from one bar to the other
   const name = ({ note, position }) => `${note} at ${Math.round(position * 12) % 48}/12`;
   // Where each hit of the first part is in the bar, up to some busyness
@@ -339,6 +341,17 @@ test('shows on the dial what the feel changes', () => open(async (page) => {
     await area(BLUE, 'busyness', 0);
   };
   await compare(0.9);
+
+  // The hits that the busyness adds to the second bar show too
+  const { loops: [hits] } = JSON.parse(await read('beats/index.json')).find(({ name }) => name === 'Rock');
+  const inSecondBar = Math.min(...hits.filter(([position, , , busyness]) => position >= 4 && busyness > 0).map((hit) => hit[3]));
+  const drawingAt = async (busyness) => {
+    await area(BLUE, 'busyness', busyness);
+    return page.evaluate(() => document.getElementById('dial').toDataURL());
+  };
+  const before = Math.floor(inSecondBar * 100) / 100;
+  assert.notEqual(await drawingAt(before), await drawingAt(before + 0.01));
+  await area(BLUE, 'busyness', 0);
 
   await page.locator('#main').click();
   await status(page, 'Playing');
