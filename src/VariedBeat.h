@@ -1,0 +1,67 @@
+#pragma once
+#include "BeatDescription.h"
+#include <optional>
+#include <vector>
+
+namespace batteur {
+
+/// What the player can change in a beat, from -1 to 1. At 0, it plays as written.
+struct Settings {
+    float busyness { 0.0f };
+    float intensity { 0.0f };
+    float tightness { 0.0f };
+};
+
+/// A note as written, or one that the busyness can add, and how it follows the settings
+struct VariedNote : Note {
+    /// It plays from this busyness up
+    float busyness { -1.0f };
+    /// How much a hard hitting drummer leans on it, from 0 for a ghost note to 1
+    float accent { 0.5f };
+    /// How far it goes when the beat is tight, in quarters, and the velocity it gets
+    double tightShift { 0.0 };
+    float tightVelocity { velocity };
+    /// How far it can go when the beat is loose, in quarters, and how much its velocity
+    /// can change
+    double looseShift { 0.0 };
+    float looseVelocity { 0.0f };
+    /// The first beat of a bar never comes early: the sequences follow each other there
+    bool canBeEarly { true };
+
+    /// No setting brings a note earlier than this, in quarters
+    static constexpr double mostEarly { 0.12 };
+
+    /// The note to play. A loose beat is not the same in each pass of a loop.
+    Note variation(const Settings& settings, unsigned pass = 0) const;
+};
+
+/// Sorted by timestamp as written, as a Sequence
+struct VariedSequence : std::vector<VariedNote> {
+    unsigned bars { 0 };
+
+    /// The notes to play, e.g. to show them. This is the written sequence at 0.
+    Sequence variation(const Settings& settings, unsigned pass = 0) const;
+};
+
+/**
+ * @brief A beat that can be played with any settings. All that depends on the beat is
+ * computed here, once: the variations are then cheap, and safe on the audio thread for
+ * a note.
+ */
+struct VariedBeat {
+    explicit VariedBeat(BeatDescription written);
+
+    struct Part {
+        VariedSequence loop;
+        std::vector<VariedSequence> fills;
+        std::optional<VariedSequence> transition;
+    };
+
+    BeatDescription written;
+    std::vector<Part> parts;
+    std::optional<VariedSequence> intro;
+    std::optional<VariedSequence> ending;
+    std::optional<VariedSequence> breakFill;
+};
+
+}

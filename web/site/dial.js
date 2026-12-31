@@ -18,7 +18,7 @@ const RINGS = [
 const NAMES_LEFT = 0.06; // Where the names of the drums start, just after the first beat
 const ringOfNote = new Map(RINGS.flatMap((ring) => ring.notes.map((note) => [note, ring])));
 
-// What the intensity does to a velocity, as applyIntensity() in src/Player.cpp
+// What the intensity does to a velocity, as applyIntensity() in src/VariedBeat.cpp
 const loudness = (accent, intensity) => 1 - intensity * (0.04 + 0.6 * accent ** 1.5);
 const softness = (accent, intensity) => 1 + intensity * (0.25 + 0.2 * accent);
 const played = (velocity, accent, intensity) => (intensity > 0

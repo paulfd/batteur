@@ -1,6 +1,6 @@
 #pragma once
 
-#include "BeatDescription.h"
+#include "VariedBeat.h"
 #include "Host.h"
 #include "Player.h"
 #include "RetireQueue.h"
@@ -113,7 +113,7 @@ private:
     };
 
     struct LoadResult {
-        std::shared_ptr<const BeatDescription> beat;
+        std::shared_ptr<const VariedBeat> beat;
         std::shared_ptr<const BeatInfo> info;
         BeatOrigin origin = BeatOrigin::None;
         std::string idOrPath;
@@ -125,7 +125,7 @@ private:
     };
 
     struct ReadyBeat {
-        std::shared_ptr<const BeatDescription> beat;
+        std::shared_ptr<const VariedBeat> beat;
         std::shared_ptr<const BeatInfo> info;
         uint32_t serial = 0;
         SwapMode mode = SwapMode::Immediate;

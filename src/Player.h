@@ -1,5 +1,5 @@
 #pragma once
-#include "BeatDescription.h"
+#include "VariedBeat.h"
 #include "atomic_queue/atomic_queue.h"
 #include <atomic>
 #include <functional>
@@ -12,8 +12,9 @@ using NoteCallback = std::function<void(int, uint8_t, float)>;
 class Player {
 public:
     Player();
-    bool loadBeatDescription(const BeatDescription& description);
-    const BeatDescription* getBeatDescription() { return currentBeat; }
+    /// The beat has to outlive its use by the player
+    bool loadBeat(const VariedBeat& beat);
+    const VariedBeat* getBeat() { return currentBeat; }
     double getTempo() { return 60.0 / secondsPerQuarter; }
     bool start();
     bool startWithoutIntro();
@@ -51,7 +52,6 @@ private:
         int delay;
         uint8_t number;
         float velocity;
-        int written; // The delay up to the hit as it is written
     };
 
     struct PlayedNote {
@@ -95,6 +95,8 @@ private:
         double startTime { 0.0 };
     };
     SequenceEntry nextSequenceEntry() const;
+    /// When the current sequence stops, if it is known already
+    double leavingTime() const;
     /// The bar line at the current position, or else the next one
     double upcomingBarLine() const;
     bool stoppingWithoutEnding() const;
@@ -104,9 +106,9 @@ private:
     bool playingMainLoop() const;
     /// Going to the next part without a transition or a fill in between
     bool leavingMainLoopState() const;
-    const BeatDescription* currentBeat { nullptr };
+    const VariedBeat* currentBeat { nullptr };
     double position { 0.0 };
-    std::vector<const Sequence*> queuedSequences;
+    std::vector<const VariedSequence*> queuedSequences;
     std::vector<NoteEvents> deferredNotes;
     NoteCallback noteCallback {};
     double secondsPerQuarter { 0.5 };
@@ -114,12 +116,8 @@ private:
     std::atomic<float> busyness { 0.0f };
     std::atomic<float> intensity { 0.0f };
     std::atomic<float> tightness { 0.0f };
-    // Until the end of the block in which a sequence starts halfway
-    bool joiningSequence { false };
-    float playedVelocity(const Note& note) const;
-    double playedTime(const Note& note) const;
-    /// Forget the notes looked at ahead of time that another sequence replaces
-    void dropNotesFrom(int delay);
+    /// The hits of the current sequence that came ahead of their written time, up to that time
+    std::vector<const VariedNote*> earlyHits;
     int fillIndex { 0 }; // The next one to play
     int playedFill { -1 }; // The last one asked for, or -1 for a break
     int partIndex { 0 };

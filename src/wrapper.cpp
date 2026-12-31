@@ -1,6 +1,7 @@
 #include "batteur.h"
-#include "BeatDescription.h"
 #include "Player.h"
+#include "VariedBeat.h"
+#include <utility>
 
 #ifdef __cplusplus
 extern "C" {
@@ -14,10 +15,10 @@ batteur_beat_t* batteur_load_beat(const char* filename)
     try {
         std::error_code ec;
         auto beat = batteur::BeatDescription::buildFromFile(filename, ec);
-        if (ec)
+        if (ec || !beat)
             return NULL;
 
-        return reinterpret_cast<batteur_beat_t*>(beat.release());
+        return reinterpret_cast<batteur_beat_t*>(new batteur::VariedBeat { std::move(*beat) });
     } catch (...) {
         return NULL;
     }
@@ -31,10 +32,10 @@ batteur_beat_t* batteur_load_beat_from_string(const char* filename, const char* 
     try {
         std::error_code ec;
         auto beat = batteur::BeatDescription::buildFromString(filename, string, ec);
-        if (ec)
+        if (ec || !beat)
             return NULL;
 
-        return reinterpret_cast<batteur_beat_t*>(beat.release());
+        return reinterpret_cast<batteur_beat_t*>(new batteur::VariedBeat { std::move(*beat) });
     } catch (...) {
         return NULL;
     }
@@ -42,7 +43,7 @@ batteur_beat_t* batteur_load_beat_from_string(const char* filename, const char* 
 
 void batteur_free_beat(batteur_beat_t* beat)
 {
-    delete reinterpret_cast<batteur::BeatDescription*>(beat);
+    delete reinterpret_cast<batteur::VariedBeat*>(beat);
 }
 
 const char* batteur_get_beat_name(batteur_beat_t* beat)
@@ -50,7 +51,7 @@ const char* batteur_get_beat_name(batteur_beat_t* beat)
     if (!beat)
         return {};
 
-    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    const auto* self = &reinterpret_cast<batteur::VariedBeat*>(beat)->written;
     return self->name.c_str();
 }
 
@@ -59,7 +60,7 @@ const char* batteur_get_beat_author(batteur_beat_t* beat)
     if (!beat)
         return {};
 
-    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    const auto* self = &reinterpret_cast<batteur::VariedBeat*>(beat)->written;
     return self->author.c_str();
 }
 
@@ -68,7 +69,7 @@ const char* batteur_get_beat_license(batteur_beat_t* beat)
     if (!beat)
         return {};
 
-    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    const auto* self = &reinterpret_cast<batteur::VariedBeat*>(beat)->written;
     return self->license.c_str();
 }
 
@@ -77,7 +78,7 @@ const char* batteur_get_beat_source(batteur_beat_t* beat)
     if (!beat)
         return {};
 
-    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    const auto* self = &reinterpret_cast<batteur::VariedBeat*>(beat)->written;
     return self->source.c_str();
 }
 
@@ -86,7 +87,7 @@ const char* batteur_get_beat_comment(batteur_beat_t* beat)
     if (!beat)
         return {};
 
-    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    const auto* self = &reinterpret_cast<batteur::VariedBeat*>(beat)->written;
     return self->comment.c_str();
 }
 
@@ -95,7 +96,7 @@ const char* batteur_get_part_name(batteur_beat_t* beat, int part_index)
     if (!beat)
         return {};
 
-    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    const auto* self = &reinterpret_cast<batteur::VariedBeat*>(beat)->written;
     const auto numParts = static_cast<int>(self->parts.size());
     if (part_index < 0 || part_index >= numParts)
         return {};
@@ -108,7 +109,7 @@ int batteur_get_total_parts(batteur_beat_t* beat)
     if (!beat)
         return 0;
 
-    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    const auto* self = &reinterpret_cast<batteur::VariedBeat*>(beat)->written;
     return static_cast<int>(self->parts.size());
 }
 
@@ -117,7 +118,7 @@ int batteur_get_total_fills(batteur_beat_t* beat, int part_index)
     if (!beat)
         return 0;
 
-    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    const auto* self = &reinterpret_cast<batteur::VariedBeat*>(beat)->written;
     const auto numParts = static_cast<int>(self->parts.size());
     if (part_index < 0 || part_index >= numParts)
         return 0;
@@ -125,16 +126,16 @@ int batteur_get_total_fills(batteur_beat_t* beat, int part_index)
     return static_cast<int>(self->parts[part_index].fills.size());
 }
 
-static const batteur::Sequence* loopOf(batteur_beat_t* beat, int part_index)
+static const batteur::VariedSequence* loopOf(batteur_beat_t* beat, int part_index)
 {
     if (!beat)
         return nullptr;
 
-    const auto& parts = reinterpret_cast<batteur::BeatDescription*>(beat)->parts;
+    const auto& parts = reinterpret_cast<batteur::VariedBeat*>(beat)->parts;
     if (part_index < 0 || part_index >= static_cast<int>(parts.size()))
         return nullptr;
 
-    return &parts[static_cast<size_t>(part_index)].variedLoop;
+    return &parts[static_cast<size_t>(part_index)].loop;
 }
 
 int batteur_get_total_loop_notes(batteur_beat_t* beat, int part_index)
@@ -159,7 +160,7 @@ bool batteur_get_part_accent(batteur_beat_t* beat, int part_index, uint8_t* numb
     if (!beat)
         return false;
 
-    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    const auto* self = &reinterpret_cast<batteur::VariedBeat*>(beat)->written;
     const auto numParts = static_cast<int>(self->parts.size());
     if (part_index < 0 || part_index >= numParts)
         return false;
@@ -182,7 +183,7 @@ int batteur_get_time_numerator(batteur_beat_t* beat)
     if (!beat)
         return 0;
 
-    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    const auto* self = &reinterpret_cast<batteur::VariedBeat*>(beat)->written;
     return self->signature.num;
 }
 
@@ -191,7 +192,7 @@ int batteur_get_time_denominator(batteur_beat_t* beat)
     if (!beat)
         return 0;
 
-    auto self = reinterpret_cast<batteur::BeatDescription*>(beat);
+    const auto* self = &reinterpret_cast<batteur::VariedBeat*>(beat)->written;
     return self->signature.denom;
 }
 
@@ -213,8 +214,7 @@ bool batteur_load(batteur_player_t* player, batteur_beat_t* beat)
         return false;
 
     auto self = reinterpret_cast<batteur::Player*>(player);
-    auto description = reinterpret_cast<batteur::BeatDescription*>(beat);    
-    return self->loadBeatDescription(*description);
+    return self->loadBeat(*reinterpret_cast<batteur::VariedBeat*>(beat));
 }
 
 void batteur_set_sample_rate(batteur_player_t* player, double sample_rate)
@@ -419,7 +419,7 @@ batteur_beat_t* batteur_get_current_beat(batteur_player_t* player)
         return NULL;
     
     auto self = reinterpret_cast<batteur::Player*>(player);
-    return (batteur_beat_t*)self->getBeatDescription();
+    return (batteur_beat_t*)self->getBeat();
 }
 
 batteur_status_t batteur_get_status(batteur_player_t* player)

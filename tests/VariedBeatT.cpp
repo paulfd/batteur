@@ -1,7 +1,7 @@
-// The busyness and the intensity of the player
-#include "BeatDescription.h"
+// The busyness, the intensity and the tightness
 #include "Performer.h"
 #include "Player.h"
+#include "VariedBeat.h"
 #include "batteur.h"
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <limits>
+#include <map>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -19,34 +21,35 @@ using batteur_render::perform;
 
 namespace {
 
-std::vector<std::unique_ptr<BeatDescription>> loadBundledBeats()
+std::vector<VariedBeat> loadBundledBeats()
 {
-    std::vector<std::unique_ptr<BeatDescription>> beats;
+    std::vector<VariedBeat> beats;
     for (const auto& entry : fs::directory_iterator("beats")) {
         if (entry.path().extension() != ".json")
             continue;
 
         std::error_code error;
-        beats.push_back(BeatDescription::buildFromFile(entry.path(), error));
-        REQUIRE( beats.back() );
+        const auto beat = BeatDescription::buildFromFile(entry.path(), error);
+        REQUIRE( beat );
+        beats.emplace_back(*beat);
     }
     return beats;
 }
 
-std::unique_ptr<BeatDescription> loadBeat(const std::string& notes, const std::string& more = {})
+VariedBeat loadBeat(const std::string& notes, const std::string& more = {})
 {
     std::error_code error;
     auto beat = BeatDescription::buildFromString("test.json",
         R"({ "name": "Test", "bpm": 100, )" + more + R"("parts": [ { "sequence": { "notes": [)" + notes + "] } } ] }", error);
     REQUIRE( beat );
-    return beat;
+    return VariedBeat { *beat };
 }
 
-int countHits(const Sequence& loop, float busyness, int number = -1)
+int countHits(const VariedSequence& loop, float busyness, int number = -1)
 {
-    return static_cast<int>(std::count_if(loop.begin(), loop.end(), [=](const Note& note) {
-        return note.busyness <= busyness && (number < 0 || note.number == number);
-    }));
+    const auto notes = loop.variation({ busyness });
+    return static_cast<int>(std::count_if(notes.begin(), notes.end(),
+        [=](const Note& note) { return number < 0 || note.number == number; }));
 }
 
 /// Velocities of the note-ons over some time
@@ -70,36 +73,46 @@ constexpr const char* rock =
 
 }
 
-TEST_CASE("[Variations] The bundled beats play as written with the knobs in the middle")
+TEST_CASE("[Variations] The bundled beats are as written with the sliders in the middle")
 {
-    for (const auto& beat : loadBundledBeats()) {
-        INFO(beat->name);
-        const auto varied = perform(*beat, {});
-        for (auto& part : beat->parts)
-            part.variedLoop.clear();
-
-        const auto written = perform(*beat, {});
-        REQUIRE( varied.notes.size() == written.notes.size() );
-        const bool same = std::equal(varied.notes.begin(), varied.notes.end(), written.notes.begin(),
-            [](const PerformedNote& lhs, const PerformedNote& rhs) {
-                return std::abs(lhs.time - rhs.time) <= 1 && lhs.number == rhs.number && lhs.velocity == rhs.velocity;
+    const auto isSame = [](const Sequence& written, const VariedSequence& varied) {
+        const auto notes = varied.variation({});
+        return notes.bars == written.bars && std::equal(notes.begin(), notes.end(), written.begin(), written.end(),
+            [](const Note& lhs, const Note& rhs) {
+                return lhs.timestamp == rhs.timestamp && lhs.duration == rhs.duration
+                    && lhs.number == rhs.number && lhs.velocity == rhs.velocity;
             });
-        CHECK( same );
+    };
+    for (const auto& beat : loadBundledBeats()) {
+        INFO(beat.written.name);
+        REQUIRE( beat.parts.size() == beat.written.parts.size() );
+        CHECK( beat.intro.has_value() == beat.written.intro.has_value() );
+        CHECK( beat.ending.has_value() == beat.written.ending.has_value() );
+        CHECK( (!beat.intro || isSame(*beat.written.intro, *beat.intro)) );
+        CHECK( (!beat.ending || isSame(*beat.written.ending, *beat.ending)) );
+        for (size_t i = 0; i < beat.parts.size(); ++i) {
+            const auto& written = beat.written.parts[i];
+            const auto& part = beat.parts[i];
+            CHECK( isSame(written.mainLoop, part.loop) );
+            CHECK( std::equal(written.fills.begin(), written.fills.end(), part.fills.begin(), part.fills.end(), isSame) );
+            CHECK( (!part.transition || isSame(*written.transition, *part.transition)) );
+        }
     }
 }
 
 TEST_CASE("[Variations] Each step of the busyness adds hits, within the length of the loop")
 {
     for (const auto& beat : loadBundledBeats()) {
-        for (const auto& part : beat->parts) {
-            INFO(beat->name << ", " << part.name);
-            const auto& loop = part.variedLoop;
-            CHECK( countHits(loop, 0.0f) == static_cast<int>(part.mainLoop.size()) );
+        for (size_t i = 0; i < beat.parts.size(); ++i) {
+            const auto& loop = beat.parts[i].loop;
+            const auto& written = beat.written.parts[i];
+            INFO(beat.written.name << ", " << written.name);
+            CHECK( countHits(loop, 0.0f) == static_cast<int>(written.mainLoop.size()) );
             CHECK( countHits(loop, -1.0f) > 0 );
             CHECK( countHits(loop, -1.0f) < countHits(loop, -0.5f) );
             CHECK( countHits(loop, 0.0f) < countHits(loop, 0.5f) );
             CHECK( countHits(loop, 0.5f) < countHits(loop, 1.0f) );
-            CHECK( barCount(loop, beat->quartersPerBar) == barCount(part.mainLoop, beat->quartersPerBar) );
+            CHECK( barCount(loop, beat.written.quartersPerBar) == barCount(written.mainLoop, beat.written.quartersPerBar) );
             CHECK( std::is_sorted(loop.begin(), loop.end(),
                 [](const Note& lhs, const Note& rhs) { return lhs.timestamp < rhs.timestamp; }) );
         }
@@ -109,13 +122,15 @@ TEST_CASE("[Variations] Each step of the busyness adds hits, within the length o
 TEST_CASE("[Variations] The busyness has many small steps")
 {
     for (const auto& beat : loadBundledBeats()) {
-        for (const auto& part : beat->parts) {
-            INFO(beat->name << ", " << part.name);
-            const auto bars = barCount(part.mainLoop, beat->quartersPerBar);
-            int previous = countHits(part.variedLoop, -1.0f);
+        for (size_t i = 0; i < beat.parts.size(); ++i) {
+            const auto& loop = beat.parts[i].loop;
+            const auto& written = beat.written.parts[i];
+            INFO(beat.written.name << ", " << written.name);
+            const auto bars = barCount(written.mainLoop, beat.written.quartersPerBar);
+            int previous = countHits(loop, -1.0f);
             int steps { 0 };
             for (int i = -99; i <= 100; ++i) {
-                const int count = countHits(part.variedLoop, static_cast<float>(i) / 100.0f);
+                const int count = countHits(loop, static_cast<float>(i) / 100.0f);
                 CHECK( count - previous <= bars );
                 steps += count > previous ? 1 : 0;
                 previous = count;
@@ -128,7 +143,7 @@ TEST_CASE("[Variations] The busyness has many small steps")
 TEST_CASE("[Variations] The pulse and the backbeat are left at the lowest busyness")
 {
     const auto beat = loadBeat(rock);
-    const auto& loop = beat->parts[0].variedLoop;
+    const auto& loop = beat.parts[0].loop;
     CHECK( countHits(loop, -1.0f, 36) == 2 );
     CHECK( countHits(loop, -1.0f, 38) == 2 );
     CHECK( countHits(loop, -1.0f, 42) == 4 );
@@ -147,15 +162,15 @@ TEST_CASE("[Variations] The pulse can be a train beat or a kick on all the beats
         train += comma + "[" + time + ", 0.1, 38, 0.2], [" + time + ".5, 0.1, 38, 0.8]";
         disco += comma + "[" + time + ", 0.1, 36, 0.8], [" + time + ".5, 0.1, 46, 0.6]";
     }
-    CHECK( countHits(loadBeat(train)->parts[0].variedLoop, -1.0f, 38) == 4 );
-    CHECK( countHits(loadBeat(disco)->parts[0].variedLoop, -1.0f) == 8 );
+    CHECK( countHits(loadBeat(train).parts[0].loop, -1.0f, 38) == 4 );
+    CHECK( countHits(loadBeat(disco).parts[0].loop, -1.0f) == 8 );
 }
 
 TEST_CASE("[Variations] Something is left of a beat without a pulse")
 {
     const auto beat = loadBeat("[0.25, 0.1, 62, 0.4], [0.75, 0.1, 63, 0.5], [1.25, 0.1, 62, 0.6], [1.75, 0.1, 63, 0.7],"
         "[2.25, 0.1, 62, 0.4], [2.75, 0.1, 63, 0.5], [3.25, 0.1, 62, 0.6], [3.75, 0.1, 63, 0.7]");
-    CHECK( countHits(beat->parts[0].variedLoop, -1.0f) >= 4 );
+    CHECK( countHits(beat.parts[0].loop, -1.0f) >= 4 );
 }
 
 TEST_CASE("[Variations] The added hits follow the swing of the beat")
@@ -168,7 +183,7 @@ TEST_CASE("[Variations] The added hits follow the swing of the beat")
     }
     const auto beat = loadBeat(shuffle);
     int kicks { 0 };
-    for (const auto& note : beat->parts[0].variedLoop) {
+    for (const auto& note : beat.parts[0].loop) {
         if (note.busyness <= 0.0f || note.number != 36)
             continue;
 
@@ -184,9 +199,10 @@ TEST_CASE("[Variations] Odd and compound signatures keep their length")
         INFO(signature);
         const auto beat = loadBeat("[0, 0.1, 36, 0.8], [0, 0.1, 42, 0.6], [0.1, 0.1, 38, 0.8], [0.2, 0.1, 42, 0.6]",
             "\"signature\": " + signature + ", ");
-        const auto& part = beat->parts[0];
-        CHECK( barCount(part.variedLoop, beat->quartersPerBar) == barCount(part.mainLoop, beat->quartersPerBar) );
-        CHECK( countHits(part.variedLoop, 0.0f) == 4 );
+        const auto& loop = beat.parts[0].loop;
+        const auto& written = beat.written.parts[0];
+        CHECK( barCount(loop, beat.written.quartersPerBar) == barCount(written.mainLoop, beat.written.quartersPerBar) );
+        CHECK( countHits(loop, 0.0f) == 4 );
     }
 }
 
@@ -194,7 +210,7 @@ TEST_CASE("[Variations] The knobs act while the beat plays")
 {
     const auto beat = loadBeat(rock);
     Player player;
-    REQUIRE( player.loadBeatDescription(*beat) );
+    REQUIRE( player.loadBeat(beat) );
     player.setTempo(120.0); // Two seconds per bar
     player.start();
     play(player, 0.01); // Away from the bar line
@@ -230,10 +246,10 @@ struct Hit {
 };
 
 /// The hits of each pass of a one-bar loop, from the second one on
-std::vector<std::vector<Hit>> playBars(const BeatDescription& beat, float tightness, float intensity, int bars)
+std::vector<std::vector<Hit>> playBars(const VariedBeat& beat, float tightness, float intensity, int bars)
 {
     Player player;
-    REQUIRE( player.loadBeatDescription(beat) );
+    REQUIRE( player.loadBeat(beat) );
     player.setTempo(120.0); // 24000 samples per quarter
     player.setTightness(tightness);
     player.setIntensity(intensity);
@@ -270,8 +286,8 @@ constexpr const char* played =
 TEST_CASE("[Variations] High intensity leans on the accents")
 {
     const auto beat = loadBeat(rock);
-    const auto written = playBars(*beat, 0.0f, 0.0f, 1)[0];
-    const auto hard = playBars(*beat, 0.0f, 1.0f, 1)[0];
+    const auto written = playBars(beat, 0.0f, 0.0f, 1)[0];
+    const auto hard = playBars(beat, 0.0f, 1.0f, 1)[0];
     REQUIRE( hard.size() == written.size() );
     float backbeat { 0.0f };
     float offbeatHat { 0.0f };
@@ -306,8 +322,8 @@ TEST_CASE("[Variations] A tight beat is on the grid, and the same in each bar")
         }
         return std::pair { worst, loudest - softest };
     };
-    const auto written = playBars(*beat, 0.0f, 0.0f, 2);
-    const auto tight = playBars(*beat, 1.0f, 0.0f, 2);
+    const auto written = playBars(beat, 0.0f, 0.0f, 2);
+    const auto tight = playBars(beat, 1.0f, 0.0f, 2);
     REQUIRE( tight[0].size() == 13 );
     REQUIRE( tight[1].size() == 13 );
     CHECK( spreadOf(written[0]).first > 0.025 );
@@ -323,7 +339,7 @@ TEST_CASE("[Variations] A loose beat changes in each bar around hits that stay i
 {
     const auto beat = loadBeat(rock);
     constexpr int bars { 32 };
-    const auto loose = playBars(*beat, -1.0f, 0.0f, bars);
+    const auto loose = playBars(beat, -1.0f, 0.0f, bars);
     double anchors { 0.0 };
     double hats { 0.0 };
     double hatMean { 0.0 };
@@ -349,28 +365,29 @@ TEST_CASE("[Variations] A loose beat changes in each bar around hits that stay i
 TEST_CASE("[Variations] No hit is lost or doubled when the beats are loose or tight")
 {
     for (const auto& beat : loadBundledBeats()) {
-        INFO(beat->name);
+        INFO(beat.written.name);
         PerformanceOptions options;
-        const auto count = perform(*beat, options).notes.size();
+        const auto count = perform(beat.written, options).notes.size();
         for (const float tightness : { -1.0f, -0.3f, 0.5f, 1.0f }) {
             options.tightness = tightness;
             INFO(tightness);
             // Two hits of a drum a few milliseconds apart around a change can merge or not
-            const auto difference = static_cast<int>(perform(*beat, options).notes.size()) - static_cast<int>(count);
+            const auto difference = static_cast<int>(perform(beat.written, options).notes.size()) - static_cast<int>(count);
             CHECK( std::abs(difference) <= 8 );
         }
     }
 }
 
-TEST_CASE("[Variations] A fill asked for right before a hit that was looked at replaces it")
+TEST_CASE("[Variations] A fill asked for right before a hit that could come early replaces it")
 {
     std::error_code error;
-    const auto beat = BeatDescription::buildFromString("test.json", R"({ "name": "Test", "bpm": 120, "parts": [ {
+    const auto written = BeatDescription::buildFromString("test.json", R"({ "name": "Test", "bpm": 120, "parts": [ {
         "sequence": { "notes": [[0, 0.1, 36, 0.8], [1, 0.1, 42, 0.6], [1.5, 0.1, 42, 0.6], [2, 0.1, 42, 0.6], [3, 0.1, 42, 0.6]] },
         "fills": [ { "bars": 1, "notes": [[0, 0.1, 45, 0.8], [1.5, 0.1, 45, 0.8], [2, 0.1, 45, 0.8], [3, 0.1, 45, 0.8]] } ] } ] })", error);
-    REQUIRE( beat );
+    REQUIRE( written );
+    const VariedBeat beat { *written };
     Player player;
-    REQUIRE( player.loadBeatDescription(*beat) );
+    REQUIRE( player.loadBeat(beat) );
     std::vector<int> numbers;
     player.setNoteCallback([&](int, uint8_t number, float velocity) {
         if (velocity > 0.0f)
@@ -386,6 +403,29 @@ TEST_CASE("[Variations] A fill asked for right before a hit that was looked at r
     player.fillIn();
     advance(1.0);
     CHECK( numbers == std::vector<int> { 36, 42, 45, 45 } );
+}
+
+TEST_CASE("[Variations] No hit is lost or doubled when the sliders move during the loop")
+{
+    const auto beat = loadBeat(played);
+    std::mt19937 random { 1 };
+    const auto position = [&] { return static_cast<float>(random() % 201) / 100.0f - 1.0f; };
+    Player player;
+    REQUIRE( player.loadBeat(beat) );
+    std::map<int, int> counts;
+    player.setNoteCallback([&](int, uint8_t number, float velocity) { counts[number] += velocity > 0.0f ? 1 : 0; });
+    player.start();
+    // 100 bars and a bit: the first hit of the last one is there
+    constexpr int bars { 100 };
+    const double samplesPerQuarter = 48000.0 * 60.0 / 100.0;
+    for (int now = 0; now < bars * 4 * samplesPerQuarter + 4800; now += 64) {
+        player.setTightness(position());
+        player.setIntensity(position());
+        player.tick(64);
+    }
+    CHECK( counts[36] == 2 * bars + 1 );
+    CHECK( counts[38] == 3 * bars );
+    CHECK( counts[42] == 8 * bars + 1 );
 }
 
 TEST_CASE("[Variations] The knobs stay within their range")
@@ -409,9 +449,9 @@ TEST_CASE("[Variations] The knobs stay within their range")
 
 TEST_CASE("[Variations] The hits of the loops can be listed")
 {
-    const auto beat = loadBeat(rock);
-    auto* handle = reinterpret_cast<batteur_beat_t*>(beat.get());
-    const auto& loop = beat->parts.front().variedLoop;
+    auto beat = loadBeat(rock);
+    auto* handle = reinterpret_cast<batteur_beat_t*>(&beat);
+    const auto& loop = beat.parts.front().loop;
     REQUIRE( batteur_get_total_loop_notes(handle, 0) == static_cast<int>(loop.size()) );
     int written { 0 };
     for (int i = 0; i < batteur_get_total_loop_notes(handle, 0); ++i) {
@@ -420,7 +460,7 @@ TEST_CASE("[Variations] The hits of the loops can be listed")
         CHECK( note.position == loop[static_cast<size_t>(i)].timestamp );
         written += note.busyness <= 0.0f;
     }
-    CHECK( written == static_cast<int>(beat->parts.front().mainLoop.size()) );
+    CHECK( written == static_cast<int>(beat.written.parts.front().mainLoop.size()) );
 
     batteur_loop_note_t note {};
     CHECK_FALSE( batteur_get_loop_note(handle, 0, -1, &note) );

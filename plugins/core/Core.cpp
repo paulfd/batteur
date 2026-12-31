@@ -287,7 +287,7 @@ void Core::handleAccentSwitch(bool pressed)
         if (active_ && active_->beat) {
             const int partIdx = player_.getPartIndex();
             if (partIdx >= 0 && partIdx < static_cast<int>(active_->beat->parts.size())) {
-                const auto& accent = active_->beat->parts[partIdx].accent;
+                const auto& accent = active_->beat->written.parts[partIdx].accent;
                 if (accent) {
                     note = accent->number;
                     velocity = accent->velocity;
@@ -512,7 +512,7 @@ Core::LoadResult Core::executeLoad(const LoadRequest& request) const
         }
 
         result.info = buildBeatInfo(*parsed, request.origin, request.idOrPath);
-        result.beat = std::shared_ptr<const BeatDescription>(std::move(parsed));
+        result.beat = std::make_shared<const VariedBeat>(std::move(*parsed));
     } catch (const std::exception& e) {
         result.failed = true;
         result.error = e.what();
@@ -697,7 +697,7 @@ bool Core::installBeat(ReadyBeat* incoming, bool scheduleRetire, bool startWitho
         retireBeat(old, scheduleRetire);
 
     flushActiveNotes();
-    if (active_->beat && player_.loadBeatDescription(*active_->beat)) {
+    if (active_->beat && player_.loadBeat(*active_->beat)) {
         if (active_->adoptBeatTempo && active_->info && !tempoSync_) {
             const float beatBpm = beatTempo(*active_->info);
             if (wasStopped) {

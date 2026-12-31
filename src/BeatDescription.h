@@ -1,4 +1,6 @@
 #pragma once
+#include <algorithm>
+#include <cmath>
 #include <vector>
 #include <string>
 #include <fstream>
@@ -12,30 +14,11 @@ namespace batteur {
 
 struct Note {
     Note(double timestamp, double duration, uint8_t number, float velocity)
-    : timestamp(timestamp), duration(duration), number(number), velocity(velocity), evenVelocity(velocity) {}
+    : timestamp(timestamp), duration(duration), number(number), velocity(velocity) {}
     double timestamp;
     double duration;
     uint8_t number;
     float velocity;
-
-    // What the settings of the player do to the note. These are prepared when the beat
-    // loads, see prepareVariations().
-
-    /// Only played from this busyness up, see Part::variedLoop
-    float busyness { -1.0f };
-    /// How much a hard hitting drummer leans on it, from 0 for a ghost note to 1
-    float accent { 0.5f };
-    /// Its velocity when the beat is tight
-    float evenVelocity;
-    /// How far it moves when the beat is tight, in quarters
-    double correction { 0.0 };
-    /// How far it can move when the beat is loose, in seconds
-    double timingScatter { 0.0 };
-    /// How much its velocity can change when the beat is loose
-    float velocityScatter { 0.0f };
-    /// How early the player has to look at it to move it ahead, in quarters. A note never
-    /// comes before the previous one once its lead is taken out.
-    double lead { 0.0 };
 };
 
 /**
@@ -48,7 +31,18 @@ struct Sequence : std::vector<Note> {
     unsigned bars { 0 };
 };
 
-double barCount(const Sequence& sequence, double quartersPerBar);
+/// For a Sequence or a VariedSequence
+template <class T>
+double barCount(const T& sequence, double quartersPerBar)
+{
+    if (sequence.empty())
+        return static_cast<double>(sequence.bars);
+
+    // Notes on the very first beat still make up a bar
+    return std::max({ 1.0, static_cast<double>(sequence.bars),
+        std::ceil(sequence.back().timestamp / quartersPerBar) });
+}
+
 void alignSequenceEnd(Sequence& sequence, double numBars, double quartersPerBar);
 
 /// Note played on demand on top of a part, e.g. a crash
@@ -64,9 +58,6 @@ struct Part {
     std::vector<Sequence> fills;
     std::optional<Sequence> transition;
     std::optional<Accent> accent;
-    /// The main loop, along with the hits that a higher busyness brings. It is
-    /// prepared when the beat loads, and is empty for a beat built by hand.
-    Sequence variedLoop {};
 };
 
 struct TimeSignature {

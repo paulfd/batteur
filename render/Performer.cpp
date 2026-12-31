@@ -81,6 +81,7 @@ class Performer {
 public:
     Performer(const BeatDescription& beat, const PerformanceOptions& options)
         : beat(beat)
+        , varied(beat)
         , options(options)
         , random(options.seed)
         , quartersPerBar(beat.quartersPerBar)
@@ -90,7 +91,7 @@ public:
 
     Performance play()
     {
-        if (!player.loadBeatDescription(beat))
+        if (!player.loadBeat(varied))
             return {};
 
         player.setSampleRate(options.sampleRate);
@@ -384,6 +385,7 @@ private:
     }
 
     const BeatDescription& beat;
+    const batteur::VariedBeat varied;
     const PerformanceOptions& options;
     std::mt19937 random;
     const double quartersPerBar;

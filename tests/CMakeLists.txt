@@ -11,7 +11,7 @@ set(BATTEUR_TEST_SOURCES
     StyFileT.cpp
     StyFixtures.cpp
     Timeline.cpp
-    VariationsT.cpp
+    VariedBeatT.cpp
     WrapperT.cpp
     ../render/Performer.cpp
     ../src/wrapper.cpp
