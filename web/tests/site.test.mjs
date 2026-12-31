@@ -80,6 +80,16 @@ const setBpm = async (page, bpm) => {
   await page.locator('#bpm').press('Enter');
 };
 const faster = (page) => setBpm(page, 240);
+// What the audio thread says that it played, in window.played
+const recordHits = (page) => page.addInitScript(() => {
+  window.played = [];
+  window.AudioWorkletNode = class extends AudioWorkletNode {
+    constructor(...args) {
+      super(...args);
+      this.port.addEventListener('message', ({ data }) => window.played.push(...(data.state?.hits ?? [])));
+    }
+  };
+});
 const openMidi = (page) => page.locator('#connect').click();
 
 test('follows the gestures on the main switch', () => open(async (page) => {
@@ -267,7 +277,7 @@ test('plays the hits that the sliders ask for', () => open(async (page) => {
   const name = ({ note, position }) => `${note} at ${Math.round(position * 12) % 48}/12`;
   // Where each hit of the first part is in the bar, up to some busyness
   const expected = (busyness) => [...new Set(hits
-    .filter((hit) => hit[3] <= busyness)
+    .filter((hit) => hit[3] <= busyness && (hit[4] ?? Infinity) >= 240)
     .map(([position, note]) => name({ note, position: position % 4 })))].sort();
   // What the audio thread says that it played, on the closest of these places
   const played = async () => {
@@ -306,15 +316,21 @@ test('plays the hits that the sliders ask for', () => open(async (page) => {
   assert.ok(soft.mean < 0.8 * written.mean);
   await slide('intensity', 'End');
   assert.ok((await played()).mean > 1.05 * written.mean);
-}, {}, (page) => page.addInitScript(() => {
-  window.played = [];
-  window.AudioWorkletNode = class extends AudioWorkletNode {
-    constructor(...args) {
-      super(...args);
-      this.port.addEventListener('message', ({ data }) => window.played.push(...(data.state?.hits ?? [])));
-    }
+}, {}, recordHits));
+
+test('plays a softer accent when the beat is softer', () => open(async (page) => {
+  const accent = async () => {
+    await page.evaluate(() => { window.played = []; });
+    await page.locator('#accent').click();
+    await page.waitForFunction(() => window.played.length > 0);
+    return page.evaluate(() => window.played[0].velocity);
   };
-})));
+  await page.locator('#open-feel').click();
+  const written = await accent();
+  await page.locator('#intensity').press('Home');
+  await page.waitForTimeout(200);
+  assert.ok(await accent() < 0.7 * written);
+}, {}, recordHits));
 
 test('shows on the dial what the feel changes', () => open(async (page) => {
   await page.locator('#open-feel').click();
@@ -345,12 +361,24 @@ test('shows on the dial what the feel changes', () => open(async (page) => {
   // The hits that the busyness adds to the second bar show too
   const { loops: [hits] } = JSON.parse(await read('beats/index.json')).find(({ name }) => name === 'Rock');
   const inSecondBar = Math.min(...hits.filter(([position, , , busyness]) => position >= 4 && busyness > 0).map((hit) => hit[3]));
-  const drawingAt = async (busyness) => {
-    await area(BLUE, 'busyness', busyness);
+  const drawingAt = async (value, id = 'busyness') => {
+    await area(BLUE, id, value);
     return page.evaluate(() => document.getElementById('dial').toDataURL());
   };
   const before = Math.floor(inSecondBar * 100) / 100;
   assert.notEqual(await drawingAt(before), await drawingAt(before + 0.01));
+  await area(BLUE, 'busyness', 0);
+
+  // How far the hits can move in a loose beat
+  const loose = await drawingAt(-1, 'tightness');
+  assert.notEqual(await drawingAt(-0.5, 'tightness'), loose);
+  assert.notEqual(await drawingAt(0, 'tightness'), loose);
+
+  // Some of the added hits are too fast for a drummer at a higher tempo
+  const slow = await area(BLUE, 'busyness', 1);
+  await setBpm(page, 240);
+  assert.ok(await area(BLUE, 'busyness', 1) < 0.9 * slow);
+  await setBpm(page, 120);
   await area(BLUE, 'busyness', 0);
 
   await page.locator('#main').click();

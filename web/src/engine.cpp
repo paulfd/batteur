@@ -5,6 +5,7 @@
 #include <sfizz.h>
 #include <emscripten/emscripten.h>
 #include <array>
+#include <cmath>
 #include <sstream>
 #include <string>
 
@@ -244,21 +245,30 @@ EMSCRIPTEN_KEEPALIVE bool engine_load_beat(const char* name, const char* json, d
 
 /**
  * List the hits of the loop of each part as JSON, with those that the busyness can add:
- * [position in beats of the signature, note, velocity, busyness, accent].
+ * [position, note, velocity, busyness, fastest tempo or null, accent, tight velocity,
+ * loose shift]. The position and the shift are in beats of the signature.
  * This only needs the beat, and not the rest of the engine.
  */
 EMSCRIPTEN_KEEPALIVE const char* engine_describe_loops(const char* name, const char* json)
 {
     batteur_beat_t* beat = batteur_load_beat_from_string(name, json);
     std::ostringstream text;
+    text.precision(5); // Enough to draw them
     text << '[';
     for (int part = 0; part < batteur_get_total_parts(beat); ++part) {
         text << (part > 0 ? ",[" : "[");
         for (int i = 0; i < batteur_get_total_loop_notes(beat, part); ++i) {
             batteur_loop_note_t note;
             batteur_get_loop_note(beat, part, i, &note);
-            text << (i > 0 ? ",[" : "[") << note.position * batteur_get_time_denominator(beat) / 4.0 << ','
-                << static_cast<int>(note.number) << ',' << note.velocity << ',' << note.busyness << ',' << note.accent << ']';
+            const double beatsPerQuarter = batteur_get_time_denominator(beat) / 4.0;
+            text << (i > 0 ? ",[" : "[") << note.position * beatsPerQuarter << ',' << static_cast<int>(note.number)
+                << ',' << note.velocity << ',' << note.busyness << ',';
+            if (std::isfinite(note.fastest_tempo))
+                text << note.fastest_tempo;
+            else
+                text << "null";
+
+            text << ',' << note.accent << ',' << note.tight_velocity << ',' << note.loose_shift * beatsPerQuarter << ']';
         }
         text << ']';
     }
@@ -308,7 +318,7 @@ EMSCRIPTEN_KEEPALIVE void engine_accent(bool pressed)
     uint8_t note { defaultAccentNote };
     float velocity { defaultAccentVelocity };
     batteur_get_part_accent(engine.beat, batteur_get_part_index(engine.player), &note, &velocity);
-    playNote(0, note, velocity, nullptr);
+    playNote(0, note, batteur_get_accent_velocity(engine.player, velocity), nullptr);
     engine.accentNote = note;
 }
 

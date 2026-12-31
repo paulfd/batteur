@@ -12,7 +12,7 @@ to one of them.
 
 Three controls change the feel of any beat while it plays: its busyness, its intensity and its tightness. In the
 middle, the beat plays as written. The dial shows what they change right away, with hollow dots for the hits
-that are about to come.
+that are about to come, and arcs for how far the hits of a loose beat can move.
 
 A beat that is chosen while another one plays starts on the next bar line, without its intro. "Stop" and Escape silence the page
 at once. The address holds the beat, such as `?beat=Jazz+Waltz`.
