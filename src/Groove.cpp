@@ -14,7 +14,7 @@ Drum drumOf(uint8_t number)
         return Drum::Snare;
     case 37:
         return Drum::CrossStick;
-    case 42: case 46: case 51: case 53: case 59: case 69: case 70: case 82:
+    case 26: case 42: case 46: case 51: case 53: case 59: case 69: case 70: case 82:
         return Drum::Cymbal;
     case 44:
         return Drum::PedalHat;

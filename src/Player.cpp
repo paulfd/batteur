@@ -24,7 +24,7 @@ bool endsWithClosingHit(const VariedSequence& sequence, double quartersPerBar)
 /// NaN is a zero
 float knobValue(float value)
 {
-    return value == value ? clamp(value, -1.0f, 1.0f) : 0.0f;
+    return std::isnan(value) ? 0.0f : clamp(value, -1.0f, 1.0f);
 }
 
 }
@@ -301,15 +301,18 @@ void Player::tick(int sampleCount)
                 // When a sequence takes over from another, or loops, both can hold
                 // the same hit, slightly apart. Within a sequence such close hits
                 // are flams, and only the ones that sound as one are merged. In
-                // both cases a clearly louder hit is an accent, and always played.
+                // both cases a clearly louder hit is an accent, and always played: as
+                // written, so that the settings do not change which hits are merged.
                 const int threshold = potentialMergeIt->sequencePass == sequencePass
                     ? doubleHitThreshold
                     : mergingThreshold;
-                const bool isClose = noteOnDelay - potentialMergeIt->delay <= threshold;
+                // The settings can bring a hit ahead of the previous one
+                const bool isClose = std::abs(noteOnDelay - potentialMergeIt->delay) <= threshold;
                 const bool isAccent = hit.velocity > potentialMergeIt->velocity + accentMargin;
                 if (!isClose || isAccent) {
                     deferNote();
-                    *potentialMergeIt = { noteOnDelay, note.number, hit.velocity, sequencePass };
+                    if (noteOnDelay >= potentialMergeIt->delay)
+                        *potentialMergeIt = { noteOnDelay, note.number, hit.velocity, sequencePass };
                 } else {
                     // DBG("Merging note with number " << +note.number);
                 }
@@ -399,13 +402,10 @@ void Player::tick(int sampleCount)
                 blockEnd -= sequenceDuration;
                 blockStart -= sequenceDuration; // will be negative but it's OK!
                 position = max(0.0, position - sequenceDuration);
-                ++sequencePass;
 
                 if (leavingSequence) {
                     // DBG("Bar finished after a fill-in; starting the next sequence");
-                    queuedSequences.erase(queuedSequences.begin());
-                    current = queuedSequences.front();
-                    noteIt = current->begin();
+                    eraseFrontSequence();
                     state = State::Playing;
                     continue;
                 }
@@ -418,6 +418,7 @@ void Player::tick(int sampleCount)
 
                 // The next sequence may be due before the first note of this pass
                 noteIt = current->begin();
+                ++sequencePass;
                 continue;
             }
 

@@ -3,9 +3,7 @@
 #include "MathHelpers.h"
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <map>
-#include <optional>
 #include <tuple>
 #include <utility>
 
@@ -17,6 +15,7 @@ constexpr uint8_t closedHat { 42 };
 constexpr uint8_t openHat { 46 };
 constexpr uint8_t pedalHat { 44 };
 constexpr uint8_t crossStick { 37 };
+constexpr uint8_t handClap { 39 };
 
 bool isRide(uint8_t number) { return number == 51 || number == 53 || number == 59; }
 bool isSnareLike(const Hit& hit) { return hit.drum == Drum::Snare || hit.drum == Drum::CrossStick; }
@@ -75,7 +74,7 @@ constexpr double timingSpread { 0.004 }; // In seconds
 constexpr float velocitySpread { 0.08f };
 
 /// Within [-1, 1], and always the same for the same hit
-double scatter(int slot, int number, uint32_t salt)
+double jitter(int slot, int number, uint32_t salt)
 {
     return hash(static_cast<uint32_t>(slot), static_cast<uint32_t>(number), salt) / 2147483647.5 - 1.0;
 }
@@ -88,7 +87,7 @@ public:
         , hits(loop)
     {
         for (const auto& hit : loop) {
-            bySlot[hit.slot].push_back(&hit);
+            bySlot[hit.slot % grid.slotCount()].push_back(&hit);
             if (isSnareLike(hit))
                 loudestSnare = std::max(loudestSnare, hit.note.velocity);
         }
@@ -140,10 +139,13 @@ private:
     float meanVelocity(Predicate&& predicate, float fallback) const
     {
         float sum { 0.0f };
-        for (const auto& hit : loop)
-            sum += predicate(hit) ? hit.note.velocity : 0.0f;
-
-        const int total = count(predicate);
+        int total { 0 };
+        for (const auto& hit : loop) {
+            if (predicate(hit)) {
+                sum += hit.note.velocity;
+                ++total;
+            }
+        }
         return total > 0 ? sum / static_cast<float>(total) : fallback;
     }
 
@@ -178,7 +180,7 @@ private:
         const auto isCymbal = [](const Hit& hit) { return hit.drum == Drum::Cymbal; };
         const auto isKick = [](const Hit& hit) { return hit.drum == Drum::Kick; };
         const double beats = grid.slotCount() / static_cast<double>(grid.slotsPerBeat);
-        const bool keepsCymbalOffbeats = countAt(offbeat, isCymbal) > 1.5 * countAt(0, isCymbal);
+        const bool keepsCymbalOffbeats = countAt(offbeat, isCymbal) > std::max(0.5 * beats, 1.5 * countAt(0, isCymbal));
         const bool keepsSnareOffbeats = countAt(offbeat, isBackbeat) > std::max(0.5 * beats, 1.5 * countAt(0, isBackbeat));
         const bool keepsKicks = countAt(0, isKick) > 0.75 * beats;
 
@@ -275,15 +277,15 @@ private:
     /// Play a bit around the given time, but never past the end of the loop
     void addAt(double timestamp, int slot, uint8_t number, float velocity, float busyness)
     {
-        timestamp = std::max(0.0, timestamp + scatter(slot, number, 1) * timingSpread * grid.bpm / 60.0);
+        timestamp = std::max(0.0, timestamp + jitter(slot, number, 1) * timingSpread * grid.bpm / 60.0);
         if (timestamp >= grid.bars * grid.quartersPerBar - 0.01)
             return;
 
-        velocity *= 1.0f + velocitySpread * static_cast<float>(scatter(slot, number, 2));
+        velocity *= 1.0f + velocitySpread * static_cast<float>(jitter(slot, number, 2));
         const Note note { timestamp, addedDuration, number, std::clamp(velocity, 0.05f, 1.0f) };
         const auto drum = drumOf(number);
         const bool isGhost = drum == Drum::Snare || drum == Drum::CrossStick;
-        hits.push_back({ note, drum, grid.slotOf(timestamp), isGhost, busyness });
+        hits.push_back({ note, drum, slot, isGhost, busyness });
     }
 
     void add(int slot, uint8_t number, float velocity, float busyness)
@@ -340,13 +342,16 @@ private:
                 score = 0.5;
 
             // Not the same ones in each bar
-            candidates.push_back({ slot, score + 0.25 * scatter(slot, 38, 3) });
+            candidates.push_back({ slot, score + 0.25 * jitter(slot, 38, 3) });
         }
 
-        if (const auto* snare = find(Drum::Snare)) {
+        // Not on a hand clap
+        const auto snare = std::find_if(loop.begin(), loop.end(),
+            [](const Hit& hit) { return hit.drum == Drum::Snare && hit.note.number != handClap; });
+        if (snare != loop.end()) {
             const float mean = meanVelocity([](const Hit& hit) { return hit.drum == Drum::Snare && hit.isGhost; }, 0.35f * loudestSnare);
             addBest(std::move(candidates), ghostsPerBeat, ghostsCome, snare->note.number, std::min(mean, 0.4f * loudestSnare));
-        } else {
+        } else if (find(Drum::CrossStick)) {
             addBest(std::move(candidates), crossSticksPerBeat, crossSticksCome, crossStick, 0.5f * loudestSnare);
         }
     }
@@ -365,7 +370,8 @@ private:
             if (place == 0 || (isFine && (grid.isTernary || place != 3)) || hasDrum(slot, Drum::Kick) || hasBackbeat(slot))
                 continue;
 
-            const bool isClose = hasDrum(slot - 1, Drum::Kick) || hasDrum(slot + 1, Drum::Kick);
+            // At a fast tempo, a fine one could also follow one that is added on the offbeat
+            const bool isClose = isFine || hasDrum(slot - 1, Drum::Kick) || hasDrum(slot + 1, Drum::Kick);
             if (isClose && grid.slotSeconds() < fastestFoot)
                 continue;
 
@@ -378,7 +384,7 @@ private:
             else
                 continue;
 
-            candidates.push_back({ slot, score + 0.1 * scatter(slot, 36, 3) });
+            candidates.push_back({ slot, score + 0.1 * jitter(slot, 36, 3) });
         }
         const float mean = meanVelocity([](const Hit& hit) { return hit.drum == Drum::Kick; }, 0.7f);
         addBest(std::move(candidates), kicksPerBeat, kicksCome, kick->note.number, 0.85f * mean);
@@ -411,12 +417,13 @@ private:
             }
         };
 
-        const int offbeats = count([this](const Hit& hit) {
-            return hit.drum == Drum::Cymbal && grid.slotInBeat(hit.slot) == offbeat;
-        });
         const double beats = grid.bars * grid.quartersPerBar / grid.beatLength;
+        const auto isRegularAt = [&](int place) {
+            const int total = count([&](const Hit& hit) { return hit.drum == Drum::Cymbal && grid.slotInBeat(hit.slot) == place; });
+            return total >= 0.6 * beats;
+        };
         const double fastest = isRide(steady) ? fastestRide : fastestHand;
-        if (offbeats < 0.6 * beats) {
+        if (!isRegularAt(offbeat)) {
             fill(offbeat, cymbalsCome, beatCount());
         } else if (grid.slotSeconds() >= fastest && grid.isTernary) {
             // The ride keeps its swing
@@ -430,7 +437,8 @@ private:
             fill(3, lastFineCymbalsCome, (beatCount() + 1) / 2);
         }
 
-        if (grid.isCompound && grid.slotSeconds() / 2.0 >= fastest)
+        // Once it has the eighth notes
+        if (grid.isCompound && isRegularAt(1) && isRegularAt(offbeat) && grid.slotSeconds() / 2.0 >= fastest)
             addSixteenths(steady, velocity);
     }
 
@@ -482,7 +490,7 @@ private:
             if (distance <= 0.0f || hit.busyness <= -1.0f)
                 continue;
 
-            const bool isSecond = static_cast<int>((hit.note.timestamp + 0.1) / grid.quartersPerBar) % 2 == 1;
+            const bool isSecond = hit.slot / grid.slotsPerBar % 2 == 1;
             order[{ distance, hit.note.number, isSecond != (side > 0.0f) }].push_back(&hit);
         }
         if (order.empty())

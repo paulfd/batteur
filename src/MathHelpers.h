@@ -46,6 +46,8 @@ constexpr bool within(T v, T lo, T hi)
     return v <= hi && v >= lo;
 }
 
+namespace batteur {
+
 /// A number that looks random, but is always the same for the same arguments
 constexpr uint32_t hash(uint32_t a, uint32_t b, uint32_t c)
 {
@@ -53,4 +55,6 @@ constexpr uint32_t hash(uint32_t a, uint32_t b, uint32_t c)
     x = (x ^ (x >> 15)) * 0x2c1b3c6du;
     x = (x ^ (x >> 12)) * 0x297a2d39u;
     return x ^ (x >> 15);
+}
+
 }

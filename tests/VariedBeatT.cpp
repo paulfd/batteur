@@ -428,6 +428,147 @@ TEST_CASE("[Variations] No hit is lost or doubled when the sliders move during t
     CHECK( counts[42] == 8 * bars + 1 );
 }
 
+TEST_CASE("[Variations] The hits that could be added do not change how the written ones tighten")
+{
+    const auto beat = loadBeat(rock);
+    const auto meanHat = [&](float tightness) {
+        float sum { 0.0f };
+        for (const auto& note : beat.parts[0].loop.variation({ 0.0f, 0.0f, tightness }))
+            sum += note.number == 42 ? note.velocity : 0.0f;
+        return sum / 8.0f;
+    };
+    CHECK( std::abs(meanHat(0.0f) - 0.5f) < 1e-3f );
+    CHECK( std::abs(meanHat(1.0f) - 0.5f) < 1e-3f );
+}
+
+TEST_CASE("[Variations] The sixteenth notes of a 12/8 are neither on the beats nor on its grid")
+{
+    // The third hat of each beat is a bit late
+    std::string notes = "[0, 0.1, 36, 0.8], [1.5, 0.1, 38, 0.8], [3, 0.1, 36, 0.8], [4.5, 0.1, 38, 0.8]";
+    for (int eighth = 0; eighth < 12; ++eighth)
+        notes += ", [" + std::to_string(eighth * 0.5 + (eighth == 5 ? 0.03 : 0.0)) + ", 0.1, 42, 0.6]";
+
+    std::error_code error;
+    const auto written = BeatDescription::buildFromString("test.json",
+        R"({ "name": "Test", "bpm": 60, "signature": [12, 8], "parts": [ { "sequence": { "notes": [)" + notes + "] } } ] }", error);
+    REQUIRE( written );
+    const VariedBeat beat { *written };
+    int sixteenths { 0 };
+    for (const auto& note : beat.parts[0].loop) {
+        if (note.number != 42)
+            continue;
+
+        if (note.busyness > 0.0f) {
+            ++sixteenths;
+            CHECK( note.accent < 0.2f );
+        } else if (std::abs(note.timestamp - 2.53) < 1e-6) {
+            CHECK( note.variation({ 0.0f, 0.0f, 1.0f }).timestamp < 2.51 );
+        }
+    }
+    CHECK( sixteenths == 12 );
+}
+
+TEST_CASE("[Variations] A 6/8 gets its eighth notes before the sixteenths")
+{
+    std::error_code error;
+    const auto written = BeatDescription::buildFromString("test.json", R"({ "name": "Test", "bpm": 60, "signature": [6, 8], "parts": [ {
+        "sequence": { "notes": [[0, 0.1, 36, 0.8], [0, 0.1, 42, 0.6], [1.5, 0.1, 38, 0.8], [1.5, 0.1, 42, 0.6]] } } ] })", error);
+    REQUIRE( written );
+    const VariedBeat beat { *written };
+    for (const auto& note : beat.parts[0].loop) {
+        INFO(note.timestamp);
+        CHECK( std::abs(note.timestamp * 2.0 - std::round(note.timestamp * 2.0)) < 0.1 );
+    }
+}
+
+TEST_CASE("[Variations] A late first beat can be tightened, and never comes before the bar line")
+{
+    const auto beat = loadBeat("[0, 0.1, 36, 0.8], [0, 0.1, 42, 0.6], [2, 0.1, 42, 0.6], [4.03, 0.1, 36, 0.8], [6, 0.1, 42, 0.6], [6, 0.1, 36, 0.8]");
+    const auto& loop = beat.parts[0].loop;
+    const auto kick = std::find_if(loop.begin(), loop.end(),
+        [](const VariedNote& note) { return note.number == 36 && std::abs(note.timestamp - 4.03) < 1e-6; });
+    REQUIRE( kick != loop.end() );
+    CHECK( kick->variation({ 0.0f, 0.0f, 1.0f }).timestamp < 4.02 );
+    bool isEarlier { false };
+    for (unsigned pass = 0; pass < 200; ++pass) {
+        const double time = kick->variation({ 0.0f, 0.0f, -1.0f }, pass).timestamp;
+        CHECK( time >= 4.0 );
+        isEarlier = isEarlier || time < 4.03;
+        for (const auto& note : loop.variation({ 0.0f, 0.0f, -1.0f }, pass))
+            CHECK( note.timestamp >= 0.0 );
+    }
+    CHECK( isEarlier );
+}
+
+TEST_CASE("[Variations] No setting makes a velocity go over 1")
+{
+    const auto beat = loadBeat("[0, 0.1, 36, 1], [1, 0.1, 42, 0.98], [1.5, 0.1, 42, 1], [2.75, 0.1, 42, 1]");
+    for (const float intensity : { -0.01f, 0.0f, 1.0f }) {
+        for (unsigned pass = 0; pass < 50; ++pass) {
+            for (const auto& note : beat.parts[0].loop.variation({ 1.0f, intensity, -1.0f }, pass))
+                CHECK( note.velocity <= 1.0f );
+        }
+    }
+}
+
+TEST_CASE("[Variations] Two close hits of a drum both play when a loose beat swaps them")
+{
+    const auto beat = loadBeat("[0, 0.05, 36, 0.8], [1.53, 0.05, 42, 0.6], [1.56, 0.05, 42, 0.6]");
+    const Settings loose { 0.0f, 0.0f, -1.0f };
+    Player player;
+    REQUIRE( player.loadBeat(beat) );
+    player.setTightness(-1.0f);
+    int hats { 0 };
+    player.setNoteCallback([&](int, uint8_t number, float velocity) { hats += number == 42 && velocity > 0.0f; });
+    player.start();
+    constexpr unsigned bars { 200 };
+    for (int now = 0; now < static_cast<int>(bars * 4 * 48000 * 60 / 100); now += 64)
+        player.tick(64);
+
+    // Only the ones that sound as one are merged
+    int expected { 0 };
+    int swapped { 0 };
+    for (unsigned pass = 0; pass < bars; ++pass) {
+        const auto& loop = beat.parts[0].loop;
+        const auto first = std::find_if(loop.begin(), loop.end(), [](const VariedNote& note) { return note.timestamp == 1.53; });
+        const auto second = std::find_if(loop.begin(), loop.end(), [](const VariedNote& note) { return note.timestamp == 1.56; });
+        const double distance = second->variation(loose, pass).timestamp - first->variation(loose, pass).timestamp;
+        expected += std::abs(distance) > 0.015 ? 2 : 1;
+        swapped += distance < -0.015;
+    }
+    CHECK( swapped > 0 );
+    CHECK( std::abs(hats - expected) <= 1 );
+}
+
+TEST_CASE("[Variations] The busyness adds ghost notes on the snare, not on a hand clap")
+{
+    const std::string kicks = "[0, 0.1, 36, 0.8], [2, 0.1, 36, 0.8], ";
+    const auto clapOnly = loadBeat(kicks + "[1, 0.1, 39, 0.8], [3, 0.1, 39, 0.8]");
+    CHECK( countHits(clapOnly.parts[0].loop, 1.0f, 39) == 2 );
+    CHECK( countHits(clapOnly.parts[0].loop, 1.0f, 37) == 0 );
+    const auto both = loadBeat(kicks + "[1, 0.1, 39, 0.8], [1, 0.1, 38, 0.8], [3, 0.1, 39, 0.8], [3, 0.1, 38, 0.8]");
+    CHECK( countHits(both.parts[0].loop, 1.0f, 39) == 2 );
+    CHECK( countHits(both.parts[0].loop, 1.0f, 38) > 2 );
+}
+
+TEST_CASE("[Variations] The busyness does not add kicks faster than a foot")
+{
+    const std::string notes = "[0, 0.1, 36, 0.8], [1, 0.1, 42, 0.6], [2, 0.1, 42, 0.6], [3, 0.1, 42, 0.6]";
+    std::error_code error;
+    const auto written = BeatDescription::buildFromString("test.json",
+        R"({ "name": "Test", "bpm": 160, "parts": [ { "sequence": { "notes": [)" + notes + "] } } ] }", error);
+    REQUIRE( written );
+    const VariedBeat beat { *written };
+    double previous { -1.0 };
+    for (const auto& note : beat.parts[0].loop.variation({ 1.0f })) {
+        if (note.number != 36)
+            continue;
+
+        CHECK( note.timestamp - previous > 0.4 );
+        previous = note.timestamp;
+    }
+}
+
 TEST_CASE("[Variations] The knobs stay within their range")
 {
     auto* player = batteur_new();

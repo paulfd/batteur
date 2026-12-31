@@ -54,35 +54,49 @@ float accentOf(Drum drum, int place, bool isDownbeat)
     }
 }
 
+/// Where a hit is in its beat, for the ones that fall between two slots, such as the
+/// sixteenth notes of a 6/8
+constexpr int between { -1 };
+
 /// The last step: how each hit follows the intensity and the tightness
 VariedSequence shape(const std::vector<Hit>& hits, const Grid& grid, Evenness evenness)
 {
-    std::map<std::tuple<uint8_t, bool, int>, Mean> similarHits;
-    std::map<std::pair<uint8_t, bool>, Mean> drumHits;
-    std::map<std::pair<uint8_t, int>, int> hitsAt;
+    const auto correctionOf = [&](const Hit& hit) { return grid.playedTimeOf(hit.slot) - hit.note.timestamp; };
+    const auto placeOf = [&](const Hit& hit) {
+        const bool isOnSlot = std::abs(correctionOf(hit)) < 0.4 * grid.beatLength / grid.slotsPerBeat;
+        return isOnSlot ? grid.slotInBeat(hit.slot) : between;
+    };
+
+    // The hits that the busyness adds are apart, so that they never change the written ones
+    using Group = std::tuple<uint8_t, bool, bool>;
+    const auto groupOf = [](const Hit& hit) { return Group { hit.note.number, hit.isGhost, hit.busyness > 0.0f }; };
+    std::map<std::pair<Group, int>, Mean> similarHits;
+    std::map<Group, Mean> drumHits;
+    std::map<std::pair<uint8_t, int>, int> writtenAt;
     for (const auto& hit : hits) {
-        const auto number = hit.note.number;
-        similarHits[{ number, hit.isGhost, grid.slotInBeat(hit.slot) }].add(hit.note.velocity);
-        drumHits[{ number, hit.isGhost }].add(hit.note.velocity);
-        ++hitsAt[{ number, hit.slot }];
+        similarHits[{ groupOf(hit), placeOf(hit) }].add(hit.note.velocity);
+        drumHits[groupOf(hit)].add(hit.note.velocity);
+        if (hit.busyness <= 0.0f && placeOf(hit) != between)
+            ++writtenAt[{ hit.note.number, hit.slot }];
     }
 
     VariedSequence sequence;
     sequence.reserve(hits.size());
     for (const auto& hit : hits) {
         VariedNote note { hit.note };
-        const int place = grid.slotInBeat(hit.slot);
-        const bool isDownbeat = grid.slotInBar(hit.slot) == 0;
+        const int place = placeOf(hit);
+        const bool isDownbeat = place == 0 && grid.slotInBar(hit.slot) == 0;
         note.busyness = hit.busyness;
-        note.canBeEarly = !isDownbeat;
         note.accent = hit.isGhost && hit.drum != Drum::Crash ? 0.0f : accentOf(hit.drum, place, isDownbeat);
 
-        const float similar = similarHits[{ note.number, hit.isGhost, place }];
-        const float even = similar + evenness.drum * (drumHits[{ note.number, hit.isGhost }] - similar);
+        const float similar = similarHits[{ groupOf(hit), place }];
+        const float even = similar + evenness.drum * (drumHits[groupOf(hit)] - similar);
         note.tightVelocity = note.velocity + evenness.similar * (even - note.velocity);
-        const double shift = grid.playedTimeOf(hit.slot) - note.timestamp;
-        const bool isFlam = hitsAt[{ note.number, hit.slot }] > 1;
-        note.tightShift = isFlam || std::abs(shift) > furthestCorrection ? 0.0 : shift;
+        const double correction = correctionOf(hit);
+        const bool isFlam = writtenAt[{ note.number, hit.slot }] > 1;
+        note.tightShift = isFlam || std::abs(correction) > furthestCorrection ? 0.0 : correction;
+        const double bar = std::floor((note.timestamp + furthestCorrection) / grid.quartersPerBar);
+        note.earliest = std::min(note.timestamp, bar * grid.quartersPerBar);
 
         // The first beat, the backbeat and the kicks on the beats hold the groove
         const auto looseness = hit.isGhost ? ghost
@@ -130,10 +144,8 @@ Note VariedNote::variation(const Settings& settings, unsigned pass) const
         shift = -tight * looseShift * 0.5 * (together + alone);
         note.velocity *= 1.0f - tight * looseVelocity * scatter(pass, place, number);
     }
-    note.timestamp += canBeEarly ? shift : std::max(0.0, shift);
-
-    if (settings.intensity != 0.0f)
-        note.velocity = applyIntensity(std::min(note.velocity, 1.0f), accent, settings.intensity);
+    note.timestamp = std::max(earliest, timestamp + shift);
+    note.velocity = applyIntensity(std::min(note.velocity, 1.0f), accent, settings.intensity);
 
     // Zero would be a note off
     note.velocity = std::max(note.velocity, std::min(velocity, 0.01f));

@@ -25,8 +25,9 @@ struct VariedNote : Note {
     /// can change
     double looseShift { 0.0 };
     float looseVelocity { 0.0f };
-    /// The first beat of a bar never comes early: the sequences follow each other there
-    bool canBeEarly { true };
+    /// No setting brings it before this time, in quarters: the start of its bar, where the
+    /// sequences follow each other, or its own time if it is written slightly ahead of it
+    double earliest { 0.0 };
 
     /// No setting brings a note earlier than this, in quarters
     static constexpr double mostEarly { 0.12 };
