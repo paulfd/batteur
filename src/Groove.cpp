@@ -80,6 +80,11 @@ double Grid::timeOf(int slot) const
     return slot / slotsPerBar * quartersPerBar + slotInBar(slot) * beatLength / slotsPerBeat;
 }
 
+bool Grid::isOnSlot(double timestamp, int slot) const
+{
+    return std::abs(timestamp - playedTimeOf(slot)) < 0.4 * beatLength / slotsPerBeat;
+}
+
 std::vector<Hit> readHits(const Sequence& sequence, const Grid& grid)
 {
     constexpr float ghostVelocityRatio { 0.6f };

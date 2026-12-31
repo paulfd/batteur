@@ -3,6 +3,7 @@
 #include "MathHelpers.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <tuple>
 #include <utility>
@@ -47,6 +48,10 @@ constexpr Range pedalHatsLeave { -0.65f, -0.9f };
 constexpr Range openHatsLeave { -0.85f, -0.95f };
 constexpr Range beatKicksLeave { -0.85f, -0.95f };
 
+// In the fills
+constexpr Range fillGhostsLeave { -0.1f, -0.5f };
+constexpr Range fineFillHitsLeave { -0.3f, -0.9f };
+
 // Going up
 constexpr Range ghostsCome { 0.1f, 0.9f };
 constexpr Range crossSticksCome { 0.5f, 1.0f };
@@ -63,13 +68,17 @@ constexpr double ghostsPerBeat { 1.0 };
 constexpr double crossSticksPerBeat { 0.5 };
 constexpr double kicksPerBeat { 0.75 };
 
-// The shortest time between two hits of a same limb, in seconds
+// The shortest time between two hits of a same limb, in seconds. The hits that would
+// need more are only there when the beat plays slower.
 constexpr double fastestHand { 0.125 };
 constexpr double fastestRide { 0.15 };
 constexpr double fastestGhost { 0.09 };
 constexpr double fastestFoot { 0.12 };
 
 constexpr double addedDuration { 0.125 };
+/// A fine hit of a fill that is louder than the ones around it by this much is an accent
+constexpr float fillAccentMargin { 0.1f };
+
 constexpr double timingSpread { 0.004 }; // In seconds
 constexpr float velocitySpread { 0.08f };
 
@@ -78,6 +87,8 @@ double jitter(int slot, int number, uint32_t salt)
 {
     return hash(static_cast<uint32_t>(slot), static_cast<uint32_t>(number), salt) / 2147483647.5 - 1.0;
 }
+
+constexpr double anySpeed { std::numeric_limits<double>::infinity() };
 
 class Arranger {
 public:
@@ -100,10 +111,35 @@ public:
         addKicks();
         addCymbals();
         addPedalHats();
-        spaceOut(1.0f);
-        spaceOut(-1.0f);
+        spaceOut([](const Hit& hit) { return hit.busyness > 0.0f && hit.fastestSpeed >= 1.0; });
+        // These come in between, at a slower tempo
+        spaceOut([](const Hit& hit) { return hit.busyness > 0.0f && hit.fastestSpeed < 1.0; });
+        spaceOut([](const Hit& hit) { return hit.busyness < 0.0f; });
         std::stable_sort(hits.begin(), hits.end(),
             [](const Hit& lhs, const Hit& rhs) { return lhs.note.timestamp < rhs.note.timestamp; });
+        return std::move(hits);
+    }
+
+    /// Down to its eighth notes and its accents. The first and the last hit always stay, as
+    /// they tell when to start the fill and what comes after it.
+    std::vector<Hit> arrangeFill()
+    {
+        std::vector<Hit*> ghosts, fineHits;
+        for (auto& hit : hits) {
+            const double time = hit.note.timestamp;
+            const bool isFine = !isEighth(hit);
+            if (time == loop.front().note.timestamp || time == loop.back().note.timestamp)
+                continue;
+
+            if (hit.isGhost && grid.slotInBeat(hit.slot) != 0)
+                ghosts.push_back(&hit);
+            else if (isFine && hit.drum != Drum::Crash && !isFillAccent(hit))
+                fineHits.push_back(&hit);
+        }
+
+        leaveInOrder(ghosts, fillGhostsLeave);
+        leaveInOrder(fineHits, fineFillHitsLeave);
+        spaceOut([](const Hit& hit) { return hit.busyness < 0.0f; });
         return std::move(hits);
     }
 
@@ -272,10 +308,35 @@ private:
         }
     }
 
+    // Fills
+
+    bool isEighth(const Hit& hit) const
+    {
+        const int place = grid.slotInBeat(hit.slot);
+        return (place == 0 || place == offbeat) && grid.isOnSlot(hit.note.timestamp, hit.slot);
+    }
+
+    /// Louder than the eighth notes around it, or alone
+    bool isFillAccent(const Hit& hit) const
+    {
+        const double slotLength = grid.beatLength / grid.slotsPerBeat;
+        return std::none_of(loop.begin(), loop.end(), [&](const Hit& other) {
+            return isEighth(other) && !other.isGhost && hit.note.velocity < other.note.velocity + fillAccentMargin
+                && std::abs(other.note.timestamp - hit.note.timestamp) < 1.4 * slotLength;
+        });
+    }
+
     // Going up
 
+    /// The speed at which hits a slot apart are at the limit of a limb
+    double fastestSpeed(double seconds) const
+    {
+        constexpr double tolerance { 1e-6 };
+        return grid.slotSeconds() / seconds + tolerance;
+    }
+
     /// Play a bit around the given time, but never past the end of the loop
-    void addAt(double timestamp, int slot, uint8_t number, float velocity, float busyness)
+    void addAt(double timestamp, int slot, uint8_t number, float velocity, float busyness, double speed)
     {
         timestamp = std::max(0.0, timestamp + jitter(slot, number, 1) * timingSpread * grid.bpm / 60.0);
         if (timestamp >= grid.bars * grid.quartersPerBar - 0.01)
@@ -285,35 +346,45 @@ private:
         const Note note { timestamp, addedDuration, number, std::clamp(velocity, 0.05f, 1.0f) };
         const auto drum = drumOf(number);
         const bool isGhost = drum == Drum::Snare || drum == Drum::CrossStick;
-        hits.push_back({ note, drum, slot, isGhost, busyness });
+        hits.push_back({ note, drum, slot, isGhost, busyness, speed });
     }
 
-    void add(int slot, uint8_t number, float velocity, float busyness)
+    void add(int slot, uint8_t number, float velocity, float busyness, double speed = anySpeed)
     {
-        addAt(grid.playedTimeOf(slot), slot, number, velocity, busyness);
+        addAt(grid.playedTimeOf(slot), slot, number, velocity, busyness, speed);
     }
 
     struct Candidate {
         int slot;
         double score;
+        double fastestSpeed;
     };
 
     /// Add the best candidates, one after the other as the busyness goes up
     void addBest(std::vector<Candidate> candidates, double perBeat, Range range, uint8_t number, float velocity)
     {
-        std::sort(candidates.begin(), candidates.end(), [](const Candidate& lhs, const Candidate& rhs) {
+        // The ones for a slower tempo only do not take the place of the others
+        const auto isSlow = [](const Candidate& candidate) { return candidate.fastestSpeed < 1.0; };
+        std::sort(candidates.begin(), candidates.end(), [&](const Candidate& lhs, const Candidate& rhs) {
+            if (isSlow(lhs) != isSlow(rhs))
+                return isSlow(rhs);
+
             return lhs.score != rhs.score ? lhs.score > rhs.score : lhs.slot < rhs.slot;
         });
         const double beats = grid.bars * grid.quartersPerBar / grid.beatLength;
         const size_t count = std::min(candidates.size(), static_cast<size_t>(std::ceil(perBeat * beats)));
-        for (size_t i = 0; i < count; ++i)
-            add(candidates[i].slot, number, velocity, range.at(i, count));
+        const auto slow = static_cast<size_t>(std::count_if(candidates.begin(), candidates.begin() + static_cast<std::ptrdiff_t>(count), isSlow));
+        const size_t others = count - slow;
+        for (size_t i = 0; i < count; ++i) {
+            const float busyness = i < others ? range.at(i, others) : range.at(i - others, slow);
+            add(candidates[i].slot, number, velocity, busyness, candidates[i].fastestSpeed);
+        }
     }
 
     /// Quiet hits around the backbeat. A cross-stick has softer ones, but not as many.
     void addGhosts()
     {
-        if (loudestSnare <= 0.0f || grid.slotSeconds() < fastestGhost)
+        if (loudestSnare <= 0.0f)
             return;
 
         std::vector<Candidate> candidates;
@@ -342,7 +413,7 @@ private:
                 score = 0.5;
 
             // Not the same ones in each bar
-            candidates.push_back({ slot, score + 0.25 * jitter(slot, 38, 3) });
+            candidates.push_back({ slot, score + 0.25 * jitter(slot, 38, 3), fastestSpeed(fastestGhost) });
         }
 
         // Not on a hand clap
@@ -370,11 +441,8 @@ private:
             if (place == 0 || (isFine && (grid.isTernary || place != 3)) || hasDrum(slot, Drum::Kick) || hasBackbeat(slot))
                 continue;
 
-            // At a fast tempo, a fine one could also follow one that is added on the offbeat
+            // A fine one can also follow one that is added on the offbeat
             const bool isClose = isFine || hasDrum(slot - 1, Drum::Kick) || hasDrum(slot + 1, Drum::Kick);
-            if (isClose && grid.slotSeconds() < fastestFoot)
-                continue;
-
             const int nextBeat = slot + grid.slotsPerBeat - place;
             double score { 0.0 };
             if (hasDrum(nextBeat, Drum::Kick) && !hasBackbeat(nextBeat))
@@ -384,7 +452,7 @@ private:
             else
                 continue;
 
-            candidates.push_back({ slot, score + 0.1 * jitter(slot, 36, 3) });
+            candidates.push_back({ slot, score + 0.1 * jitter(slot, 36, 3), isClose ? fastestSpeed(fastestFoot) : anySpeed });
         }
         const float mean = meanVelocity([](const Hit& hit) { return hit.drum == Drum::Kick; }, 0.7f);
         addBest(std::move(candidates), kicksPerBeat, kicksCome, kick->note.number, 0.85f * mean);
@@ -404,16 +472,16 @@ private:
         const auto steady = std::max_element(counts.begin(), counts.end(),
             [](const auto& lhs, const auto& rhs) { return lhs.second < rhs.second; })->first;
         const float velocity = 0.75f * meanVelocity([steady](const Hit& hit) { return hit.note.number == steady; }, 0.5f);
-        const auto fill = [&](int place, Range range, size_t mostBeats) {
+        const auto fill = [&](int place, Range range, auto&& speedAt) {
             for (int slot = place; slot < grid.slotCount(); ++slot) {
-                if (grid.slotInBeat(slot) != place || beatRank(slot) >= mostBeats || hasDrum(slot, Drum::Cymbal))
+                if (grid.slotInBeat(slot) != place || hasDrum(slot, Drum::Cymbal))
                     continue;
 
                 // An open hat rings
                 if (has(slot - 1, [](const Hit& hit) { return hit.note.number == openHat; }))
                     continue;
 
-                add(slot, steady, velocity, comesAt(range, slot));
+                add(slot, steady, velocity, comesAt(range, slot), speedAt(slot));
             }
         };
 
@@ -422,28 +490,31 @@ private:
             const int total = count([&](const Hit& hit) { return hit.drum == Drum::Cymbal && grid.slotInBeat(hit.slot) == place; });
             return total >= 0.6 * beats;
         };
-        const double fastest = isRide(steady) ? fastestRide : fastestHand;
+        const double fastest = fastestSpeed(isRide(steady) ? fastestRide : fastestHand);
+        const auto always = [](int) { return anySpeed; };
+        const auto whenPlayable = [&](int) { return fastest; };
         if (!isRegularAt(offbeat)) {
-            fill(offbeat, cymbalsCome, beatCount());
-        } else if (grid.slotSeconds() >= fastest && grid.isTernary) {
+            fill(offbeat, cymbalsCome, always);
+        } else if (grid.isTernary) {
             // The ride keeps its swing
             if (!isRide(steady))
-                fill(1, lastFineCymbalsCome, beatCount());
-        } else if (grid.slotSeconds() >= fastest) {
-            fill(3, firstFineCymbalsCome, beatCount());
-            fill(1, lastFineCymbalsCome, beatCount());
-        } else if (grid.slotSeconds() >= fastestGhost && !grid.isTernary) {
-            // Too fast to go on, but not for a skip note here and there
-            fill(3, lastFineCymbalsCome, (beatCount() + 1) / 2);
+                fill(1, lastFineCymbalsCome, whenPlayable);
+        } else {
+            // Even when it is too fast for all of them, a hand can play a skip note here and there
+            const auto skipNotes = [&](int slot) {
+                return beatRank(slot) < (beatCount() + 1) / 2 ? std::max(fastest, fastestSpeed(fastestGhost)) : fastest;
+            };
+            fill(3, fastest >= 1.0 ? firstFineCymbalsCome : lastFineCymbalsCome, skipNotes);
+            fill(1, lastFineCymbalsCome, whenPlayable);
         }
 
         // Once it has the eighth notes
-        if (grid.isCompound && isRegularAt(1) && isRegularAt(offbeat) && grid.slotSeconds() / 2.0 >= fastest)
-            addSixteenths(steady, velocity);
+        if (grid.isCompound && isRegularAt(1) && isRegularAt(offbeat))
+            addSixteenths(steady, velocity, fastest / 2.0);
     }
 
     /// Between the eighth notes of a compound signature, such as 6/8
-    void addSixteenths(uint8_t steady, float velocity)
+    void addSixteenths(uint8_t steady, float velocity, double speed)
     {
         for (int slot = 0; slot < grid.slotCount(); ++slot) {
             const double timestamp = grid.timeOf(slot) + grid.beatLength / grid.slotsPerBeat / 2.0;
@@ -456,7 +527,7 @@ private:
             // The ones that lead to a beat first
             const int place = grid.slotInBeat(slot);
             const Range range = place == grid.slotsPerBeat - 1 ? firstFineCymbalsCome : lastFineCymbalsCome;
-            addAt(timestamp, slot, steady, velocity, comesAt(range, slot) + 0.01f * static_cast<float>(place));
+            addAt(timestamp, slot, steady, velocity, comesAt(range, slot) + 0.01f * static_cast<float>(place), speed);
         }
     }
 
@@ -478,20 +549,21 @@ private:
     // Both ways
 
     /// Space the steps so that moving the slider by the same amount always changes about
-    /// as many hits. There is no part of the range where nothing happens.
-    void spaceOut(float side)
+    /// as many hits. At the tempo of the beat, there is no part of the range where nothing
+    /// happens.
+    template <class Predicate>
+    void spaceOut(Predicate&& isIncluded)
     {
         // Drums that change at the same time do so one after the other, and so do the bars
         // of a pair: the second one is the busier of the two
         using Step = std::tuple<float, uint8_t, bool>;
         std::map<Step, std::vector<Hit*>> order;
         for (auto& hit : hits) {
-            const float distance = side * hit.busyness;
-            if (distance <= 0.0f || hit.busyness <= -1.0f)
+            if (!isIncluded(hit) || hit.busyness <= -1.0f)
                 continue;
 
             const bool isSecond = hit.slot / grid.slotsPerBar % 2 == 1;
-            order[{ distance, hit.note.number, isSecond != (side > 0.0f) }].push_back(&hit);
+            order[{ std::abs(hit.busyness), hit.note.number, isSecond != (hit.busyness > 0.0f) }].push_back(&hit);
         }
         if (order.empty())
             return;
@@ -505,7 +577,7 @@ private:
         for (const auto& [step, group] : order) {
             const float ratio = beforeLast > 0 ? static_cast<float>(before) / static_cast<float>(beforeLast) : 0.5f;
             for (auto* hit : group)
-                hit->busyness = side * (steps.first + (steps.last - steps.first) * ratio);
+                hit->busyness = std::copysign(1.0f, hit->busyness) * (steps.first + (steps.last - steps.first) * ratio);
 
             before += group.size();
         }
@@ -523,6 +595,11 @@ private:
 std::vector<Hit> arrange(const std::vector<Hit>& loop, const Grid& grid)
 {
     return loop.empty() ? loop : Arranger { loop, grid }.arrange();
+}
+
+std::vector<Hit> arrangeFill(const std::vector<Hit>& fill, const Grid& grid)
+{
+    return fill.empty() ? fill : Arranger { fill, grid }.arrangeFill();
 }
 
 }

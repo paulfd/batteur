@@ -49,7 +49,10 @@ typedef struct {
   uint8_t number;
   float velocity; /* As written */
   float busyness; /* It plays from this busyness of the player up. Up to 0, it is written in the beat. */
+  double fastest_tempo; /* It plays up to this tempo, in bpm. Infinite if it is written in the beat. */
   float accent; /* How much the intensity leans on it, from 0 to 1 */
+  float tight_velocity; /* At the highest tightness */
+  double loose_shift; /* How far from its position it can play at the lowest tightness, in quarters */
 } batteur_loop_note_t;
 BATTEUR_EXPORTED_API  int batteur_get_total_loop_notes(batteur_beat_t* beat, int part_index);
 /* Returns false and leaves the note untouched if there is no such note */
@@ -67,7 +70,9 @@ BATTEUR_EXPORTED_API  double batteur_get_tempo(batteur_player_t* player);
 /**
  * How much the drummer plays in the main loop of the parts, from -1 for the bare
  * pulse to 1 for ghost notes, kicks and cymbals in between. The hits that come and go
- * depend on the beat, and 0 plays it as written. Fills are not changed.
+ * depend on the beat, and 0 plays it as written. At a fast tempo, the hits that a drummer
+ * could not play are left out. Going down also takes the finest hits out of the fills, the
+ * transitions and the break.
  */
 BATTEUR_EXPORTED_API  void batteur_set_busyness(batteur_player_t* player, float busyness);
 BATTEUR_EXPORTED_API  float batteur_get_busyness(batteur_player_t* player);
@@ -78,6 +83,8 @@ BATTEUR_EXPORTED_API  float batteur_get_busyness(batteur_player_t* player);
  */
 BATTEUR_EXPORTED_API  void batteur_set_intensity(batteur_player_t* player, float intensity);
 BATTEUR_EXPORTED_API  float batteur_get_intensity(batteur_player_t* player);
+/* What the intensity does to the velocity of an accent, for the ones that the host plays */
+BATTEUR_EXPORTED_API  float batteur_get_accent_velocity(batteur_player_t* player, float velocity);
 /**
  * How regular the drummer is, from -1 for loose to 1 for tight. Going down moves the hits
  * around and varies their velocities, differently each time the loop plays, while the

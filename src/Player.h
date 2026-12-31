@@ -29,12 +29,15 @@ public:
     void allOff();
     void setSampleRate(double sampleRate);
     void setTempo(double bpm);
-    /// From -1 for the bare pulse to 1 for ornaments all around; 0 plays the beat as written
+    /// From -1 for the bare pulse to 1 for ornaments all around, as far as the tempo allows;
+    /// 0 plays the beat as written
     void setBusyness(float busyness) noexcept;
     float getBusyness() const noexcept { return busyness; }
     /// From -1 for a soft touch to 1 for hard hits; 0 plays the beat as written
     void setIntensity(float intensity) noexcept;
     float getIntensity() const noexcept { return intensity; }
+    /// The velocity of an accent that the host plays itself, at the current intensity
+    float accentVelocity(float written) const;
     /// From -1 for a loose drummer to 1 for hits right on the grid of the beat, with its
     /// swing, and with even velocities; 0 plays the beat as written
     void setTightness(float tightness) noexcept;

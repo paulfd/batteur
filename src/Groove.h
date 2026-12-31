@@ -3,6 +3,7 @@
 #include "BeatDescription.h"
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace batteur {
@@ -34,6 +35,8 @@ struct Grid {
     int slotInBar(int slot) const { return slot % slotsPerBar; }
     int slotInBeat(int slot) const { return slot % slotsPerBar % slotsPerBeat; }
     double timeOf(int slot) const;
+    /// Or else it falls between two, such as the sixteenth notes of a 6/8
+    bool isOnSlot(double timestamp, int slot) const;
     double playedTimeOf(int slot) const { return timeOf(slot) + feel[static_cast<size_t>(slotInBeat(slot))]; }
 };
 
@@ -48,6 +51,9 @@ struct Hit {
     bool isGhost;
     /// It plays from this busyness up
     float busyness { -1.0f };
+    /// And up to this speed, compared to the tempo of the beat: a drummer could not
+    /// play an added hit any faster
+    double fastestSpeed { std::numeric_limits<double>::infinity() };
 };
 
 /// What each note of a sequence is, on the grid of the loop that it goes with

@@ -54,8 +54,7 @@ float accentOf(Drum drum, int place, bool isDownbeat)
     }
 }
 
-/// Where a hit is in its beat, for the ones that fall between two slots, such as the
-/// sixteenth notes of a 6/8
+/// Where a hit is in its beat, for the ones that fall between two slots
 constexpr int between { -1 };
 
 /// The last step: how each hit follows the intensity and the tightness
@@ -63,8 +62,7 @@ VariedSequence shape(const std::vector<Hit>& hits, const Grid& grid, Evenness ev
 {
     const auto correctionOf = [&](const Hit& hit) { return grid.playedTimeOf(hit.slot) - hit.note.timestamp; };
     const auto placeOf = [&](const Hit& hit) {
-        const bool isOnSlot = std::abs(correctionOf(hit)) < 0.4 * grid.beatLength / grid.slotsPerBeat;
-        return isOnSlot ? grid.slotInBeat(hit.slot) : between;
+        return grid.isOnSlot(hit.note.timestamp, hit.slot) ? grid.slotInBeat(hit.slot) : between;
     };
 
     // The hits that the busyness adds are apart, so that they never change the written ones
@@ -87,6 +85,7 @@ VariedSequence shape(const std::vector<Hit>& hits, const Grid& grid, Evenness ev
         const int place = placeOf(hit);
         const bool isDownbeat = place == 0 && grid.slotInBar(hit.slot) == 0;
         note.busyness = hit.busyness;
+        note.fastestSpeed = hit.fastestSpeed;
         note.accent = hit.isGhost && hit.drum != Drum::Crash ? 0.0f : accentOf(hit.drum, place, isDownbeat);
 
         const float similar = similarHits[{ groupOf(hit), place }];
@@ -157,7 +156,7 @@ Sequence VariedSequence::variation(const Settings& settings, unsigned pass) cons
     Sequence sequence;
     sequence.bars = bars;
     for (const auto& note : *this) {
-        if (note.busyness <= settings.busyness)
+        if (note.plays(settings))
             sequence.push_back(note.variation(settings, pass));
     }
     std::stable_sort(sequence.begin(), sequence.end(),
@@ -176,10 +175,17 @@ VariedBeat::VariedBeat(BeatDescription description)
         return varied;
     };
     const auto varyFill = [](const Sequence& fill, const Grid& grid) {
-        // The busyness leaves the fills alone
         const auto hits = readHits(fill, grid);
-        auto varied = shape(hits, grid, fillEvenness);
+        const auto arranged = arrangeFill(hits, grid);
+        auto varied = shape(arranged, grid, fillEvenness);
         varied.bars = fill.bars;
+        return varied;
+    };
+    // The busyness leaves the intro and the ending alone
+    const auto varyOnce = [](const Sequence& sequence, const Grid& grid) {
+        const auto hits = readHits(sequence, grid);
+        auto varied = shape(hits, grid, fillEvenness);
+        varied.bars = sequence.bars;
         return varied;
     };
 
@@ -200,10 +206,10 @@ VariedBeat::VariedBeat(BeatDescription description)
     // These go with the first part
     const Grid grid { written.parts.front().mainLoop, written };
     if (written.intro)
-        intro = varyFill(*written.intro, grid);
+        intro = varyOnce(*written.intro, grid);
 
     if (written.ending)
-        ending = varyFill(*written.ending, grid);
+        ending = varyOnce(*written.ending, grid);
 
     if (written.breakFill)
         breakFill = varyFill(*written.breakFill, grid);

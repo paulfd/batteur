@@ -119,7 +119,7 @@ TEST_CASE("[Feel] The busyness can be set before the start, and is kept after a 
                                       == "***.*.*.|*.*.*.*.|........|*.*.*.*." );
 }
 
-TEST_CASE("[Feel] The busyness leaves the intro, the fills, the transitions and the ending as they are")
+TEST_CASE("[Feel] The busyness leaves the intro, the ending and the eighth notes of the fills as they are")
 {
     // Only the loops lose their offbeats
     const auto beat = Beat()

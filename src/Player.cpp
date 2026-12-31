@@ -243,7 +243,7 @@ void Player::tick(int sampleCount)
             return quarterToSamples(timestamp - blockStart);
         };
 
-        const Settings settings { busyness, intensity, tightness };
+        const Settings settings { busyness, intensity, tightness, getTempo() / currentBeat->written.bpm };
         auto current = queuedSequences.front(); // Otherwise we have ** everywhere..
         auto noteIt = current->begin();
 
@@ -441,7 +441,7 @@ void Player::tick(int sampleCount)
             const auto early = std::find(earlyHits.begin(), earlyHits.end(), &*noteIt);
             if (early != earlyHits.end())
                 earlyHits.erase(early);
-            else if (noteIt->busyness <= settings.busyness)
+            else if (noteIt->plays(settings))
                 play(*noteIt);
 
             position = noteIt->timestamp;
@@ -454,7 +454,7 @@ void Player::tick(int sampleCount)
             const double lastTime = std::min(blockEnd + VariedNote::mostEarly, leavingTime() - barLineTolerance);
             for (; noteIt != current->end() && noteIt->timestamp < lastTime; ++noteIt) {
                 const bool isPlayed = std::find(earlyHits.begin(), earlyHits.end(), &*noteIt) != earlyHits.end();
-                if (isPlayed || noteIt->busyness > settings.busyness)
+                if (isPlayed || !noteIt->plays(settings))
                     continue;
 
                 if (noteIt->variation(settings, sequencePass).timestamp < blockEnd - barLineTolerance) {
@@ -622,6 +622,13 @@ void Player::setBusyness(float value) noexcept
 void Player::setIntensity(float value) noexcept
 {
     intensity = knobValue(value);
+}
+
+float Player::accentVelocity(float written) const
+{
+    VariedNote hit { Note { 0.0, 0.0, 0, written } };
+    hit.accent = 1.0f;
+    return hit.variation({ 0.0f, intensity }).velocity;
 }
 
 void Player::setTightness(float value) noexcept

@@ -569,6 +569,117 @@ TEST_CASE("[Variations] The busyness does not add kicks faster than a foot")
     }
 }
 
+TEST_CASE("[Variations] The hits that are added depend on the tempo that plays")
+{
+    // Eighth notes on the hats: the sixteenths in between need 0.125 s each, as at 120 bpm
+    const auto beat = loadBeat(rock);
+    const auto& loop = beat.parts[0].loop;
+    const auto countAt = [&](double speed, float busyness) { return loop.variation({ busyness, 0.0f, 0.0f, speed }).size(); };
+    CHECK( countAt(1.2, 1.0f) == countAt(1.0, 1.0f) );
+    CHECK( countAt(1.21, 1.0f) < countAt(1.0, 1.0f) );
+    CHECK( countAt(3.0, 1.0f) < countAt(1.21, 1.0f) );
+    // The written ones always play
+    CHECK( countAt(3.0, 0.0f) == 14 );
+    CHECK( countAt(0.3, 0.0f) == 14 );
+
+    // Written too fast for the sixteenths, which come when it is played slower
+    std::error_code error;
+    const auto written = BeatDescription::buildFromString("test.json",
+        R"({ "name": "Test", "bpm": 200, "parts": [ { "sequence": { "notes": [)" + std::string(rock) + "] } } ] }", error);
+    REQUIRE( written );
+    const VariedBeat fast { *written };
+    const auto hatsAt = [&](double speed, float busyness) {
+        const auto notes = fast.parts[0].loop.variation({ busyness, 0.0f, 0.0f, speed });
+        return std::count_if(notes.begin(), notes.end(), [](const Note& note) { return note.number == 42; });
+    };
+    CHECK( hatsAt(1.0, 1.0f) == 8 );
+    CHECK( hatsAt(0.5, 1.0f) == 16 );
+    // A few at a time
+    CHECK( hatsAt(0.5, 0.5f) > 8 );
+    CHECK( hatsAt(0.5, 0.5f) < 16 );
+}
+
+TEST_CASE("[Variations] The player leaves out the hits that are too fast for its tempo")
+{
+    const auto beat = loadBeat(rock);
+    Player player;
+    REQUIRE( player.loadBeat(beat) );
+    player.setBusyness(1.0f);
+    player.start();
+    const auto countAt = [&](double bpm) {
+        player.setTempo(bpm);
+        return play(player, 8 * 4 * 60.0 / bpm).size() / 8.0;
+    };
+    const auto expectedAt = [&](double bpm) {
+        return static_cast<double>(beat.parts[0].loop.variation({ 1.0f, 0.0f, 0.0f, bpm / 100.0 }).size());
+    };
+    CHECK( std::abs(countAt(100.0) - expectedAt(100.0)) < 0.5 );
+    CHECK( std::abs(countAt(240.0) - expectedAt(240.0)) < 0.5 );
+    CHECK( expectedAt(240.0) < expectedAt(100.0) );
+}
+
+TEST_CASE("[Variations] A low busyness keeps the eighth notes and the accents of the fills")
+{
+    std::error_code error;
+    // Sixteenth notes on the snare, with an accent on one of them, up to a crash
+    std::string notes;
+    for (int i = 0; i < 16; ++i)
+        notes += "[" + std::to_string(i * 0.25) + ", 0.1, 38, " + (i == 7 ? "0.95" : "0.7") + "], ";
+
+    const std::string sequence = R"({ "notes": [[0, 0.1, 36, 0.8], [2, 0.1, 36, 0.8]] })";
+    const auto written = BeatDescription::buildFromString("test.json", R"({ "name": "Test", "bpm": 100, "parts": [ {
+        "sequence": )" + sequence + R"(, "fills": [ { "notes": [)" + notes + "[4, 0.1, 49, 0.9]] } ] } ] }", error);
+    REQUIRE( written );
+    const VariedBeat beat { *written };
+    const auto timesAt = [&](float busyness) {
+        std::vector<double> times;
+        for (const auto& note : beat.parts[0].fills[0].variation({ busyness }))
+            times.push_back(note.timestamp);
+        return times;
+    };
+    CHECK( timesAt(-1.0f) == std::vector<double> { 0.0, 0.5, 1.0, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0 } );
+    CHECK( timesAt(-0.5f).size() > 10 );
+    CHECK( timesAt(-0.5f).size() < 17 );
+    CHECK( timesAt(0.0f).size() == 17 );
+    CHECK( timesAt(1.0f).size() == 17 );
+}
+
+TEST_CASE("[Variations] The bundled fills keep their ends and no big hole at a low busyness")
+{
+    for (const auto& beat : loadBundledBeats()) {
+        for (const auto& part : beat.parts) {
+            for (const auto& fill : part.fills) {
+                INFO(beat.written.name);
+                const auto notes = fill.variation({ -1.0f });
+                REQUIRE( !notes.empty() );
+                CHECK( notes.front().timestamp == fill.front().timestamp );
+                CHECK( notes.back().timestamp == fill.back().timestamp );
+                const auto longestGap = [](const auto& sequence) {
+                    double gap { 0.0 };
+                    for (size_t i = 1; i < sequence.size(); ++i)
+                        gap = std::max(gap, sequence[i].timestamp - sequence[i - 1].timestamp);
+                    return gap;
+                };
+                CHECK( longestGap(notes) < std::max(longestGap(fill), 0.5) + 0.55 );
+            }
+        }
+    }
+}
+
+TEST_CASE("[Variations] The accents that the host plays follow the intensity")
+{
+    auto* player = batteur_new();
+    CHECK( batteur_get_accent_velocity(player, 0.8f) == 0.8f );
+    batteur_set_intensity(player, -1.0f);
+    CHECK( batteur_get_accent_velocity(player, 0.8f) < 0.6f );
+    CHECK( batteur_get_accent_velocity(player, 0.8f) > 0.2f );
+    batteur_set_intensity(player, 1.0f);
+    CHECK( batteur_get_accent_velocity(player, 0.8f) > 0.8f );
+    CHECK( batteur_get_accent_velocity(player, 0.8f) <= 1.0f );
+    batteur_free(player);
+    CHECK( batteur_get_accent_velocity(nullptr, 0.8f) == 0.8f );
+}
+
 TEST_CASE("[Variations] The knobs stay within their range")
 {
     auto* player = batteur_new();
@@ -600,6 +711,7 @@ TEST_CASE("[Variations] The hits of the loops can be listed")
         REQUIRE( batteur_get_loop_note(handle, 0, i, &note) );
         CHECK( note.position == loop[static_cast<size_t>(i)].timestamp );
         written += note.busyness <= 0.0f;
+        CHECK( std::isinf(note.fastest_tempo) == (note.busyness <= 0.0f || std::isinf(loop[static_cast<size_t>(i)].fastestSpeed)) );
     }
     CHECK( written == static_cast<int>(beat.written.parts.front().mainLoop.size()) );
 

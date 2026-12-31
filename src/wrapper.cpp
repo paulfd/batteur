@@ -151,7 +151,9 @@ bool batteur_get_loop_note(batteur_beat_t* beat, int part_index, int note_index,
         return false;
 
     const auto& hit = (*loop)[static_cast<size_t>(note_index)];
-    *note = { hit.timestamp, hit.number, hit.velocity, hit.busyness, hit.accent };
+    const auto& written = reinterpret_cast<const batteur::VariedBeat*>(beat)->written;
+    *note = { hit.timestamp, hit.number, hit.velocity, hit.busyness, hit.fastestSpeed * written.bpm,
+        hit.accent, hit.tightVelocity, hit.looseShift };
     return true;
 }
 
@@ -393,6 +395,15 @@ float batteur_get_intensity(batteur_player_t* player)
 
     auto self = reinterpret_cast<batteur::Player*>(player);
     return self->getIntensity();
+}
+
+float batteur_get_accent_velocity(batteur_player_t* player, float velocity)
+{
+    if (!player)
+        return velocity;
+
+    auto self = reinterpret_cast<batteur::Player*>(player);
+    return self->accentVelocity(velocity);
 }
 
 void batteur_set_tightness(batteur_player_t* player, float tightness)
