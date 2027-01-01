@@ -306,7 +306,7 @@ struct Connections: View {
                 Text(value == 0 ? "0%" : "\(value < 0 ? "−" : "+")\(abs(value))%").tag(value)
             }
         }
-        .pickerStyle(.menu).labelsHidden().frame(minHeight: 44)
+        .pickerStyle(.menu).labelsHidden().fixedSize().frame(minHeight: 44)
     }
 
     private func assignment(_ action: PedalAction, active: Bool, input: PedalInput?) -> some View {
