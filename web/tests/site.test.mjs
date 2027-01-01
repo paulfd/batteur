@@ -497,6 +497,79 @@ test('remembers the choices, and opens the beat of the address', () => open(asyn
   assert.match(await current.textContent(), /^Bossa Nova/);
 }));
 
+test('plays an inline beat and keeps it available when switching beats', () => open(async (page) => {
+  const name = 'Été + drums & bass #1';
+  const rock = JSON.parse(await read('beats/Rock.json'));
+  const description = { name, parts: [rock.parts[0]], break: rock.parts[0].fills[0] };
+  const query = new URLSearchParams({ beat: JSON.stringify(description) });
+  await page.goto(`${server.url}/?${query}`);
+  await status(page, 'Ready');
+  const current = page.locator('#beat-name');
+  assert.equal(await current.textContent(), name);
+  assert.equal(await page.locator('#bpm').inputValue(), '120');
+  assert.deepEqual(await page.locator('#parts li').allTextContents(), ['Cross-stick']);
+  assert.ok(await page.locator('#break').isVisible());
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage['batteur.settings']).beat), 'Rock.json');
+  await page.locator('#main').click();
+  await status(page, 'Playing');
+  await page.waitForFunction(() => window.peak() > 0.01);
+  await page.locator('#stop').click();
+  await status(page, 'Ready');
+
+  await page.getByRole('button', { name: 'Jazz Waltz' }).click();
+  await current.getByText('Jazz Waltz').waitFor();
+  assert.match(page.url(), /\?beat=Jazz\+Waltz$/);
+  await page.getByRole('button', { name }).click();
+  await current.getByText(name).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('beat'), query.get('beat'));
+}));
+
+test('copies the current beat and tempo into a playable link', () => open(async (page) => {
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (text) => { window.copied = text; };
+  });
+  await setBpm(page, 153);
+  await page.getByRole('button', { name: 'Copy beat link' }).click();
+  await page.waitForFunction(() => window.copied);
+  const link = await page.evaluate(() => window.copied);
+  assert.match(link, /\?beat=gz\.[A-Za-z0-9_-]+$/);
+  await page.goto(link);
+  await status(page, 'Ready');
+  assert.equal(await page.locator('#beat-name').textContent(), 'Rock');
+  assert.equal(await page.locator('#bpm').inputValue(), '153');
+  assert.equal(await page.locator('.beats [aria-pressed=true]').count(), 1);
+  await page.locator('#main').click();
+  await status(page, 'Intro');
+  await page.waitForFunction(() => window.peak() > 0.01);
+}));
+
+test('disables the copy link while another beat waits for the bar line', () => open(async (page) => {
+  const copy = page.locator('#copy-beat');
+  const name = page.locator('#beat-name');
+  await setBpm(page, 60); // Bars of 4 seconds
+  await page.locator('#main').click();
+  await status(page, 'Intro');
+  assert.ok(await copy.isEnabled());
+
+  await page.getByRole('button', { name: 'Jazz Waltz' }).click();
+  await page.locator('#beat-next').getByText('Next: Jazz Waltz').waitFor();
+  assert.ok(await copy.isDisabled()); // The link would describe the beat still playing
+
+  await name.getByText('Jazz Waltz').waitFor(); // The switch lands on the bar line
+  assert.ok(await copy.isEnabled());
+}));
+
+test('recovers from a broken beat link with the last bundled beat', () => open(async (page) => {
+  await page.getByRole('button', { name: 'Jazz Waltz' }).click();
+  await page.locator('#beat-name', { hasText: 'Jazz Waltz' }).waitFor();
+  await page.goto(`${server.url}/?beat=%7Bbad`);
+  await status(page, 'Ready');
+  await page.locator('#error', { hasText: 'shared beat' }).waitFor();
+  assert.match(page.url(), /\?beat=Jazz\+Waltz$/);
+  await page.locator('#main').click();
+  await status(page, 'Playing');
+}));
+
 test('stays at a sensible size on a large screen', () => open(async (page) => {
   const { x, y, width, height } = await page.locator('body').boundingBox();
   assert.ok(width <= 1200 && height <= 800, `${width} x ${height}`);

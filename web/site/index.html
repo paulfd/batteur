@@ -50,7 +50,12 @@
     <button id="stop" class="outline" type="button" hidden>Stop <kbd>Esc</kbd></button>
 
     <section id="beats-panel" class="panel" aria-label="Beats">
-      <div class="panel-title"><h2>Beats</h2><span class="unit">bpm</span><button class="outline closes-panel" type="button">Close</button></div>
+      <div class="panel-title">
+        <h2>Beats</h2>
+        <button id="copy-beat" type="button" class="link" aria-live="polite" disabled>Copy beat link</button>
+        <span class="unit">bpm</span>
+        <button class="outline closes-panel" type="button">Close</button>
+      </div>
       <div id="beats" class="beats"></div>
     </section>
 
