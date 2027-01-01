@@ -127,6 +127,40 @@ function showState({ status: newStatus, part: newPart, fill }) {
   showGestures();
 }
 
+// What the dial shows of a slider, instead of the status while it moves. What the drummer is
+// about to do comes first.
+const HINTS = {
+  hollow: 'Hollow hits will be added',
+  faint: 'Faint hits will drop out',
+  arcs: 'Arcs show timing variation',
+};
+const HINT_DURATION = 1500; // In milliseconds, after a key
+let hint = null;
+let hintTimer = 0;
+
+function hintText() {
+  const isBusy = !kitReady || [FILL, NEXT, ENDING].includes(status) || pressed.has('main');
+  return hint && !isBusy ? HINTS[hint] : '';
+}
+
+function showHint(newHint) {
+  hint = newHint;
+  clearTimeout(hintTimer);
+  $('dial-hint').textContent = hintText();
+}
+
+function hintOf(id, change) {
+  if (id === 'tightness')
+    return currentFeel().tightness < 0 ? 'arcs' : null;
+
+  if (id !== 'busyness')
+    return null;
+
+  // Once stopped, the dial compares with the written beat. While playing, with the last bar.
+  const direction = status === STOPPED ? $(id).valueAsNumber : change;
+  return direction === 0 ? null : direction > 0 ? 'hollow' : 'faint';
+}
+
 function tierKind(tier, numParts) {
   if (tier <= 0)
     return '';
@@ -177,6 +211,8 @@ function computeHoldView(canMove) {
 function showGestures() {
   if (!beat)
     return;
+
+  $('dial-hint').textContent = hintText();
 
   const playing = status !== STOPPED;
   const canMove = beat.parts.length > 1 && [PLAYING, FILL].includes(status);
@@ -265,7 +301,12 @@ async function selectBeat(entry) {
   beatText = text;
   $('tap').title = quarters === 1.5 ? 'Tap every third count starting on 1' : 'Tap once per number on the dial';
   $('beat-name').textContent = titleOf(beat);
-  $('parts').replaceChildren(...beat.parts.map(({ name }) => Object.assign(document.createElement('li'), { textContent: name })));
+  $('parts').replaceChildren(...beat.parts.map(({ name }) => {
+    const item = document.createElement('li');
+    item.textContent = name;
+    item.dataset.name = name; // For its width in bold
+    return item;
+  }));
   $('hold').hidden = beat.parts.length === 1;
   $('hold').lastChild.textContent = beat.parts.length > 2 ? ' Pick part' : ' Next part';
   $('break').hidden = !beat.hasBreak;
@@ -670,8 +711,18 @@ function setFeel(values) {
 for (const id of FEEL) {
   $(id).addEventListener('input', () => {
     const value = $(id).valueAsNumber;
+    const previous = Number($(id).style.getPropertyValue('--value'));
     setFeel({ [id]: withPointer && Math.abs(value) < FEEL_SNAP ? 0 : value });
+    const change = $(id).valueAsNumber - previous;
+    if (change === 0 && hint)
+      return;
+
+    showHint(hintOf(id, change));
+    if (!withPointer)
+      hintTimer = setTimeout(showHint, HINT_DURATION, null);
   });
+  for (const type of ['pointerup', 'pointercancel'])
+    $(id).addEventListener(type, () => showHint(null));
   $(id).addEventListener('dblclick', () => setFeel({ [id]: 0 }));
   $(id).addEventListener('keydown', ({ key }) => key === '0' && setFeel({ [id]: 0 }));
 }
