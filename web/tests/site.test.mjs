@@ -289,9 +289,10 @@ test('keeps the performance controls in place on phones', async () => {
       };
       const isSame = async (after) => assert.deepEqual(await places(), expected, `${after} at ${width} x ${height}`);
       await setBpm(page, 240);
+      const expected = await places();
       await page.locator('#main').tap();
       await status(page, 'Playing');
-      const expected = await places();
+      await isSame('once it plays');
       await page.locator('#open-feel').tap();
       await isSame('with the sliders');
       for (const id of ['busyness', 'intensity', 'tightness']) {
@@ -309,6 +310,9 @@ test('keeps the performance controls in place on phones', async () => {
       await page.keyboard.up('Space');
       await page.locator('#parts li:nth-child(2)[aria-current]').waitFor();
       await isSame('in the next part');
+      await page.locator('#stop').tap();
+      await status(page, 'Ready');
+      await isSame('once stopped');
     }, { viewport: { width, height }, hasTouch: true, isMobile: true });
   }
 });

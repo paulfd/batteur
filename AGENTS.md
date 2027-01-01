@@ -35,5 +35,5 @@ The web demo (`web/site/`), the plugins and standalone (`plugins/ui/`) and the i
 
 - [`tests/files/dial.json`](tests/files/dial.json) holds what the dial shows for a few beats and settings. `tests/UiLogicT.cpp` and `web/tests/dial.test.mjs` both check it. When the dial changes, update both models and these cases, never the cases alone to make one side pass.
 - The words on the screen are the same everywhere: labels, hints, and the subtitle.
-- The performance controls (main switch, accent, break, stop, tap) never move. Opening the sliders, resetting them, changing parts or showing what comes next takes room from the dial, or has its own room from the start. `web/tests/site.test.mjs` checks it on the web.
+- The performance controls (main switch, accent, break, stop, tap) never move. Starting, stopping, opening the sliders, resetting them, changing parts or showing what comes next takes room from the dial, or has its own room from the start. `web/tests/site.test.mjs` checks it on the web.
 - A change also has to work on the smallest phone (320 × 568) and in landscape (844 × 390), with touch areas of at least 44 points.
