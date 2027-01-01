@@ -90,6 +90,63 @@ double jitter(int slot, int number, uint32_t salt)
 
 constexpr double anySpeed { std::numeric_limits<double>::infinity() };
 
+/// The hits at the same place of the bar leave together, the quietest ones first
+void leaveInOrder(const std::vector<Hit*>& group, Range range, const Grid& grid)
+{
+    using Place = std::pair<int, uint8_t>;
+    const auto placeOf = [&](const Hit& hit) { return Place { grid.slotInBar(hit.slot), hit.note.number }; };
+    std::map<Place, float> loudest;
+    for (const auto* hit : group)
+        loudest[placeOf(*hit)] = std::max(loudest[placeOf(*hit)], hit->note.velocity);
+
+    std::vector<std::pair<float, Place>> order;
+    for (const auto& [place, velocity] : loudest)
+        order.push_back({ velocity, place });
+
+    std::sort(order.begin(), order.end());
+    std::map<Place, float> leavesAt;
+    for (size_t i = 0; i < order.size(); ++i)
+        leavesAt[order[i].second] = range.at(i, order.size());
+
+    for (auto* hit : group)
+        hit->busyness = leavesAt[placeOf(*hit)];
+}
+
+/// Space the steps so that moving the slider by the same amount always changes about
+/// as many hits. At the tempo of the beat, there is no part of the range where nothing
+/// happens.
+template <class Predicate>
+void spaceOut(std::vector<Hit>& hits, const Grid& grid, Predicate&& isIncluded)
+{
+    // Drums that change at the same time do so one after the other, and so do the bars
+    // of a pair: the second one is the busier of the two
+    using Step = std::tuple<float, uint8_t, bool>;
+    std::map<Step, std::vector<Hit*>> order;
+    for (auto& hit : hits) {
+        if (!isIncluded(hit) || hit.busyness <= -1.0f)
+            continue;
+
+        const bool isSecond = hit.slot / grid.slotsPerBar % 2 == 1;
+        order[{ std::abs(hit.busyness), hit.note.number, isSecond != (hit.busyness > 0.0f) }].push_back(&hit);
+    }
+    if (order.empty())
+        return;
+
+    size_t total { 0 };
+    for (const auto& [step, group] : order)
+        total += group.size();
+
+    const size_t beforeLast = total - order.rbegin()->second.size();
+    size_t before { 0 };
+    for (const auto& [step, group] : order) {
+        const float ratio = beforeLast > 0 ? static_cast<float>(before) / static_cast<float>(beforeLast) : 0.5f;
+        for (auto* hit : group)
+            hit->busyness = std::copysign(1.0f, hit->busyness) * (steps.first + (steps.last - steps.first) * ratio);
+
+        before += group.size();
+    }
+}
+
 class Arranger {
 public:
     Arranger(const std::vector<Hit>& loop, const Grid& grid)
@@ -111,35 +168,12 @@ public:
         addKicks();
         addCymbals();
         addPedalHats();
-        spaceOut([](const Hit& hit) { return hit.busyness > 0.0f && hit.fastestSpeed >= 1.0; });
+        spaceOut(hits, grid, [](const Hit& hit) { return hit.busyness > 0.0f && hit.fastestSpeed >= 1.0; });
         // These come in between, at a slower tempo
-        spaceOut([](const Hit& hit) { return hit.busyness > 0.0f && hit.fastestSpeed < 1.0; });
-        spaceOut([](const Hit& hit) { return hit.busyness < 0.0f; });
+        spaceOut(hits, grid, [](const Hit& hit) { return hit.busyness > 0.0f && hit.fastestSpeed < 1.0; });
+        spaceOut(hits, grid, [](const Hit& hit) { return hit.busyness < 0.0f; });
         std::stable_sort(hits.begin(), hits.end(),
             [](const Hit& lhs, const Hit& rhs) { return lhs.note.timestamp < rhs.note.timestamp; });
-        return std::move(hits);
-    }
-
-    /// Down to its eighth notes and its accents. The first and the last hit always stay, as
-    /// they tell when to start the fill and what comes after it.
-    std::vector<Hit> arrangeFill()
-    {
-        std::vector<Hit*> ghosts, fineHits;
-        for (auto& hit : hits) {
-            const double time = hit.note.timestamp;
-            const bool isFine = !isEighth(hit);
-            if (time == loop.front().note.timestamp || time == loop.back().note.timestamp)
-                continue;
-
-            if (hit.isGhost && grid.slotInBeat(hit.slot) != 0)
-                ghosts.push_back(&hit);
-            else if (isFine && hit.drum != Drum::Crash && !isFillAccent(hit))
-                fineHits.push_back(&hit);
-        }
-
-        leaveInOrder(ghosts, fillGhostsLeave);
-        leaveInOrder(fineHits, fineFillHitsLeave);
-        spaceOut([](const Hit& hit) { return hit.busyness < 0.0f; });
         return std::move(hits);
     }
 
@@ -220,8 +254,6 @@ private:
         const bool keepsSnareOffbeats = countAt(offbeat, isBackbeat) > std::max(0.5 * beats, 1.5 * countAt(0, isBackbeat));
         const bool keepsKicks = countAt(0, isKick) > 0.75 * beats;
 
-        // In these groups, the hits at the same place of the bar leave together, the quietest
-        // ones first
         std::vector<Hit*> ghosts, fineKicks, offbeatKicks, beatKicks, offbeatSnares, others;
 
         for (auto& hit : hits) {
@@ -262,34 +294,13 @@ private:
             }
         }
 
-        leaveInOrder(ghosts, ghostsLeave);
-        leaveInOrder(fineKicks, fineKicksLeave);
-        leaveInOrder(offbeatKicks, kicksLeave);
-        leaveInOrder(beatKicks, beatKicksLeave);
-        leaveInOrder(offbeatSnares, offbeatSnaresLeave);
-        leaveInOrder(others, othersLeave);
+        leaveInOrder(ghosts, ghostsLeave, grid);
+        leaveInOrder(fineKicks, fineKicksLeave, grid);
+        leaveInOrder(offbeatKicks, kicksLeave, grid);
+        leaveInOrder(beatKicks, beatKicksLeave, grid);
+        leaveInOrder(offbeatSnares, offbeatSnaresLeave, grid);
+        leaveInOrder(others, othersLeave, grid);
         keepEnough(static_cast<size_t>(std::ceil(beats)));
-    }
-
-    void leaveInOrder(const std::vector<Hit*>& group, Range range) const
-    {
-        using Place = std::pair<int, uint8_t>;
-        const auto placeOf = [this](const Hit& hit) { return Place { grid.slotInBar(hit.slot), hit.note.number }; };
-        std::map<Place, float> loudest;
-        for (const auto* hit : group)
-            loudest[placeOf(*hit)] = std::max(loudest[placeOf(*hit)], hit->note.velocity);
-
-        std::vector<std::pair<float, Place>> order;
-        for (const auto& [place, velocity] : loudest)
-            order.push_back({ velocity, place });
-
-        std::sort(order.begin(), order.end());
-        std::map<Place, float> leavesAt;
-        for (size_t i = 0; i < order.size(); ++i)
-            leavesAt[order[i].second] = range.at(i, order.size());
-
-        for (auto* hit : group)
-            hit->busyness = leavesAt[placeOf(*hit)];
     }
 
     /// Some beats have little of a pulse, such as on percussions or with brushes: what
@@ -306,24 +317,6 @@ private:
             if (hit.busyness <= last)
                 hit.busyness = -1.0f;
         }
-    }
-
-    // Fills
-
-    bool isEighth(const Hit& hit) const
-    {
-        const int place = grid.slotInBeat(hit.slot);
-        return (place == 0 || place == offbeat) && grid.isOnSlot(hit.note.timestamp, hit.slot);
-    }
-
-    /// Louder than the eighth notes around it, or alone
-    bool isFillAccent(const Hit& hit) const
-    {
-        const double slotLength = grid.beatLength / grid.slotsPerBeat;
-        return std::none_of(loop.begin(), loop.end(), [&](const Hit& other) {
-            return isEighth(other) && !other.isGhost && hit.note.velocity < other.note.velocity + fillAccentMargin
-                && std::abs(other.note.timestamp - hit.note.timestamp) < 1.4 * slotLength;
-        });
     }
 
     // Going up
@@ -546,49 +539,29 @@ private:
         }
     }
 
-    // Both ways
-
-    /// Space the steps so that moving the slider by the same amount always changes about
-    /// as many hits. At the tempo of the beat, there is no part of the range where nothing
-    /// happens.
-    template <class Predicate>
-    void spaceOut(Predicate&& isIncluded)
-    {
-        // Drums that change at the same time do so one after the other, and so do the bars
-        // of a pair: the second one is the busier of the two
-        using Step = std::tuple<float, uint8_t, bool>;
-        std::map<Step, std::vector<Hit*>> order;
-        for (auto& hit : hits) {
-            if (!isIncluded(hit) || hit.busyness <= -1.0f)
-                continue;
-
-            const bool isSecond = hit.slot / grid.slotsPerBar % 2 == 1;
-            order[{ std::abs(hit.busyness), hit.note.number, isSecond != (hit.busyness > 0.0f) }].push_back(&hit);
-        }
-        if (order.empty())
-            return;
-
-        size_t total { 0 };
-        for (const auto& [step, group] : order)
-            total += group.size();
-
-        const size_t beforeLast = total - order.rbegin()->second.size();
-        size_t before { 0 };
-        for (const auto& [step, group] : order) {
-            const float ratio = beforeLast > 0 ? static_cast<float>(before) / static_cast<float>(beforeLast) : 0.5f;
-            for (auto* hit : group)
-                hit->busyness = std::copysign(1.0f, hit->busyness) * (steps.first + (steps.last - steps.first) * ratio);
-
-            before += group.size();
-        }
-    }
-
     const std::vector<Hit>& loop;
     const Grid& grid;
     std::vector<Hit> hits; // Of the loop first, then the added ones
     std::map<int, std::vector<const Hit*>> bySlot;
     float loudestSnare { 0.0f };
 };
+
+/// Or an offbeat that swings. In a 6/8, the three slots of a beat are eighth notes.
+bool isEighth(const Hit& hit, const Grid& grid)
+{
+    const int place = grid.slotInBeat(hit.slot);
+    return (grid.isCompound || place == 0 || place == offbeat) && grid.isOnSlot(hit.note.timestamp, hit.slot);
+}
+
+/// Louder than the eighth notes around it, or alone
+bool isFillAccent(const Hit& hit, const std::vector<Hit>& fill, const Grid& grid)
+{
+    const double slotLength = grid.beatLength / grid.slotsPerBeat;
+    return std::none_of(fill.begin(), fill.end(), [&](const Hit& other) {
+        return isEighth(other, grid) && !other.isGhost && hit.note.velocity < other.note.velocity + fillAccentMargin
+            && std::abs(other.note.timestamp - hit.note.timestamp) < 1.4 * slotLength;
+    });
+}
 
 }
 
@@ -599,7 +572,28 @@ std::vector<Hit> arrange(const std::vector<Hit>& loop, const Grid& grid)
 
 std::vector<Hit> arrangeFill(const std::vector<Hit>& fill, const Grid& grid)
 {
-    return fill.empty() ? fill : Arranger { fill, grid }.arrangeFill();
+    if (fill.empty())
+        return fill;
+
+    // Down to its eighth notes and its accents. The first and the last hit always stay, as
+    // they tell when to start the fill and what comes after it.
+    auto hits = fill;
+    std::vector<Hit*> ghosts, fineHits;
+    for (auto& hit : hits) {
+        const double time = hit.note.timestamp;
+        if (time == fill.front().note.timestamp || time == fill.back().note.timestamp)
+            continue;
+
+        if (hit.isGhost && grid.slotInBeat(hit.slot) != 0)
+            ghosts.push_back(&hit);
+        else if (!isEighth(hit, grid) && hit.drum != Drum::Crash && !isFillAccent(hit, fill, grid))
+            fineHits.push_back(&hit);
+    }
+
+    leaveInOrder(ghosts, fillGhostsLeave, grid);
+    leaveInOrder(fineHits, fineFillHitsLeave, grid);
+    spaceOut(hits, grid, [](const Hit& hit) { return hit.busyness < 0.0f; });
+    return hits;
 }
 
 }

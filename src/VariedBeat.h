@@ -47,7 +47,9 @@ struct VariedNote : Note {
 
 /// Sorted by timestamp as written, as a Sequence
 struct VariedSequence : std::vector<VariedNote> {
-    unsigned bars { 0 };
+    unsigned bars { 0 }; // As written, or 0
+    /// How long it lasts, at least one bar, with or without an explicit length
+    unsigned totalBars { 1 };
 
     /// The notes to play, e.g. to show them. This is the written sequence at 0.
     Sequence variation(const Settings& settings, unsigned pass = 0) const;

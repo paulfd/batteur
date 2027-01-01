@@ -118,7 +118,10 @@ beat plays as written.
   that lead to the ones of the beat, and the next subdivision of the hat or the ride if a hand can
   play it at the tempo of the beat. The hits to add and to remove are chosen when the beat loads,
   always in the same way, and follow its swing. They come and go in small steps, spaced
-  evenly from one end to the other. The fills stay as they are.
+  evenly from one end to the other. Going down also simplifies the fills, the transitions and the
+  break: the ghost notes leave first, then the hits between the eighth notes, except for the accents
+  and for the first and the last hit. Going up adds nothing to them, and the intro and the ending
+  always stay as they are.
 - `batteur_set_intensity()`: how hard the drummer hits. Going up leans on the accents, such as the
   backbeat and the kicks on the beats, and leaves the ghost notes and the offbeats behind. The fills
   follow too.

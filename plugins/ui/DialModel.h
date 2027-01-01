@@ -131,7 +131,8 @@ struct LabelSpan {
     float end = 0.0f;
 };
 
-/// What the dial shows, as web/site/dial.js
+/// What the dial shows, as web/site/dial-model.js: tests/files/dial.json tells what both
+/// have to show
 class DialModel {
 public:
     /// @param bpm the tempo of the beat, as written
@@ -356,7 +357,7 @@ private:
             const double position = sequencePosition_ + elapsedBeats(nowSec);
             const int bar = static_cast<int>(std::floor(position / beats_));
             const double hand = position - bar * beats_;
-            const int bars = std::max(1, static_cast<int>(loop->bars));
+            const int bars = static_cast<int>(loop->totalBars);
             for (const auto& note : *loop) {
                 const int next = (positionOf(note) > hand ? bar : bar + 1) % bars;
                 if (barOf(note) == next)

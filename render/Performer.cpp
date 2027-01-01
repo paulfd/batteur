@@ -326,7 +326,7 @@ private:
         const bool hasKick = std::any_of(groove.begin(), groove.end(),
             [](const batteur::Note& note) { return note.number == kickNote; });
         if (hasKick)
-            addHit(end, kickNote, 1.0f);
+            addHit(end, kickNote, player.accentVelocity(1.0f));
 
         accents.push_back({ commandBarTime(), partIndex });
     }
@@ -358,7 +358,7 @@ private:
                     && std::abs(static_cast<double>(note.time - time)) <= proximity;
             });
             if (!crashed)
-                addHit(time, accent.number, accent.velocity);
+                addHit(time, accent.number, player.accentVelocity(accent.velocity));
         }
 
         std::stable_sort(result.notes.begin(), result.notes.end(), [](const PerformedNote& lhs, const PerformedNote& rhs) {

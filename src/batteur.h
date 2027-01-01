@@ -54,6 +54,8 @@ typedef struct {
   float tight_velocity; /* At the highest tightness */
   double loose_shift; /* How far from its position it can play at the lowest tightness, in quarters */
 } batteur_loop_note_t;
+/* How many bars the main loop of a part lasts, with the silent ones at its end. 0 if there is no such part. */
+BATTEUR_EXPORTED_API  int batteur_get_loop_bars(batteur_beat_t* beat, int part_index);
 BATTEUR_EXPORTED_API  int batteur_get_total_loop_notes(batteur_beat_t* beat, int part_index);
 /* Returns false and leaves the note untouched if there is no such note */
 BATTEUR_EXPORTED_API  bool batteur_get_loop_note(batteur_beat_t* beat, int part_index, int note_index, batteur_loop_note_t* note);

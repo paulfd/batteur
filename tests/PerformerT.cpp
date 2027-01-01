@@ -200,3 +200,27 @@ TEST_CASE("[Performer] All the bundled beats play through")
     }
     REQUIRE(count > 0);
 }
+
+TEST_CASE("[Performer] The accents and the last hit follow the intensity")
+{
+    auto beat = makeBeat();
+    beat.ending.reset();
+    beat.parts.resize(1);
+    beat.parts[0].fills.clear();
+    beat.parts[0].transition.reset();
+    const auto lastVelocities = [&](float intensity) {
+        PerformanceOptions options;
+        options.intensity = intensity;
+        float kick { 0.0f };
+        float accent { 0.0f };
+        for (const auto& note : perform(beat, options).notes) {
+            if (note.velocity > 0.0f)
+                (note.number == 36 ? kick : accent) = note.velocity;
+        }
+        return std::pair { kick, accent };
+    };
+    CHECK( lastVelocities(0.0f) == std::pair { 1.0f, 0.9f } );
+    CHECK( lastVelocities(-1.0f).first < 0.7f );
+    CHECK( lastVelocities(-1.0f).second < 0.6f );
+    CHECK( lastVelocities(1.0f).second > 0.9f );
+}

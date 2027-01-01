@@ -390,7 +390,7 @@ TEST_CASE("The beat tells the hits of its loops, and the position in them", "[pl
     const auto info = core.beatInfo();
     REQUIRE(info->loops.size() == info->parts.size());
     REQUIRE(!info->loops[0].empty());
-    REQUIRE(info->loops[0].bars > 1);
+    REQUIRE(info->loops[0].totalBars > 1);
     for (const auto& note : info->loops[0])
         REQUIRE(info->usedNotes[note.number]);
 

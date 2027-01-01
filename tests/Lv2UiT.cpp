@@ -105,7 +105,7 @@ TEST_CASE("Lv2UiBridge round-trips state, beat info, hits, actions, and touch wi
     REQUIRE(inst.control(21) == 0.25f);
     const auto& loops = bridge.beatInfo()->loops;
     REQUIRE(loops.size() == bridge.beatInfo()->parts.size());
-    REQUIRE(loops[0].bars > 1);
+    REQUIRE(loops[0].totalBars > 1);
     bool hasAdded = false;
     bool hasReach = false;
     for (const auto& note : loops[0]) {

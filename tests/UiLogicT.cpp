@@ -4,7 +4,11 @@
 #include "TapTempo.h"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
 #include <cmath>
+#include <fstream>
+#include <string>
+#include <utility>
 #include <vector>
 
 #ifdef BATTEUR_TEST_MIDI_MAPPER
@@ -44,7 +48,7 @@ std::vector<batteur::VariedSequence> loopToVary()
         loop.push_back(hitAt(bar + 2.5, 36, 0.5f));
         loop.back().fastestSpeed = 1.25;
     }
-    loop.bars = 2;
+    loop.totalBars = 2;
     return { loop };
 }
 
@@ -177,6 +181,103 @@ TEST_CASE("The playing dial shows the hits that are about to come or leave", "[u
     REQUIRE(!find(dots, 36, 2.5f));
     REQUIRE(find(dots, 38, 1.0f)->opacity == Catch::Approx(0.12f));
     REQUIRE(find(dots, 36, 0.0f)->opacity > 0.3f);
+}
+
+TEST_CASE("The dial shows the same as the one of the web site", "[ui][dial]")
+{
+    // web/tests/dial.test.mjs goes through the same cases
+    std::ifstream file { "tests/files/dial.json" };
+    REQUIRE(file);
+    const auto content = nlohmann::json::parse(file);
+    for (const auto& test : content.at("cases")) {
+        INFO(test.at("name").get<std::string>());
+        const int beats = test.at("signature")[0];
+        const int unit = test.at("signature")[1];
+        const double bpm = test.at("bpm");
+        std::vector<batteur::VariedSequence> loops;
+        for (const auto& loop : test.at("loops")) {
+            auto& sequence = loops.emplace_back();
+            sequence.totalBars = loop.at("bars");
+            for (const auto& hit : loop.at("hits")) {
+                // As engine_describe_loops() lists them, in beats of the signature
+                batteur::VariedNote note { batteur::Note { hit[0].get<double>() * 4.0 / unit, 0.1, hit[1], hit[2] } };
+                note.busyness = hit[3];
+                if (!hit[4].is_null())
+                    note.fastestSpeed = hit[4].get<double>() / bpm;
+
+                note.accent = hit[5];
+                note.tightVelocity = hit[6];
+                note.looseShift = hit[7].get<double>() * 4.0 / unit;
+                sequence.push_back(note);
+            }
+        }
+
+        DialModel model;
+        model.setBeat(beats, unit, bpm, loops);
+        PlaybackState state;
+        for (const auto& step : test.at("steps")) {
+            const double time = step.at("time");
+            CAPTURE(time);
+            if (step.contains("tempo"))
+                state.effectiveTempo = step["tempo"];
+
+            if (step.contains("feel")) {
+                const auto& feel = step["feel"];
+                model.setFeel({ feel.at("busyness"), feel.at("intensity"), feel.at("tightness") }, time);
+            }
+            if (step.contains("state")) {
+                const auto& next = step["state"];
+                state.barPosition = next.at("position");
+                state.sequencePosition = next.at("sequencePosition");
+                state.partIndex = next.at("part");
+                state.status = next.at("looping") ? Status::Playing : next.at("playing") ? Status::Fill : Status::Stopped;
+                model.setState(state, time);
+                for (const auto& hit : next.at("hits"))
+                    model.addHit({ hit.at("note"), hit.at("velocity"), hit.at("position") }, time);
+            } else if (step.contains("tempo")) {
+                model.setState(state, time); // While it is stopped
+            }
+            if (!step.contains("dots"))
+                continue;
+
+            const auto dots = model.dots(time);
+            REQUIRE(dots.size() == step["dots"].size());
+            for (size_t i = 0; i < dots.size(); ++i) {
+                CAPTURE(i);
+                const auto& expected = step["dots"][i];
+                CHECK(dots[i].note == expected.at("note"));
+                CHECK(dots[i].hollow == expected.at("isHollow"));
+                const std::pair<const char*, float> values[] {
+                    { "position", dots[i].position },
+                    { "velocity", dots[i].velocity },
+                    { "opacity", dots[i].opacity },
+                    { "flash", dots[i].flash },
+                    { "reachStart", dots[i].reachStart },
+                    { "reachEnd", dots[i].reachEnd },
+                };
+                for (const auto& [key, value] : values) {
+                    CAPTURE(key);
+                    CHECK(value == Catch::Approx(expected.at(key).get<float>()).margin(1e-3));
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("The dial shows what comes in the second bar of a loop without an explicit length", "[ui][dial]")
+{
+    std::error_code error;
+    const auto written = batteur::BeatDescription::buildFromString("test.json", R"({ "name": "Test", "bpm": 120, "parts": [ {
+        "sequence": { "notes": [[0, 0.1, 36, 0.8], [1, 0.1, 42, 0.6], [5.5, 0.1, 42, 0.6], [6, 0.1, 42, 0.6]] } } ] })", error);
+    REQUIRE(written);
+    const batteur::VariedBeat beat { *written };
+    DialModel model;
+    model.setBeat(4, 4, 120.0, { beat.parts[0].loop });
+    model.setState(playingAt(4.5f), 0.0);
+    model.setFeel({ 0.0f, 0.1f, 0.0f }, 0.0);
+    model.setFeel({ -0.01f, 0.1f, 0.0f }, 0.0);
+    REQUIRE(find(model.dots(0.0), 42, 1.5f));
+    REQUIRE(find(model.dots(0.0), 42, 2.0f));
 }
 
 TEST_CASE("TapTempo matches web site.test.mjs timings including 6/8", "[ui][tap]")

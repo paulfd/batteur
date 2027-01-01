@@ -193,7 +193,7 @@ inline std::string serializeBeatInfoPacket(const plugin::BeatInfo* info, const p
     for (uint32_t i = 0; i < numLoops; ++i) {
         const auto& loop = info->loops[i];
         const uint32_t numNotes = static_cast<uint32_t>(std::min<size_t>(loop.size(), kMaxLoopNotes));
-        writeU32(out, loop.bars);
+        writeU32(out, loop.totalBars);
         writeU32(out, numNotes);
         for (uint32_t j = 0; j < numNotes; ++j)
             writeLoopNote(out, loop[j]);
@@ -274,7 +274,7 @@ inline bool deserializeBeatInfoPacket(const void* data, size_t size,
         if (!readU32(p, end, bars) || !readU32(p, end, numNotes) || numNotes > kMaxLoopNotes)
             return false;
 
-        loop.bars = bars;
+        loop.totalBars = std::max(1u, bars);
         loop.reserve(numNotes);
         for (uint32_t j = 0; j < numNotes; ++j) {
             VariedNote note { Note { 0.0, 0.0, 0, 0.0f } };

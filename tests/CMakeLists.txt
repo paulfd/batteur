@@ -9,6 +9,7 @@ set(BATTEUR_TEST_SOURCES
     HelpersT.cpp
     PerformerT.cpp
     PlayerT.cpp
+    RealtimeT.cpp
     StyFileT.cpp
     StyFixtures.cpp
     Timeline.cpp
@@ -90,11 +91,10 @@ if(BATTEUR_LV2 OR BATTEUR_CLAP OR BATTEUR_STANDALONE)
         "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/ui"
         "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/core"
     )
-    target_link_libraries(ui_logic_test PRIVATE batteur::plugin_core Catch2::Catch2)
+    target_link_libraries(ui_logic_test PRIVATE batteur::plugin_core Catch2::Catch2 nlohmann_json::nlohmann_json)
     if(BATTEUR_STANDALONE)
         target_sources(ui_logic_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/standalone/MidiMapper.cpp")
         target_include_directories(ui_logic_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../plugins/standalone")
-        target_link_libraries(ui_logic_test PRIVATE nlohmann_json::nlohmann_json)
         target_compile_definitions(ui_logic_test PRIVATE BATTEUR_TEST_MIDI_MAPPER=1)
     endif()
     add_test(NAME ui_logic_test COMMAND ui_logic_test)

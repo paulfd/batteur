@@ -36,11 +36,15 @@ std::vector<VariedBeat> loadBundledBeats()
     return beats;
 }
 
+std::string beatFile(const std::string& notes, const std::string& more = {})
+{
+    return R"({ "name": "Test", "bpm": 100, )" + more + R"("parts": [ { "sequence": { "notes": [)" + notes + "] } } ] }";
+}
+
 VariedBeat loadBeat(const std::string& notes, const std::string& more = {})
 {
     std::error_code error;
-    auto beat = BeatDescription::buildFromString("test.json",
-        R"({ "name": "Test", "bpm": 100, )" + more + R"("parts": [ { "sequence": { "notes": [)" + notes + "] } } ] }", error);
+    auto beat = BeatDescription::buildFromString("test.json", beatFile(notes, more), error);
     REQUIRE( beat );
     return VariedBeat { *beat };
 }
@@ -644,6 +648,29 @@ TEST_CASE("[Variations] A low busyness keeps the eighth notes and the accents of
     CHECK( timesAt(1.0f).size() == 17 );
 }
 
+TEST_CASE("[Variations] A low busyness keeps the eighth notes of the fills in 6/8 and 12/8")
+{
+    for (const int eighths : { 6, 12 }) {
+        INFO(eighths);
+        std::string notes, doubled;
+        for (int i = 0; i < 2 * eighths; ++i) {
+            const auto note = "[" + std::to_string(i * 0.25) + ", 0.1, 38, 0.7]";
+            notes += i % 2 == 0 ? (i > 0 ? ", " : "") + note : "";
+            doubled += (i > 0 ? ", " : "") + note;
+        }
+        std::error_code error;
+        const auto written = BeatDescription::buildFromString("test.json", R"({ "name": "Test", "bpm": 80, "signature": [)"
+            + std::to_string(eighths) + R"(, 8], "parts": [ { "sequence": { "notes": [[0, 0.1, 36, 0.8], [1.5, 0.1, 38, 0.8]] },
+            "fills": [ { "bars": 1, "notes": [)" + notes + R"(] }, { "bars": 1, "notes": [)" + doubled + "] } ] } ] }", error);
+        REQUIRE( written );
+        const VariedBeat beat { *written };
+        const auto& fills = beat.parts[0].fills;
+        CHECK( fills[0].variation({ -1.0f }).size() == static_cast<size_t>(eighths) );
+        // The sixteenth notes leave, except for the last hit
+        CHECK( fills[1].variation({ -1.0f }).size() == static_cast<size_t>(eighths + 1) );
+    }
+}
+
 TEST_CASE("[Variations] The bundled fills keep their ends and no big hole at a low busyness")
 {
     for (const auto& beat : loadBundledBeats()) {
@@ -702,7 +729,8 @@ TEST_CASE("[Variations] The knobs stay within their range")
 TEST_CASE("[Variations] The hits of the loops can be listed")
 {
     auto beat = loadBeat(rock);
-    auto* handle = reinterpret_cast<batteur_beat_t*>(&beat);
+    auto* handle = batteur_load_beat_from_string("test.json", beatFile(rock).c_str());
+    REQUIRE( handle );
     const auto& loop = beat.parts.front().loop;
     REQUIRE( batteur_get_total_loop_notes(handle, 0) == static_cast<int>(loop.size()) );
     int written { 0 };
@@ -721,4 +749,23 @@ TEST_CASE("[Variations] The hits of the loops can be listed")
     CHECK_FALSE( batteur_get_loop_note(handle, 0, 0, nullptr) );
     CHECK( batteur_get_total_loop_notes(handle, 1) == 0 );
     CHECK( batteur_get_total_loop_notes(nullptr, 0) == 0 );
+    batteur_free_beat(handle);
+}
+
+TEST_CASE("[Variations] A loop tells how long it lasts, with or without an explicit length")
+{
+    const auto barsOf = [](const std::string& sequence) {
+        const auto file = R"({ "name": "Test", "bpm": 100, "parts": [ { "sequence": )" + sequence + " } ] }";
+        auto* beat = batteur_load_beat_from_string("test.json", file.c_str());
+        REQUIRE( beat );
+        const int bars = batteur_get_loop_bars(beat, 0);
+        CHECK( batteur_get_loop_bars(beat, 1) == 0 );
+        batteur_free_beat(beat);
+        return bars;
+    };
+    CHECK( barsOf(R"({ "notes": [[0, 0.1, 36, 0.8]] })") == 1 );
+    CHECK( barsOf(R"({ "notes": [[0, 0.1, 36, 0.8], [5, 0.1, 38, 0.8]] })") == 2 );
+    CHECK( barsOf(R"({ "notes": [[0, 0.1, 36, 0.8], [4, 0.1, 36, 0.8]] })") == 1 );
+    CHECK( barsOf(R"({ "bars": 4, "notes": [[0, 0.1, 36, 0.8], [5, 0.1, 38, 0.8]] })") == 4 );
+    CHECK( batteur_get_loop_bars(nullptr, 0) == 0 );
 }

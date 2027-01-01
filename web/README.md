@@ -48,7 +48,8 @@ npm test
 | `src/engine.cpp` | The functions around batteur and sfizz that the audio thread calls |
 | `site/processor.js` | Runs them on the audio thread, and reads the gestures on the switches |
 | `site/engine.js` | Downloads and decodes the kits, and talks to the audio thread |
-| `site/main.js`, `site/dial.js`, `site/midi.js` | The page, the drawing of the bar, and the MIDI input |
+| `site/main.js`, `site/midi.js` | The page, and the MIDI input |
+| `site/dial.js`, `site/dial-model.js` | The drawing of the bar, and what it shows. `tests/files/dial.json` checks that the plugins show the same |
 | `list-beats.mjs` | Copies the beats to the site, with their index and the hits that the dial shows |
 
 ## Publication

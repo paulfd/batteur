@@ -64,6 +64,7 @@ set (BATTEUR_SOURCES
     src/BeatDescription.cpp
     src/FileReadingHelpers.cpp
     src/Groove.cpp
+    src/NoteQueue.cpp
     src/Player.cpp
     src/StyFile.cpp
     src/VariedBeat.cpp

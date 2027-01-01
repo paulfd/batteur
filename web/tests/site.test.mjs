@@ -279,7 +279,7 @@ test('opens the sliders on a small screen', () => open(async (page) => {
 }, { viewport: { width: 390, height: 844 } }));
 
 test('plays the hits that the sliders ask for', () => open(async (page) => {
-  const { loops: [hits] } = JSON.parse(await read('beats/index.json')).find(({ name }) => name === 'Motown Soul');
+  const { loops: [{ hits }] } = JSON.parse(await read('beats/index.json')).find(({ name }) => name === 'Motown Soul');
   // To a twelfth of a beat, as the same hit is a bit off from one bar to the other
   const name = ({ note, position }) => `${note} at ${Math.round(position * 12) % 48}/12`;
   // Where each hit of the first part is in the bar, up to some busyness
@@ -363,7 +363,7 @@ test('shows on the dial what the feel changes', () => open(async (page) => {
   await compare(0.9);
 
   // The hits that the busyness adds to the second bar show too
-  const { loops: [hits] } = JSON.parse(await read('beats/index.json')).find(({ name }) => name === 'Rock');
+  const { loops: [{ hits }] } = JSON.parse(await read('beats/index.json')).find(({ name }) => name === 'Rock');
   const inSecondBar = Math.min(...hits.filter(([position, , , busyness]) => position >= 4 && busyness > 0).map((hit) => hit[3]));
   const drawingAt = async (value, id = 'busyness') => {
     await area(BLUE, id, value);

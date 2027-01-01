@@ -167,52 +167,38 @@ Sequence VariedSequence::variation(const Settings& settings, unsigned pass) cons
 VariedBeat::VariedBeat(BeatDescription description)
     : written(std::move(description))
 {
-    const auto varyLoop = [](const Sequence& loop, const Grid& grid) {
-        const auto hits = readHits(loop, grid);
-        const auto arranged = arrange(hits, grid);
-        auto varied = shape(arranged, grid, loopEvenness);
-        varied.bars = loop.bars;
-        return varied;
-    };
-    const auto varyFill = [](const Sequence& fill, const Grid& grid) {
-        const auto hits = readHits(fill, grid);
-        const auto arranged = arrangeFill(hits, grid);
-        auto varied = shape(arranged, grid, fillEvenness);
-        varied.bars = fill.bars;
-        return varied;
-    };
-    // The busyness leaves the intro and the ending alone
-    const auto varyOnce = [](const Sequence& sequence, const Grid& grid) {
-        const auto hits = readHits(sequence, grid);
-        auto varied = shape(hits, grid, fillEvenness);
-        varied.bars = sequence.bars;
-        return varied;
-    };
-
-    for (const auto& part : written.parts) {
-        const Grid grid { part.mainLoop, written };
-        auto& varied = parts.emplace_back();
-        varied.loop = varyLoop(part.mainLoop, grid);
-        for (const auto& fill : part.fills)
-            varied.fills.push_back(varyFill(fill, grid));
-
-        if (part.transition)
-            varied.transition = varyFill(*part.transition, grid);
-    }
-
-    if (parts.empty())
+    if (written.parts.empty())
         return;
 
-    // These go with the first part
-    const Grid grid { written.parts.front().mainLoop, written };
+    const auto vary = [this](const Sequence& sequence, const Grid& grid, auto&& arrangeHits, Evenness evenness) {
+        auto varied = shape(arrangeHits(readHits(sequence, grid), grid), grid, evenness);
+        varied.bars = sequence.bars;
+        varied.totalBars = std::max(1u, static_cast<unsigned>(barCount(sequence, written.quartersPerBar)));
+        return varied;
+    };
+
+    std::vector<Grid> grids;
+    for (const auto& part : written.parts) {
+        const auto& grid = grids.emplace_back(part.mainLoop, written);
+        auto& varied = parts.emplace_back();
+        varied.loop = vary(part.mainLoop, grid, arrange, loopEvenness);
+        for (const auto& fill : part.fills)
+            varied.fills.push_back(vary(fill, grid, arrangeFill, fillEvenness));
+
+        if (part.transition)
+            varied.transition = vary(*part.transition, grid, arrangeFill, fillEvenness);
+    }
+
+    // These go with the first part, and the busyness leaves the intro and the ending alone
+    const auto asWritten = [](std::vector<Hit> hits, const Grid&) { return hits; };
     if (written.intro)
-        intro = varyOnce(*written.intro, grid);
+        intro = vary(*written.intro, grids.front(), asWritten, fillEvenness);
 
     if (written.ending)
-        ending = varyOnce(*written.ending, grid);
+        ending = vary(*written.ending, grids.front(), asWritten, fillEvenness);
 
     if (written.breakFill)
-        breakFill = varyFill(*written.breakFill, grid);
+        breakFill = vary(*written.breakFill, grids.front(), arrangeFill, fillEvenness);
 }
 
 }

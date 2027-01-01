@@ -244,9 +244,9 @@ EMSCRIPTEN_KEEPALIVE bool engine_load_beat(const char* name, const char* json, d
 }
 
 /**
- * List the hits of the loop of each part as JSON, with those that the busyness can add:
- * [position, note, velocity, busyness, fastest tempo or null, accent, tight velocity,
- * loose shift]. The position and the shift are in beats of the signature.
+ * List the loop of each part as JSON, with its number of bars and its hits, including those
+ * that the busyness can add: [position, note, velocity, busyness, fastest tempo or null,
+ * accent, tight velocity, loose shift]. The position and the shift are in beats of the signature.
  * This only needs the beat, and not the rest of the engine.
  */
 EMSCRIPTEN_KEEPALIVE const char* engine_describe_loops(const char* name, const char* json)
@@ -256,7 +256,7 @@ EMSCRIPTEN_KEEPALIVE const char* engine_describe_loops(const char* name, const c
     text.precision(5); // Enough to draw them
     text << '[';
     for (int part = 0; part < batteur_get_total_parts(beat); ++part) {
-        text << (part > 0 ? ",[" : "[");
+        text << (part > 0 ? "," : "") << "{\"bars\":" << batteur_get_loop_bars(beat, part) << ",\"hits\":[";
         for (int i = 0; i < batteur_get_total_loop_notes(beat, part); ++i) {
             batteur_loop_note_t note;
             batteur_get_loop_note(beat, part, i, &note);
@@ -270,7 +270,7 @@ EMSCRIPTEN_KEEPALIVE const char* engine_describe_loops(const char* name, const c
 
             text << ',' << note.accent << ',' << note.tight_velocity << ',' << note.loose_shift * beatsPerQuarter << ']';
         }
-        text << ']';
+        text << "]}";
     }
     text << ']';
     batteur_free_beat(beat);

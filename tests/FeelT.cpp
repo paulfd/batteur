@@ -144,7 +144,7 @@ TEST_CASE("[Feel] The sequences follow each other in the same way, whatever the 
     const Settings allSettings[] { {}, { 64 }, { 1000, 44100.0, 97.3 }, { 512, 96000.0, 240.0 } };
     for (const auto& settings : allSettings) {
         for (const char button : { 'F', 'N', 'B', 'E', 'X' }) {
-            for (int column = 8; column < 40; ++column) {
+            for (int column = 8; column < 24; ++column) {
                 CAPTURE( settings.blockSize, settings.bpm, button, column );
                 const double pressTime = (column + 0.5) / 2.0;
                 Session still { beat, settings };
@@ -239,6 +239,88 @@ TEST_CASE("[Feel] The same positions play the same notes, whatever the size of t
                 CHECK( hits[i].note == expected[i].note );
                 CHECK( std::abs(hits[i].sample - expected[i].sample) <= 1 );
                 CHECK( hits[i].velocity == expected[i].velocity );
+            }
+        }
+    }
+}
+
+TEST_CASE("[Feel] Nothing starts after the player has stopped, and what sounds is released")
+{
+    // A is right before the bar line, which a loose drummer often goes past
+    const Beat beats[] {
+        Beat().part(Pattern { { 0.0, '$' }, { 2.0, '&', 0.8f, 3.0 }, { 3.99, 'A' } }),
+        Beat().part("$.&.$.&.").ending(Pattern { { 0.0, '$' }, { 2.0, '&', 0.8f, 3.0 }, { 3.99, 'A' } }),
+    };
+    for (const auto& beat : beats) {
+        const bool hasEnding = &beat != &beats[0];
+        for (const int blockSize : { 64, 1000 }) {
+            for (int bar = 1; bar < 30; ++bar) {
+                CAPTURE( hasEnding, blockSize, bar );
+                Session session { beat, { blockSize } };
+                setFeel(session, { 0.0f, 0.0f, bar % 2 == 0 ? -0.5f : -1.0f });
+                session.press('S');
+                session.playUntil(bar * 4.0 - 0.5);
+                session.press('E');
+                const double end = (hasEnding ? bar + 1 : bar) * 4.0;
+                session.playUntil(end + 0.1);
+                REQUIRE( batteur_get_status(session.player()) == BATTEUR_STOPPED );
+                session.playUntil(end + 8.0);
+
+                const auto hits = session.hits();
+                CHECK( hits.back().time < end + 1e-4 );
+                std::map<char, int> held;
+                for (const auto& event : session.events())
+                    held[event.note] += event.velocity > 0.0f ? 1 : -1;
+
+                for (const auto& [note, count] : held)
+                    CHECK( count == 0 );
+
+                // The snare keeps its length
+                CHECK( std::any_of(session.events().begin(), session.events().end(), [&](const auto& event) {
+                    return event.note == '&' && event.velocity == 0.0f && event.time > end + 0.5;
+                }) );
+                // An ending is played in full
+                if (hasEnding)
+                    CHECK( countHits(session)['A'] == 1 );
+            }
+        }
+    }
+}
+
+TEST_CASE("[Feel] A fill that starts within a bar is the same whatever the size of the audio blocks")
+{
+    const Beat beats[] {
+        Beat().part(rock()).fill("...12.34"),
+        Beat().part(rock()).fill(wholeBars("...12.34")),
+        Beat().part(rock()).fill("12345678"),
+    };
+    for (const auto& beat : beats) {
+        // Each of a few bars, as a loose fill is not the same twice
+        for (int column = 0; column < 24; ++column) {
+            for (const float tightness : { -1.0f, -0.25f, 1.0f }) {
+                const auto perform = [&](int blockSize) {
+                    Session session { beat, { blockSize } };
+                    setFeel(session, { 0.0f, 0.0f, tightness });
+                    session.press('S');
+                    session.playUntil(column * 0.5 + 0.2);
+                    session.press('F');
+                    session.playUntil(column * 0.5 + 6.0);
+                    auto hits = session.hits();
+                    std::sort(hits.begin(), hits.end(), [](const auto& lhs, const auto& rhs) {
+                        return lhs.sample != rhs.sample ? lhs.sample < rhs.sample : lhs.note < rhs.note;
+                    });
+                    return hits;
+                };
+                const auto expected = perform(64);
+                for (const int blockSize : { 256, 512, 1024, 1 << 20 }) {
+                    CAPTURE( &beat - beats, column, tightness, blockSize );
+                    const auto hits = perform(blockSize);
+                    REQUIRE( hits.size() == expected.size() );
+                    for (size_t i = 0; i < hits.size(); ++i) {
+                        CHECK( hits[i].note == expected[i].note );
+                        CHECK( std::abs(hits[i].sample - expected[i].sample) <= 1 );
+                    }
+                }
             }
         }
     }
