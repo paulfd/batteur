@@ -14,7 +14,32 @@ In browsers with [Web MIDI](https://caniuse.com/midi), you can use a MIDI
 pedal or keyboard for these controls. "Learn" maps the next note or controller to the selected control.
 
 A beat that is chosen while another one plays starts on the next bar line, without its intro. "Stop" and Escape silence the page
-at once. The address holds the beat, such as `?beat=Jazz+Waltz`.
+at once.
+
+## Sharing a beat
+
+The address names the selected bundled beat, as in `?beat=Jazz+Waltz`. To send the full description
+at the current tempo, choose **Copy beat link** in the Beats panel. The recipient can press **Start**
+to play it. The shared beat stays in the panel for that visit and leaves the last saved beat alone.
+
+Another page can pass a [Batteur description](../README.md) directly as URL-encoded JSON.
+Use inline notes for every sequence, since a link cannot carry separate MIDI files.
+
+```js
+const url = new URL('https://paulfd.github.io/batteur/');
+url.searchParams.set('beat', JSON.stringify({
+  name: 'Downbeat',
+  bpm: 100,
+  signature: [4, 4],
+  parts: [{ name: 'Loop', sequence: { notes: [[0, 0.125, 36, 0.8]] } }],
+}));
+console.log(url.href);
+```
+
+The page also accepts `beat=gz.` followed by unpadded base64url of gzip-compressed UTF-8 JSON.
+**Copy beat link** uses this form when the browser supports compression. Keep the description
+under 64 KiB and the link short enough for the host to accept. As with any query, its contents
+can appear in browser history and server logs.
 
 ## Build
 
@@ -44,6 +69,7 @@ npm test
 | `src/engine.cpp` | The functions around batteur and sfizz that the audio thread calls |
 | `site/processor.js` | Runs them on the audio thread, and reads the gestures on the switches |
 | `site/engine.js` | Downloads and decodes the kits, and talks to the audio thread |
+| `site/beat.js` | Builds beat index entries and reads and writes beat links |
 | `site/main.js`, `site/dial.js`, `site/midi.js` | The page, the drawing of the bar, and the MIDI input |
 | `list-beats.mjs` | Copies the beats to the site, with their index |
 
