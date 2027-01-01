@@ -1,5 +1,6 @@
 // The page: ties the switches, the beats and the MIDI input to the engine.
 
+import { beatQuery, sharedBeat } from './beat.js';
 import { Dial } from './dial.js';
 import { Engine } from './engine.js';
 import { holdProgress, holdSweep, holdTier } from './hold.js';
@@ -281,12 +282,16 @@ function setTempo(bpm) {
 let onfirstbeat;
 const firstBeat = new Promise((resolve) => { onfirstbeat = resolve; });
 
-async function selectBeat(entry) {
+async function downloadBeat(entry) {
   const response = await fetch(`beats/${encodeURIComponent(entry.file)}`);
   if (!response.ok)
     throw new Error(`Could not download ${entry.name} (${response.status})`);
 
-  const text = await response.text();
+  return response.text();
+}
+
+async function selectBeat(entry) {
+  const text = entry.text ?? await downloadBeat(entry);
   if (entry !== selected)
     return; // Another one was chosen since
 
@@ -334,10 +339,16 @@ function choose(entry) {
     return; // It plays already
 
   selected = entry;
-  remember({ beat: entry.file });
+  if (!entry.query)
+    remember({ beat: entry.file });
+
   const address = new URL(location);
-  address.searchParams.set('beat', entry.file.replace(/\.json$/, ''));
-  history.replaceState(null, '', address);
+  address.searchParams.set('beat', entry.query ?? entry.file.replace(/\.json$/, ''));
+  try {
+    history.replaceState(null, '', address);
+  } catch {
+    // Keep the current address when it cannot hold the beat
+  }
   showChoice();
   if (returns) {
     if (audioReady)
@@ -358,6 +369,7 @@ function choose(entry) {
 // Another beat waits for the next bar line when one plays
 function showChoice() {
   const waits = selected !== beat && status !== STOPPED;
+  copyBeat.disabled = selected !== beat; // The link would describe the beat still playing, not the pending one
   for (const button of document.querySelectorAll('.beats button')) {
     const { file } = button.dataset;
     button.setAttribute('aria-pressed', file === (waits ? beat : selected).file);
@@ -798,13 +810,38 @@ for (const button of document.querySelectorAll('.opens-about'))
 
 // The beats
 
-function showBeats(beats) {
+const copyBeat = $('copy-beat');
+let copiedTimer;
+copyBeat.addEventListener('click', async () => {
+  const address = new URL(location.pathname, location.origin);
+  try {
+    address.searchParams.set('beat', await beatQuery(beatText, currentTempo));
+  } catch {
+    alert('Could not fit this beat in a link.');
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(address.href);
+    copyBeat.textContent = 'Copied!';
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => { copyBeat.textContent = 'Copy beat link'; }, 2000);
+  } catch {
+    prompt('Copy this beat link', address.href);
+  }
+});
+
+function showBeats(beats, shared) {
   const families = new Map();
   for (const entry of beats) {
     const family = familyOfGroup.get(entry.group) ?? entry.group;
     families.set(family, [...(families.get(family) ?? []), entry]);
   }
-  const sections = [...families].sort(([a], [b]) => a.localeCompare(b)).map(([family, entries]) => {
+  const groups = [...families].sort(([a], [b]) => a.localeCompare(b));
+  if (shared)
+    groups.unshift([shared.group, [shared]]);
+
+  const sections = groups.map(([family, entries]) => {
     const section = document.createElement('section');
     const title = document.createElement('h3');
     title.textContent = family;
@@ -946,10 +983,19 @@ try {
     throw new Error(`Could not download the beats (${response.status})`);
 
   const beats = await response.json();
-  showBeats(beats);
-  const shared = new URLSearchParams(location.search).get('beat');
+  const query = new URLSearchParams(location.search).get('beat');
   const find = (name) => beats.find(({ file }) => file === name);
-  choose((shared && find(`${shared}.json`)) ?? find(settings.beat) ?? find(FIRST_BEAT) ?? beats[0]);
+  let shared;
+  try {
+    shared = await sharedBeat(query);
+    if (shared)
+      shared.loops = await engine.describeLoops(shared.text); // The index has the ones of the bundled beats
+  } catch {
+    $('error').textContent = 'Could not read the shared beat. Using a bundled beat instead.';
+    $('error').hidden = false;
+  }
+  showBeats(beats, shared);
+  choose(shared ?? find(`${query}.json`) ?? find(settings.beat) ?? find(FIRST_BEAT) ?? beats[0]);
   // Not with scrollIntoView(), which can scroll the page too
   const current = document.querySelector('.beats [aria-pressed="true"]');
   $('beats-panel').scrollTop = current.offsetTop - $('beats-panel').offsetTop - $('beats-panel').clientHeight / 2;

@@ -5,6 +5,7 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { beatEntry } from './site/beat.js';
 
 const [source, site] = process.argv.slice(2);
 const destination = join(site, 'beats');
@@ -26,16 +27,7 @@ const beats = await Promise.all(files.map(async (file) => {
   // Without the indentation, the beats are several times smaller
   await writeFile(join(destination, file), JSON.stringify(beat));
   return {
-    file,
-    name: beat.name,
-    group: beat.group,
-    bpm: beat.bpm,
-    signature: beat.signature ?? [4, 4],
-    author: beat.author,
-    license: beat.license,
-    source: beat.source,
-    hasBreak: Boolean(beat.break),
-    parts: beat.parts.map(({ name, fills = [] }) => ({ name, fills: fills.length })),
+    ...beatEntry(file, beat),
     loops: JSON.parse(batteur.ccall('engine_describe_loops', 'string', ['string', 'string'], [file, text])),
   };
 }));
