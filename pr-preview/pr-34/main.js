@@ -287,7 +287,6 @@ async function selectBeat(entry) {
   dial.setBeat(beat.signature, previewOf(JSON.parse(text), beat.signature));
   setTempo(tempoOf(beat));
   document.querySelector('.tempo').inert = false;
-  copyBeat.disabled = false;
   onfirstbeat();
   showState({ status, part: 0, fill: 0 });
   showChoice();
@@ -313,7 +312,11 @@ function choose(entry) {
 
   const address = new URL(location);
   address.searchParams.set('beat', entry.query ?? entry.file.replace(/\.json$/, ''));
-  history.replaceState(null, '', address);
+  try {
+    history.replaceState(null, '', address);
+  } catch {
+    // Keep the current address when it cannot hold the beat
+  }
   showChoice();
   if (returns) {
     if (audioReady)
@@ -334,6 +337,7 @@ function choose(entry) {
 // Another beat waits for the next bar line when one plays
 function showChoice() {
   const waits = selected !== beat && status !== STOPPED;
+  copyBeat.disabled = selected !== beat; // The link would describe the beat still playing, not the pending one
   for (const button of document.querySelectorAll('.beats button')) {
     const { file } = button.dataset;
     button.setAttribute('aria-pressed', file === (waits ? beat : selected).file);
