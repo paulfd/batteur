@@ -55,6 +55,7 @@ NowPanel::NowPanel()
                 change_ = value - control.last;
                 control.last = value;
                 moving_ = &control;
+                hintEnd_ = 0.0; // Until the pointer is released
             }
             onFeelChange(control.param, value);
             redraw(); // The words
@@ -181,17 +182,28 @@ void NowPanel::setPlayback(const plugin::PlaybackState& state, int comingPartInd
     }
 }
 
-void NowPanel::setFeel(const plugin::EditorHost& host)
+void NowPanel::setFeel(const plugin::EditorHost& host, double now)
 {
     bool changed = false;
     for (auto& control : feel_) {
         const float value = host.paramValue(control.param);
         if (value != control.slider.value()) {
             control.slider.setValue(value);
+            if (isFeelKnown_) {
+                // From a pedal or the host: without a pointer, what it does stays on the dial for a moment
+                moving_ = &control;
+                change_ = value - control.last;
+                hintEnd_ = now + kHintDuration;
+            }
             control.last = value;
             redraw();
         }
         changed = changed || value != 0.0f;
+    }
+    isFeelKnown_ = true;
+    if (hintEnd_ > 0.0 && now >= hintEnd_) {
+        moving_ = nullptr;
+        hintEnd_ = 0.0;
     }
     resetFeelBtn_.setVisible(changed);
 }
@@ -203,6 +215,8 @@ void NowPanel::resetFeel()
             continue;
 
         onBeginFeelEdit(control.param);
+        control.slider.setValue(0.0f);
+        control.last = 0.0f;
         onFeelChange(control.param, 0.0f);
         onEndFeelEdit(control.param);
     }

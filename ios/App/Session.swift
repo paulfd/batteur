@@ -143,6 +143,7 @@ struct SwitchFeedback: Equatable {
         try? JSONDecoder().decode(PedalMap.self, from: $0)
     } ?? PedalMap()
     private var held: Set<PedalAction> = []
+    private var hintTimer: Timer?
     var input: MIDIEndpointRef = 0 {
         didSet {
             guard input != oldValue else { return }
@@ -264,7 +265,28 @@ struct SwitchFeedback: Equatable {
         releasePedals()
         pedalMap.assign(action, input: message)
         learning = nil
+        savePedalMap()
+    }
+
+    func setRange(_ action: PedalAction, _ range: SliderRange) {
+        pedalMap.setRange(action, range)
+        savePedalMap()
+    }
+
+    private func savePedalMap() {
         UserDefaults.standard.set(try? JSONEncoder().encode(pedalMap), forKey: "pedalMap")
+    }
+
+    // Without a finger on the slider, what it does stays on the dial for a moment.
+    private func slide(_ control: Feel.Control, to position: Double) {
+        let change = position - feel[keyPath: control.value]
+        guard change != 0 else { return }
+        feel[keyPath: control.value] = position
+        movingSlider = (control.id, change)
+        hintTimer?.invalidate()
+        hintTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.movingSlider = nil }
+        }
     }
 
     private func releasePedals() {
@@ -277,16 +299,23 @@ struct SwitchFeedback: Equatable {
     private func receive(_ status: UInt8, _ number: UInt8, _ value: UInt8) {
         guard input != 0 else { return }
         let message = PedalInput(controller: status >> 4 == 11, number: number, channel: status & 15)
+        guard !message.isCommand else { return }
         let down = message.controller ? value >= 64 : value > 0
-        if down {
-            lastMessage = message.description
-            if let learning {
+        if down || message.controller { lastMessage = message.description }
+        if let learning {
+            if learning.slider != nil {
+                if message.controller { map(learning, to: message) }
+            } else if down {
                 map(learning, to: message)
                 return
             }
         }
         guard let action = pedalMap.action(for: message) else {
             if !message.controller { note(number, value) }
+            return
+        }
+        if let slider = action.slider {
+            slide(slider, to: pedalMap.range(action).position(of: value))
             return
         }
         guard down != held.contains(action) else { return }

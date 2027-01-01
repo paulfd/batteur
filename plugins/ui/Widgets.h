@@ -180,6 +180,7 @@ public:
     void setScale(float scale);
     void setOnClose(std::function<void()> cb) { onClose_ = std::move(cb); }
     virtual void refresh() { }
+    virtual float preferredWidth() const { return 560.0f * scale_; }
     /// Height that shows all the content at this width, or 0 when it does not depend on the content
     virtual float preferredHeight(float width, float dpiScale) const;
     virtual void onDismiss() { }

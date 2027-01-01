@@ -130,14 +130,37 @@ struct TapTempo {
 
 enum PedalAction: String, CaseIterable, Codable {
     case main = "Main switch", accent = "Accent switch", pause = "Break switch", tap = "Tap tempo"
+    case busyness = "Simpler to busier", intensity = "Softer to harder", tightness = "Looser to tighter"
 
     var key: UInt8? {
         switch self {
         case .main: return 12
         case .accent: return 18
         case .pause: return 16
-        case .tap: return nil
+        case .tap, .busyness, .intensity, .tightness: return nil
         }
+    }
+
+    // The slider it moves, with a controller only.
+    var slider: Feel.Control? {
+        switch self {
+        case .busyness: return Feel.controls[0]
+        case .intensity: return Feel.controls[1]
+        case .tightness: return Feel.controls[2]
+        case .main, .accent, .pause, .tap: return nil
+        }
+    }
+}
+
+// The positions of a slider at both ends of its controller, in percent. The first can be the highest.
+struct SliderRange: Codable, Equatable {
+    var from = -100
+    var to = 100
+
+    func position(of value: UInt8) -> Double {
+        let position = (Double(from) + Double(to - from) * Double(value) / 127) / 100
+        // No value is right in the middle of 0 and 127, so the closest ones stand for it.
+        return abs(position) < abs(Double(to - from)) / 127 / 100 ? 0 : position
     }
 }
 
@@ -145,6 +168,9 @@ struct PedalInput: Codable, Equatable {
     let controller: Bool
     let number: UInt8
     let channel: UInt8?
+
+    // The controllers from 120 are commands, such as "all notes off".
+    var isCommand: Bool { controller && number >= 120 }
 
     func matches(_ other: PedalInput) -> Bool {
         controller == other.controller && number == other.number &&
@@ -161,10 +187,17 @@ struct PedalMap: Codable {
     private(set) var mappings: [PedalAction: PedalInput] = [
         .main: PedalInput(controller: true, number: 64, channel: nil)
     ]
+    private var ranges: [PedalAction: SliderRange]? // Missing from what older versions saved
 
     mutating func assign(_ action: PedalAction, input: PedalInput?) {
         if let input { mappings = mappings.filter { !$0.value.matches(input) } }
         mappings[action] = input
+    }
+
+    func range(_ action: PedalAction) -> SliderRange { ranges?[action] ?? SliderRange() }
+
+    mutating func setRange(_ action: PedalAction, _ range: SliderRange) {
+        ranges = (ranges ?? [:]).merging([action: range]) { $1 }
     }
 
     func action(for input: PedalInput) -> PedalAction? {

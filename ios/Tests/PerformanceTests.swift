@@ -102,5 +102,20 @@ struct PerformanceTests {
         precondition(restored.action(for: pedal) == .accent)
         restored.assign(.accent, input: nil)
         precondition(restored.action(for: pedal) == nil)
+
+        // An expression pedal over a part of a slider, in the other direction, and over all of it
+        precondition(SliderRange(from: -20, to: 60).position(of: 0) == -0.2)
+        precondition(SliderRange(from: -20, to: 60).position(of: 127) == 0.6)
+        precondition(SliderRange(from: 100, to: 0).position(of: 0) == 1)
+        precondition(SliderRange().position(of: 63) == 0 && SliderRange().position(of: 64) == 0)
+        precondition(SliderRange().position(of: 65) > 0 && SliderRange().position(of: 62) < 0)
+        precondition(PedalAction.intensity.slider?.id == "intensity" && PedalAction.tap.slider == nil)
+        precondition(PedalInput(controller: true, number: 123, channel: 0).isCommand)
+        precondition(!PedalInput(controller: false, number: 123, channel: 0).isCommand)
+        restored = try JSONDecoder().decode(PedalMap.self, from: saved) // From before the ranges
+        precondition(restored.range(.intensity) == SliderRange())
+        restored.setRange(.intensity, SliderRange(from: -20, to: 60))
+        restored = try JSONDecoder().decode(PedalMap.self, from: JSONEncoder().encode(restored))
+        precondition(restored.range(.intensity).to == 60 && restored.action(for: pedal) == .accent)
     }
 }

@@ -190,6 +190,9 @@ for a specific distribution channel.
   press a key or pedal. If Input is Off, select a source above while Learn
   is active. Tap **Cancel** to keep the previous assignment.
   The app remembers the mapping and channel. Use a momentary pedal for holds.
+  The sliders learn controllers only, such as an expression pedal (CC11), the
+  modulation wheel (CC1) or a knob. Choose their positions at both ends, for
+  example from −20% to +60%.
   For Bluetooth MIDI, put the peripheral in
   pairing mode, tap **Pair Bluetooth MIDI**, connect, dismiss the browser
   and select the input or output. Input accepts notes on all channels.

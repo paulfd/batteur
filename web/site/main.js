@@ -15,6 +15,7 @@ const KITS = {
 const STATUS = ['Ready', 'Intro', 'Playing', 'Fill', 'Moving on', 'Ending'];
 const [STOPPED, , PLAYING, FILL, NEXT, ENDING] = STATUS.keys();
 const CONTROLS = { main: 'Main switch', accent: 'Accent switch', break: 'Break switch', tap: 'Tap tempo' };
+const SLIDERS = { busyness: 'Simpler to busier', intensity: 'Softer to harder', tightness: 'Looser to tighter' };
 const KEYS = { Space: 'main', KeyA: 'accent', KeyB: 'break', KeyT: 'tap' };
 const FAMILIES = {
   'Funk and hip-hop': ['Funk', 'Hip-Hop'],
@@ -695,6 +696,18 @@ function showFeel(id, value) {
   input.setAttribute('aria-valuetext', percentage === 0 ? 'Default' : `${word}, ${percentage}%`);
 }
 
+/** Move a slider without a pointer on it: what it does stays on the dial for a moment */
+function slideTo(id, value) {
+  const previous = $(id).valueAsNumber;
+  setFeel({ [id]: value });
+  const change = $(id).valueAsNumber - previous;
+  if (change === 0)
+    return;
+
+  showHint(hintOf(id, change));
+  hintTimer = setTimeout(showHint, HINT_DURATION, null);
+}
+
 /** @param {Object<string, number>} values the sliders that change */
 function setFeel(values) {
   for (const [id, value] of Object.entries(values))
@@ -835,6 +848,7 @@ const midi = new MidiInput({
     if (needsClick)
       showState({ status, part, fill: 0 });
   },
+  onslide: slideTo,
   onactivity() {
     $('midi-light').getAnimations().forEach((animation) => animation.cancel());
     $('midi-light').animate({ backgroundColor: ['#ffffff', '#ffffff', getComputedStyle($('midi-light')).backgroundColor] }, 300);
@@ -850,13 +864,17 @@ const midi = new MidiInput({
 });
 
 function showMappings() {
-  $('mappings').replaceChildren(...Object.entries(CONTROLS).map(([control, label]) => {
+  $('mappings').replaceChildren(...Object.entries({ ...CONTROLS, ...SLIDERS }).map(([control, label]) => {
     const row = document.createElement('tr');
     const title = Object.assign(document.createElement('th'), { scope: 'row', textContent: label });
     const value = document.createElement('td');
     const actions = document.createElement('td');
     const learning = midi.learning === control;
-    value.textContent = learning ? 'Press your pedal or a key…' : describe(midi.mappings[control]);
+    value.textContent = !learning ? describe(midi.mappings[control])
+      : control in SLIDERS ? 'Move your pedal, wheel or knob…' : 'Press your pedal or a key…';
+    if (!learning && midi.mappings[control] && control in SLIDERS)
+      value.append(rangeOf(control, label));
+
     const addAction = (text, action) => {
       const button = Object.assign(document.createElement('button'), { type: 'button', className: 'outline', textContent: text });
       button.setAttribute('aria-label', `${text}: ${label}`);
@@ -870,6 +888,22 @@ function showMappings() {
     row.append(title, value, actions);
     return row;
   }));
+}
+
+// The positions of a slider at both ends of its controller
+function rangeOf(control, label) {
+  const range = Object.assign(document.createElement('div'), { className: 'range' });
+  for (const end of ['from', 'to']) {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', `${label}, ${end}`);
+    for (let percentage = -100; percentage <= 100; percentage += 10)
+      select.add(new Option(`${percentage > 0 ? '+' : percentage < 0 ? '−' : ''}${Math.abs(percentage)}%`, percentage));
+
+    select.value = midi.mappings[control][end];
+    select.addEventListener('change', () => midi.setRange(control, { [end]: Number(select.value) }));
+    range.append(`${end === 'from' ? 'From' : 'to'} `, select, ' ');
+  }
+  return range;
 }
 
 function showConnection() {

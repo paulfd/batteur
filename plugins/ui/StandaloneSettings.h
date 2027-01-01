@@ -62,6 +62,9 @@ public:
         Accent,
         Break,
         Tap,
+        Busyness,
+        Intensity,
+        Tightness,
         kCount
     };
 
@@ -79,6 +82,13 @@ public:
     virtual void beginMidiLearn(MidiControl control) = 0;
     virtual void cancelMidiLearn() = 0;
     virtual void clearMidiMapping(MidiControl control) = 0;
+    /// The positions of a slider at both ends of its controller, in percent
+    struct MidiRange {
+        int from = -100;
+        int to = 100;
+    };
+    virtual MidiRange midiRange(MidiControl control) const = 0;
+    virtual void setMidiRange(MidiControl control, MidiRange range) = 0;
 };
 
 } // namespace batteur::ui

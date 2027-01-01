@@ -333,6 +333,8 @@ the standalone `batteur` executable is built from `plugins/standalone/`. It host
 `ClapPlugin` with `sfizz` (bundled AVL Drumkits Balanced kits copied next to the binary
 or into the `.app` bundle), `miniaudio`, `libremidi`, and the shared Visage UI. Its window
 has a fixed size, unlike the plug-ins which follow the one of their host.
+Its MIDI dialog learns the notes and controllers for the switches, and a controller for each of the three feel
+sliders, over a range such as from −20% to +60%. In a plug-in, this is up to the host.
 
 ```sh
 cmake --preset linux-ci

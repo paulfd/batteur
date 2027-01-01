@@ -397,7 +397,7 @@ namespace {
     class MidiDialog final : public DialogFrame {
     public:
         MidiDialog(StandaloneSettings& standalone, ModalOverlay& overlay, float scale)
-            : DialogFrame("MIDI pedal")
+            : DialogFrame("MIDI control")
             , standalone_(standalone)
             , overlay_(overlay)
         {
@@ -409,8 +409,11 @@ namespace {
                 });
             };
 
-            static constexpr const char* kLabels[4] = { "Main switch", "Accent switch", "Break switch", "Tap tempo" };
-            for (size_t i = 0; i < 4; ++i) {
+            static constexpr const char* kLabels[kNumControls] = {
+                "Main switch", "Accent switch", "Break switch", "Tap tempo",
+                "Simpler to busier", "Softer to harder", "Looser to tighter"
+            };
+            for (size_t i = 0; i < kNumControls; ++i) {
                 labels_[i] = kLabels[i];
                 learnBtns_[i].setLabel("Learn");
                 clearBtns_[i].setLabel("Clear");
@@ -432,6 +435,10 @@ namespace {
                     refresh();
                 };
             }
+            for (size_t i = 0; i < kNumSliders; ++i) {
+                setUpRange(fromSelects_[i], sliderAt(i), &StandaloneSettings::MidiRange::from, scale);
+                setUpRange(toSelects_[i], sliderAt(i), &StandaloneSettings::MidiRange::to, scale);
+            }
             deviceSelect_.setScale(scale);
             setScale(scale);
             refresh();
@@ -440,6 +447,8 @@ namespace {
         ~MidiDialog() override { standalone_.cancelMidiLearn(); }
 
         void onDismiss() override { standalone_.cancelMidiLearn(); }
+
+        float preferredWidth() const override { return 660.0f * scale_; }
 
         float preferredHeight(float width, float dpiScale) const override
         {
@@ -455,7 +464,7 @@ namespace {
             const size_t activity = standalone_.midiActivityCount();
             int learnMask = 0;
             std::string descKey;
-            for (size_t i = 0; i < 4; ++i) {
+            for (size_t i = 0; i < kNumControls; ++i) {
                 const auto ctrl = static_cast<StandaloneSettings::MidiControl>(i);
                 if (standalone_.isLearningMidi(ctrl))
                     learnMask |= (1 << i);
@@ -491,7 +500,16 @@ namespace {
             deviceSelect_.setSelectedId(selectedId);
             deviceSelect_.setLabel(deviceName);
 
-            for (size_t i = 0; i < 4; ++i) {
+            for (size_t i = 0; i < kNumSliders; ++i) {
+                const bool isShown = hasRange(sliderAt(i));
+                fromSelects_[i].setVisible(isShown);
+                toSelects_[i].setVisible(isShown);
+                const auto range = standalone_.midiRange(sliderAt(i));
+                fromSelects_[i].setSelectedId(std::to_string(range.from));
+                toSelects_[i].setSelectedId(std::to_string(range.to));
+            }
+
+            for (size_t i = 0; i < kNumControls; ++i) {
                 const auto ctrl = static_cast<StandaloneSettings::MidiControl>(i);
                 const bool learning = (learnMask & (1 << i)) != 0;
                 learnBtns_[i].setLabel(learning ? "Cancel" : "Learn");
@@ -505,16 +523,22 @@ namespace {
         {
             DialogFrame::resized();
             const float x = 24.0f * scale_;
-            deviceSelect_.setBounds(x, 86.0f * scale_, 320.0f * scale_, 36.0f * scale_);
+            deviceSelect_.setBounds(x + 48.0f * scale_, 62.0f * scale_, 320.0f * scale_, 34.0f * scale_);
 
             float y = kRowsTop * scale_;
             const float rowH = kRowH * scale_;
             const float right = width() - 24.0f * scale_;
-            for (size_t i = 0; i < 4; ++i) {
+            for (size_t i = 0; i < kNumControls; ++i) {
                 const float clearW = 70.0f * scale_;
                 const float learnW = 82.0f * scale_;
-                clearBtns_[i].setBounds(right - clearW, y + 6.0f * scale_, clearW, 32.0f * scale_);
-                learnBtns_[i].setBounds(right - clearW - 8.0f * scale_ - learnW, y + 6.0f * scale_, learnW, 32.0f * scale_);
+                clearBtns_[i].setBounds(right - clearW, y + 3.0f * scale_, clearW, kButtonH * scale_);
+                learnBtns_[i].setBounds(right - clearW - 8.0f * scale_ - learnW, y + 3.0f * scale_, learnW, kButtonH * scale_);
+                if (i >= kNumControls - kNumSliders) {
+                    const size_t slider = i - (kNumControls - kNumSliders);
+                    const float selectW = kSelectW * scale_;
+                    fromSelects_[slider].setBounds(kRangeX * scale_, y + 3.0f * scale_, selectW, kButtonH * scale_);
+                    toSelects_[slider].setBounds(kRangeX * scale_ + selectW + kToW * scale_, y + 3.0f * scale_, selectW, kButtonH * scale_);
+                }
                 y += rowH;
             }
         }
@@ -527,29 +551,34 @@ namespace {
             const float x = 24.0f * scale_;
 
             canvas.setColor(theme::kSoft);
-            canvas.text("Input", lf, Font::kLeft, x, 64.0f * scale_, 160.0f * scale_, 20.0f * scale_);
+            canvas.text("Input", lf, Font::kLeft, x, 62.0f * scale_, 48.0f * scale_, 34.0f * scale_);
 
             float y = kRowsTop * scale_;
             const float rowH = kRowH * scale_;
-            for (size_t i = 0; i < 4; ++i) {
+            for (size_t i = 0; i < kNumControls; ++i) {
                 canvas.setColor(theme::kGroove);
                 canvas.rectangle(x, y, width() - 48.0f * scale_, 1.0f * scale_);
 
                 const auto ctrl = static_cast<StandaloneSettings::MidiControl>(i);
                 const bool learning = standalone_.isLearningMidi(ctrl);
-                const std::string desc = learning ? "Press your pedal or a key\u2026" : standalone_.midiMappingDescription(ctrl);
+                const std::string desc = !learning ? standalone_.midiMappingDescription(ctrl)
+                    : i < kNumControls - kNumSliders ? "Press your pedal or a key\u2026"
+                                                     : "Move your pedal, wheel or knob\u2026";
 
                 canvas.setColor(theme::kText);
                 canvas.text(labels_[i], bf, Font::kLeft, x, y, 130.0f * scale_, rowH);
                 canvas.setColor(learning ? theme::kCymbals : theme::kSoft);
-                canvas.text(elideText(desc, lf, 200.0f * scale_), lf, Font::kLeft, x + 134.0f * scale_, y, 200.0f * scale_, rowH);
+                canvas.text(elideText(desc, lf, 220.0f * scale_), lf, Font::kLeft, x + 134.0f * scale_, y, 220.0f * scale_, rowH);
+                if (hasRange(ctrl))
+                    canvas.text("to", lf, Font::kCenter, (kRangeX + kSelectW) * scale_, y, kToW * scale_, rowH);
+
                 y += rowH;
             }
 
             const std::string last = standalone_.lastMidiMessage();
             canvas.setColor(theme::kSoft);
             canvas.text(last.empty() ? "Waiting for a message." : ("Last message: " + last),
-                lf, Font::kLeft, x, y + 10.0f * scale_, width() - 48.0f * scale_, 22.0f * scale_);
+                lf, Font::kLeft, x, y + 6.0f * scale_, width() - 48.0f * scale_, 22.0f * scale_);
 
             y = kNoteTop * scale_;
             const float noteW = width() - 48.0f * scale_;
@@ -560,19 +589,56 @@ namespace {
         }
 
     private:
-        static constexpr float kRowsTop = 144.0f;
-        static constexpr float kRowH = 44.0f;
-        static constexpr float kNoteTop = kRowsTop + 4.0f * kRowH + 40.0f;
+        using Control = StandaloneSettings::MidiControl;
+        static constexpr size_t kNumControls = static_cast<size_t>(Control::kCount);
+        static constexpr size_t kNumSliders = 3; // The last ones
+        static constexpr float kRowsTop = 108.0f;
+        static constexpr float kRowH = 34.0f;
+        static constexpr float kButtonH = 28.0f;
+        static constexpr float kRangeX = 282.0f;
+        static constexpr float kToW = 20.0f;
+        static constexpr float kSelectW = 84.0f;
+        static constexpr float kNoteTop = kRowsTop + static_cast<float>(kNumControls) * kRowH + 34.0f;
         static constexpr float kNoteLineH = 20.0f;
         static constexpr const char* kNote = "To hold the switch, the pedal has to send a message when you release it too. "
                                              "Set it to \u201cmomentary\u201d if it has the choice.";
 
+        static Control sliderAt(size_t index) noexcept { return static_cast<Control>(kNumControls - kNumSliders + index); }
+
+        bool hasRange(Control control) const
+        {
+            return control >= Control::Busyness && standalone_.hasMidiMapping(control) && !standalone_.isLearningMidi(control);
+        }
+
+        void setUpRange(SelectBox& select, Control control, int StandaloneSettings::MidiRange::*end, float scale)
+        {
+            std::vector<SelectBox::Option> options;
+            for (int percentage = -100; percentage <= 100; percentage += 10) {
+                const char* sign = percentage < 0 ? "\u2212" : percentage > 0 ? "+" : "";
+                options.push_back({ std::to_string(percentage), sign + std::to_string(std::abs(percentage)) + "%" });
+            }
+            select.setOptions(std::move(options));
+            select.setScale(scale);
+            addChild(select, false);
+            select.onOpenMenu = [this, control, end](SelectBox& box, const std::vector<SelectBox::Option>&) {
+                box.openMenuIn(overlay_, [this, control, end](const std::string& id) {
+                    auto range = standalone_.midiRange(control);
+                    range.*end = std::stoi(id);
+                    standalone_.setMidiRange(control, range);
+                    initialized_ = false; // The description is the same
+                    refresh();
+                });
+            };
+        }
+
         StandaloneSettings& standalone_;
         ModalOverlay& overlay_;
         SelectBox deviceSelect_;
-        std::string labels_[4];
-        OutlineButton learnBtns_[4];
-        OutlineButton clearBtns_[4];
+        std::string labels_[kNumControls];
+        OutlineButton learnBtns_[kNumControls];
+        OutlineButton clearBtns_[kNumControls];
+        SelectBox fromSelects_[kNumSliders];
+        SelectBox toSelects_[kNumSliders];
         bool initialized_ = false;
         size_t lastActivity_ = 0;
         int lastLearnMask_ = -1;

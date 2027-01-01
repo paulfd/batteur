@@ -12,6 +12,8 @@ starting on 1. Tap on 1 and 4 for Rock Ballad, or 1, 4, 7 and 10 for Slow Blues.
 
 In browsers with [Web MIDI](https://caniuse.com/midi), you can use a MIDI
 pedal or keyboard for these controls. "Learn" maps the next note or controller to the selected control.
+The sliders below learn controllers only, such as an expression pedal (CC 11), the modulation wheel (CC 1) or a knob.
+Each has a range, such as from −20% to +60%, for the two ends of the controller.
 
 Three controls change the feel of any beat while it plays: its busyness, its intensity and its tightness. In the
 middle, the beat plays with its own hits and strength, and a slightly loose timing. The dial shows what they change right away, with hollow dots for the hits

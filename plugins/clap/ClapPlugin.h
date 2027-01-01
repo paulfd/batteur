@@ -89,6 +89,7 @@ public:
     void disableHostSync() noexcept;
     void triggerActionRt(plugin::Action action) noexcept { core_->triggerAction(action); }
     void setTempoRt(float bpm) noexcept { applyClapParam(kParamTempo, static_cast<double>(bpm)); }
+    void setFeelRt(clap_id param, float position) noexcept { applyClapParam(param, static_cast<double>(position)); }
     TimeSignature activeBeatSignatureRt() const noexcept
     {
         const auto* info = core_->activeBeatInfo();

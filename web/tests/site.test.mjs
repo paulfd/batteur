@@ -961,6 +961,56 @@ test('learns the MIDI messages, and remembers them', () => open(async (page) => 
   await page.locator('#connect', { hasText: 'Test pedal' }).waitFor();
 }));
 
+test('moves the sliders with MIDI, over the chosen range', () => open(async (page) => {
+  const send = (...data) => page.evaluate((bytes) => window.sendMidi(...bytes), data);
+  const slider = (id) => page.locator(`#${id}`).evaluate((input) => input.valueAsNumber);
+  await openMidi(page);
+  const row = page.locator('#mappings tr', { hasText: 'Softer to harder' });
+  assert.equal(await row.locator('select').count(), 0);
+
+  await page.getByRole('button', { name: 'Learn: Softer to harder' }).click();
+  await send(0x90, 60, 100); // Only a controller can move it
+  await send(0xb0, 123, 0); // All notes off
+  await row.getByText('Move your pedal').waitFor();
+  await send(0xb2, 11, 0); // Any value will do
+  await row.getByText('CC 11, channel 3').waitFor();
+  assert.equal(await slider('intensity'), -1);
+
+  await row.getByLabel('from').selectOption('-20');
+  await row.getByLabel(', to').selectOption('60');
+  for (const [value, expected] of [[0, -0.2], [127, 0.6], [64, 0.2], [32, 0]]) {
+    await send(0xb2, 11, value);
+    assert.equal(await slider('intensity'), expected);
+  }
+  await send(0xb0, 11, 127); // Another channel
+  assert.equal(await slider('intensity'), 0);
+
+  // The ends can be the other way around
+  await page.getByRole('button', { name: 'Learn: Simpler to busier' }).click();
+  await send(0xb0, 1, 10);
+  const busier = page.locator('#mappings tr', { hasText: 'Simpler to busier' });
+  await busier.getByLabel('from').selectOption('100');
+  await busier.getByLabel(', to').selectOption('0');
+  await page.locator('#midi').getByRole('button', { name: 'Close' }).click();
+  await send(0xb0, 1, 0);
+  assert.equal(await slider('busyness'), 1);
+  await page.locator('#dial-hint', { hasText: 'Hollow hits will be added' }).waitFor();
+  await page.waitForFunction(() => document.getElementById('dial-hint').textContent === '');
+  await send(0xb0, 1, 127);
+  assert.equal(await slider('busyness'), 0);
+
+  // A switch that learns the controller takes it from the slider
+  await openMidi(page);
+  await page.getByRole('button', { name: 'Learn: Accent switch' }).click();
+  await send(0xb0, 1, 127);
+  await busier.getByText('Not set').waitFor();
+
+  await page.reload();
+  await page.locator('#connect', { hasText: 'Test pedal' }).waitFor();
+  await send(0xb2, 11, 127);
+  assert.equal(await slider('intensity'), 0.6);
+}));
+
 test('plays all the kits', () => open(async (page) => {
   await page.locator('#main').click();
   await status(page, 'Intro');

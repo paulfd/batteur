@@ -537,7 +537,7 @@ TEST_CASE("MidiMapper handles default CC 64, learn, stealing, channel filter, de
     REQUIRE(MidiMapper::describe(def) == "CC 64 (sustain)");
     REQUIRE(MidiMapper::describe(std::nullopt) == "Not set");
 
-    std::array<MidiMapper::Trigger, 4> trigs {};
+    MidiMapper::Triggers trigs {};
     size_t count = 0;
     const uint8_t sustainOn[3] = { 0xb0, 64, 127 };
     const uint8_t sustainOff[3] = { 0xb0, 64, 0 };
@@ -585,5 +585,56 @@ TEST_CASE("MidiMapper handles default CC 64, learn, stealing, channel filter, de
     REQUIRE(!restored.mapping(MidiMapper::Control::Main).has_value());
     REQUIRE(restored.mapping(MidiMapper::Control::Accent).has_value());
     REQUIRE(MidiMapper::describe(restored.mapping(MidiMapper::Control::Accent)) == "Note C2, channel 10");
+}
+
+TEST_CASE("MidiMapper moves the sliders over a range", "[ui][midi]")
+{
+    using batteur::standalone::MidiMapper;
+    using Control = MidiMapper::Control;
+    MidiMapper mapper;
+    MidiMapper::Triggers trigs {};
+    size_t count = 0;
+    const auto send = [&](MidiMapper& target, uint8_t status, uint8_t number, uint8_t value) {
+        const uint8_t data[3] = { status, number, value };
+        return target.handleMessage(data, trigs, count);
+    };
+
+    // Only a controller can move a slider, at any value
+    mapper.beginLearn(Control::Intensity);
+    REQUIRE(!send(mapper, 0x90, 60, 100).learned);
+    REQUIRE(!send(mapper, 0xb0, 123, 0).learned); // All notes off
+    REQUIRE(send(mapper, 0xb2, 11, 0).learned);
+    REQUIRE(count == 1);
+    REQUIRE(trigs[0].control == Control::Intensity);
+    REQUIRE(trigs[0].position == -1.0f);
+
+    mapper.setRange(Control::Intensity, -20, 60);
+    MidiMapper restored;
+    restored.fromJson(mapper.toJson());
+    for (const auto& [value, expected] : { std::pair { 0, -0.2f }, { 127, 0.6f }, { 64, 0.2031f }, { 32, 0.0f } }) {
+        CAPTURE(value);
+        send(restored, 0xb2, 11, static_cast<uint8_t>(value));
+        REQUIRE(count == 1);
+        REQUIRE(std::abs(trigs[0].position - expected) < 1e-3f);
+    }
+    REQUIRE(!send(restored, 0xb0, 11, 127).matched); // Another channel
+
+    // The ends can be the other way around, and another controller keeps them
+    mapper.setRange(Control::Intensity, 100, 0);
+    mapper.beginLearn(Control::Intensity);
+    REQUIRE(send(mapper, 0xb0, 1, 0).learned);
+    REQUIRE(trigs[0].position == 1.0f);
+
+    // Both values around the middle stand for it
+    mapper.setRange(Control::Intensity, -100, 100);
+    for (const uint8_t value : { 63, 64 }) {
+        send(mapper, 0xb0, 1, value);
+        REQUIRE(trigs[0].position == 0.0f);
+    }
+
+    // A switch that learns the controller takes it from the slider
+    mapper.beginLearn(Control::Accent);
+    send(mapper, 0xb0, 1, 127);
+    REQUIRE(!mapper.mapping(Control::Intensity).has_value());
 }
 #endif

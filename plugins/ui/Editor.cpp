@@ -331,7 +331,7 @@ namespace {
 
         void showFittedDialog(std::unique_ptr<DialogFrame> dialog)
         {
-            const float w = 560.0f * scale_;
+            const float w = dialog->preferredWidth();
             const float h = dialog->preferredHeight(w, dpiScale());
             overlay_.showDialog(std::move(dialog), w, h);
         }
@@ -509,7 +509,7 @@ namespace {
 
             const Settings feel = plugin::feelOf(host_.paramValue(plugin::ParamId::Busyness),
                 host_.paramValue(plugin::ParamId::Intensity), host_.paramValue(plugin::ParamId::Tightness));
-            nowPanel_.setFeel(host_);
+            nowPanel_.setFeel(host_, now);
             dial_.setFeel(feel, now);
             const bool playing = (pb.status != plugin::Status::Stopped);
             dial_.setState(pb, now);

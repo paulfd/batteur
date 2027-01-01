@@ -114,6 +114,12 @@ struct Stage: View {
             if ProcessInfo.processInfo.arguments.contains("showAudioMIDI") {
                 panel = .connections
             }
+            if ProcessInfo.processInfo.arguments.contains("showMIDISliders") {
+                session.pedalMap.assign(.busyness, input: PedalInput(controller: true, number: 1, channel: 0))
+                session.pedalMap.assign(.intensity, input: PedalInput(controller: true, number: 11, channel: 0))
+                session.pedalMap.setRange(.intensity, SliderRange(from: -20, to: 60))
+                panel = .connections
+            }
             if ProcessInfo.processInfo.arguments.contains("showFeel") {
                 feelOpen = true
                 session.feel = Feel(busyness: 0.7, intensity: 0.4, tightness: -0.6)

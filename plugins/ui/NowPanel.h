@@ -21,7 +21,7 @@ public:
     void setScale(float scale);
     void setBeat(const std::shared_ptr<const plugin::BeatInfo>& info, const plugin::BeatStatus& status);
     void setPlayback(const plugin::PlaybackState& state, int comingPartIndex, bool tempoSynced, int comingHoldTier);
-    void setFeel(const plugin::EditorHost& host);
+    void setFeel(const plugin::EditorHost& host, double now);
     void setTapPressedVisual(bool pressed);
     /// What to tell about the slider that moves, or an empty text
     const char* hint(plugin::Status status) const;
@@ -109,6 +109,9 @@ private:
     } };
     const FeelControl* moving_ = nullptr;
     float change_ = 0.0f;
+    static constexpr double kHintDuration = 1.5; // In seconds
+    double hintEnd_ = 0.0; // 0 while a pointer holds the slider
+    bool isFeelKnown_ = false;
     visage::TextEditor bpmEditor_;
     visage::Bounds bpmClickArea_;
 };

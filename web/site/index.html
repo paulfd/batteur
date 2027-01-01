@@ -98,8 +98,8 @@
   </main>
 
   <dialog id="midi" aria-labelledby="midi-title">
-    <h2 id="midi-title">MIDI pedal</h2>
-    <p id="midi-hint">Allow the access to your MIDI devices to press the switches with a pedal or a keyboard.</p>
+    <h2 id="midi-title">MIDI control</h2>
+    <p id="midi-hint">Allow the access to your MIDI devices to press the switches and move the sliders with pedals, knobs or a keyboard.</p>
     <div id="midi-panel" hidden>
       <label class="device">Input <select id="device"></select></label>
       <table>
@@ -107,6 +107,7 @@
       </table>
       <p id="midi-message" role="status">Waiting for a message.</p>
       <p>To hold the switch, the pedal has to send a message when you release it too. Set it to “momentary” if it has the choice.</p>
+      <p>A slider follows an expression pedal, a wheel or a knob between the two positions you choose.</p>
     </div>
     <form method="dialog"><button class="outline">Close</button></form>
   </dialog>

@@ -25,7 +25,7 @@ The UI depends only on `EditorHost` (`EditorHost.h`), optional
   with press/hold/double-press legends, tempo-clamped stepped hold sweep (0.75 s initial hold,
   0.85–1.20 s per part tier with live next-part hints and final cancel tier), accent crash (`A`), and
   conditional break button (`B`, visible only when `BeatInfo::hasBreak` is true).
-- **Dialogs** (`Panels.cpp`): About & credits, MIDI pedal learn/clear (standalone), Audio device/buffer
+- **Dialogs** (`Panels.cpp`): About & credits, MIDI learn/clear with a range per slider (standalone), Audio device/buffer
   settings (standalone), and Settings (UI zoom, transport/tempo sync, MIDI triggers/passthrough, output channel, accent note).
 
 In CLAP, `ClapPlugin` implements `EditorHost` directly with lock-free queues (`UiQueue.h`).

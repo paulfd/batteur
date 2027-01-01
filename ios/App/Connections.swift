@@ -192,6 +192,9 @@ struct Connections: View {
                 }
                 .padding(20)
             }
+            #if targetEnvironment(simulator)
+            .defaultScrollAnchor(ProcessInfo.processInfo.arguments.contains("showMIDISliders") ? .bottom : nil)
+            #endif
             .background(Color.navy.ignoresSafeArea())
             .navigationTitle("Audio & MIDI")
             .navigationBarTitleDisplayMode(.inline)
@@ -255,6 +258,8 @@ struct Connections: View {
                 Divider()
                 mappingRow(action)
             }
+            Text("A slider follows an expression pedal, a wheel or a knob between the two positions you choose.")
+                .foregroundStyle(Color.soft)
             Text("Use a momentary pedal so it sends both press and release. Drum output uses channel 10.")
                 .foregroundStyle(Color.soft)
             Text("MIDI notes 12–20 have built-in shortcuts. For example, 12 operates the main switch and 20 stops playback immediately. Assigning a note overrides its shortcut on that channel.")
@@ -263,18 +268,52 @@ struct Connections: View {
         .onDisappear { session.learning = nil }
     }
 
-    private var learnPrompt: String {
-        if session.input != 0 { return "Press your pedal or key…" }
+    private func learnPrompt(_ action: PedalAction) -> String {
+        if session.input != 0 {
+            return action.slider == nil ? "Press your pedal or key…" : "Move your pedal, wheel or knob…"
+        }
         return session.inputs.isEmpty ? "Connect a device, then refresh devices above." : "Select an input above to continue."
     }
 
     private func mappingRow(_ action: PedalAction) -> some View {
         let active = session.learning == action
         let input = session.pedalMap.mappings[action]
-        return HStack {
+        return VStack(alignment: .leading, spacing: 4) {
+            assignment(action, active: active, input: input)
+            if action.slider != nil && !active && input != nil { range(action) }
+        }
+    }
+
+    // The positions of the slider at both ends of its controller.
+    private func range(_ action: PedalAction) -> some View {
+        let range = session.pedalMap.range(action)
+        return HStack(spacing: 4) {
+            Text("From").accessibilityHidden(true)
+            percentage("\(action.rawValue), from", value: range.from) {
+                session.setRange(action, SliderRange(from: $0, to: range.to))
+            }
+            Text("to").accessibilityHidden(true)
+            percentage("\(action.rawValue), to", value: range.to) {
+                session.setRange(action, SliderRange(from: range.from, to: $0))
+            }
+        }
+        .font(.instrument(14)).foregroundStyle(Color.soft)
+    }
+
+    private func percentage(_ label: String, value: Int, set: @escaping (Int) -> Void) -> some View {
+        Picker(label, selection: Binding(get: { value }, set: set)) {
+            ForEach(Array(stride(from: -100, through: 100, by: 10)), id: \.self) { value in
+                Text(value == 0 ? "0%" : "\(value < 0 ? "−" : "+")\(abs(value))%").tag(value)
+            }
+        }
+        .pickerStyle(.menu).labelsHidden().frame(minHeight: 44)
+    }
+
+    private func assignment(_ action: PedalAction, active: Bool, input: PedalInput?) -> some View {
+        HStack {
             VStack(alignment: .leading, spacing: 4) {
                 Text(action.rawValue).font(.instrument(16, strong: true))
-                Text(active ? learnPrompt : input?.description ?? "Not set")
+                Text(active ? learnPrompt(action) : input?.description ?? "Not set")
                     .font(.instrument(14)).foregroundStyle(active ? Color.gold : .soft)
             }
             Spacer()

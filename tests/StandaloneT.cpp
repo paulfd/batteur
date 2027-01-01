@@ -185,6 +185,18 @@ TEST_CASE("Standalone App plays via Null audio, handles MIDI CC 64, learn, bar-l
         REQUIRE(!app.isLearningMidi(batteur::ui::StandaloneSettings::MidiControl::Accent));
         REQUIRE(app.hasMidiMapping(batteur::ui::StandaloneSettings::MidiControl::Accent));
 
+        // A modulation wheel on a slider, over a part of it
+        using MidiControl = batteur::ui::StandaloneSettings::MidiControl;
+        app.beginMidiLearn(MidiControl::Busyness);
+        app.injectMidi(0xb0, 1, 10);
+        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+        REQUIRE(app.hasMidiMapping(MidiControl::Busyness));
+        app.setMidiRange(MidiControl::Busyness, { 0, 50 });
+        app.injectMidi(0xb0, 1, 127);
+        std::this_thread::sleep_for(std::chrono::milliseconds(80));
+        app.update();
+        REQUIRE(app.editorHost().paramValue(batteur::plugin::ParamId::Busyness) == 0.5f);
+
         app.saveSessionNow();
         REQUIRE(fs::exists(sessionFile));
     }
