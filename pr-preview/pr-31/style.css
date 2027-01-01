@@ -129,6 +129,7 @@ main {
 .center { position: relative; display: grid; text-align: center; line-height: 1.3; pointer-events: none; }
 .center strong { font-size: clamp(1.0625rem, 5cqmin, 1.75rem); font-weight: 600; }
 #stop { grid-area: dial; position: relative; z-index: 1; place-self: end; margin-bottom: 1.5rem; }
+#stop[hidden] { display: block !important; visibility: hidden; } /* It keeps its place, so that nothing moves when it shows */
 .center:has(small:not(:empty)) > :not(small) { visibility: hidden; }
 .center small { position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: max(5.5rem, 27cqmin); border-radius: 0.5rem; background: var(--back); font-size: clamp(0.8125rem, 3.4cqmin, 1.125rem); font-weight: 600; line-height: 1.25; }
 .center small:empty { display: none; }
