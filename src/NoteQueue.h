@@ -28,8 +28,6 @@ public:
     /// @param sequencePass changes each time a sequence starts
     void add(const Note& note, float writtenVelocity, int delay, int releaseDelay, unsigned sequencePass);
 
-    /// Leave out the hits from there on, but not the releases of the ones before
-    void dropHitsFrom(int delay);
     /// Bring the hits that come after this back to it
     void holdHitsAt(int delay);
 
@@ -44,7 +42,6 @@ public:
 private:
     struct Event {
         int delay;
-        int hitDelay; // Also for a release, which goes with its hit
         uint8_t number;
         float velocity; // 0 for a release
     };

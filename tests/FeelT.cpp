@@ -279,9 +279,8 @@ TEST_CASE("[Feel] Nothing starts after the player has stopped, and what sounds i
                 CHECK( std::any_of(session.events().begin(), session.events().end(), [&](const auto& event) {
                     return event.note == '&' && event.velocity == 0.0f && event.time > end + 0.5;
                 }) );
-                // An ending is played in full
-                if (hasEnding)
-                    CHECK( countHits(session)['A'] == 1 );
+                // A late last hit is played right at the end, rather than lost
+                CHECK( countHits(session)['A'] == (hasEnding ? 1 : bar) );
             }
         }
     }

@@ -43,14 +43,8 @@ void NoteQueue::add(const Note& note, float writtenVelocity, int delay, int rele
             *last = { delay, note.number, writtenVelocity, sequencePass };
     }
 
-    events.push_back({ delay, delay, note.number, note.velocity });
-    events.push_back({ releaseDelay, delay, note.number, 0.0f });
-}
-
-void NoteQueue::dropHitsFrom(int delay)
-{
-    const auto isDropped = [delay](const Event& event) { return event.hitDelay >= delay; };
-    events.erase(std::remove_if(events.begin(), events.end(), isDropped), events.end());
+    events.push_back({ delay, note.number, note.velocity });
+    events.push_back({ releaseDelay, note.number, 0.0f });
 }
 
 void NoteQueue::holdHitsAt(int delay)
@@ -78,10 +72,8 @@ void NoteQueue::send(int sampleCount, const NoteCallback& callback)
     }
     events.erase(events.begin(), event);
 
-    for (auto& waiting : events) {
+    for (auto& waiting : events)
         waiting.delay -= sampleCount;
-        waiting.hitDelay -= sampleCount;
-    }
 
     for (auto& played : playedHits)
         played.delay -= sampleCount;

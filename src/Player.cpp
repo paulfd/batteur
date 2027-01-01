@@ -298,7 +298,7 @@ void Player::advance(int sampleCount)
                 }
 
                 if (stoppingWithoutEnding()) {
-                    notes.dropHitsFrom(delayOf(barLine, block));
+                    notes.holdHitsAt(delayOf(barLine, block));
                     reset();
                     break;
                 }

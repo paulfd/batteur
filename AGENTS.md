@@ -20,3 +20,20 @@ Follow the C++17 coding style in [`.clang-format`](.clang-format) (WebKit-based,
 - Never renumber existing LV2 ports 0–21 or CLAP parameter IDs 0–17.
 - Keep the public C header [`src/batteur.h`](src/batteur.h) free of C++ and third-party header dependencies.
 - Add a blank line after unbraced single-statement `if`, `for`, or `while` statements before any following statement (unless immediately followed by a closing `}`).
+
+## Keeping the Interfaces in Lockstep
+
+The web demo (`web/site/`), the plugins and standalone (`plugins/ui/`) and the iOS app (`ios/App/`) are three versions of the same interface. A change to what one of them shows, says or does goes to all three in the same pull request. If one has to differ, say why in the pull request.
+
+| | Web | Plugins and standalone | iOS |
+|---|---|---|---|
+| Dots and arcs of the dial | `dial-model.js` | `DialModel.h` | `DialModel.h`, through `ios/Engine/Engine.cpp` |
+| Drawing of the dial | `dial.js` | `Dial.cpp` | `Dial.swift` |
+| Sliders, and what the dial says about them | `main.js` (`FEEL`, `hintOf()`) | `NowPanel.cpp`, `GestureLogic.h` (`feelHint()`) | `Feel.swift`, `Performance.swift` (`Feel`) |
+| Gestures of the main switch | `hold.js`, `main.js` | `GestureLogic.h` | `GestureLogic.h` |
+| MIDI assignments | `midi.js` | the host, or `MidiMapper.cpp` and `Panels.cpp` in the standalone | `Connections.swift`, `Performance.swift` (`PedalMap`) |
+
+- [`tests/files/dial.json`](tests/files/dial.json) holds what the dial shows for a few beats and settings. `tests/UiLogicT.cpp` and `web/tests/dial.test.mjs` both check it. When the dial changes, update both models and these cases, never the cases alone to make one side pass.
+- The words on the screen are the same everywhere: labels, hints, and the subtitle.
+- The performance controls (main switch, accent, break, stop, tap) never move. Opening the sliders, resetting them, changing parts or showing what comes next takes room from the dial, or has its own room from the start. `web/tests/site.test.mjs` checks it on the web.
+- A change also has to work on the smallest phone (320 × 568) and in landscape (844 × 390), with touch areas of at least 44 points.
