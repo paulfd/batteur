@@ -23,6 +23,8 @@ public:
     void setPlayback(const plugin::PlaybackState& state, int comingPartIndex, bool tempoSynced, int comingHoldTier);
     void setFeel(const plugin::EditorHost& host);
     void setTapPressedVisual(bool pressed);
+    /// What to tell about the slider that moves, or an empty text
+    const char* hint(plugin::Status status) const;
     bool isEditingBpm() const noexcept { return editingBpm_; }
     void finishBpmEdit(bool commit);
 
@@ -51,6 +53,7 @@ private:
         const char* low;
         const char* high;
         RangeSlider slider { -1.0f, 1.0f, 0.01f };
+        float last = 0.0f;
     };
 
     struct Layout {
@@ -104,6 +107,8 @@ private:
         { plugin::ParamId::Intensity, "Softer", "Harder" },
         { plugin::ParamId::Tightness, "Looser", "Tighter" },
     } };
+    const FeelControl* moving_ = nullptr;
+    float change_ = 0.0f;
     visage::TextEditor bpmEditor_;
     visage::Bounds bpmClickArea_;
 };

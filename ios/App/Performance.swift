@@ -80,6 +80,25 @@ struct Feel: Equatable {
     }
 }
 
+extension Feel {
+    // What the dial shows of a slider while it moves, instead of the status. What the
+    // drummer is about to do comes first. The states are the ones of the engine.
+    static func hint(_ id: String, value: Double, change: Double, state: Int) -> String? {
+        guard state < 3 else { return nil }
+        switch id {
+        case "busyness":
+            // Once stopped, the dial compares with the written beat. While playing, with the last bar.
+            let direction = state == 0 ? value : change
+            if direction == 0 { return nil }
+            return direction > 0 ? "Hollow hits will be added" : "Faint hits will drop out"
+        case "tightness":
+            return value < 0.2 ? "Arcs show timing variation" : nil // The written timing is at 0.2
+        default:
+            return nil
+        }
+    }
+}
+
 func beatTitle(_ name: String) -> String {
     name.replacingOccurrences(of: #"([0-9])-([0-9])$"#, with: "$1/$2", options: .regularExpression)
 }

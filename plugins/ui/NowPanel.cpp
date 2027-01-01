@@ -50,11 +50,19 @@ NowPanel::NowPanel()
         control.slider.setValue(0.0f);
         const auto param = control.param;
         control.slider.onBeginEdit = [this, param] { onBeginFeelEdit(param); };
-        control.slider.onChange = [this, param](float value) {
-            onFeelChange(param, value);
+        control.slider.onChange = [this, &control](float value) {
+            if (value != control.last) {
+                change_ = value - control.last;
+                control.last = value;
+                moving_ = &control;
+            }
+            onFeelChange(control.param, value);
             redraw(); // The words
         };
-        control.slider.onEndEdit = [this, param] { onEndFeelEdit(param); };
+        control.slider.onEndEdit = [this, param] {
+            moving_ = nullptr;
+            onEndFeelEdit(param);
+        };
     }
     resetFeelBtn_.onClick = [this] { resetFeel(); };
 
@@ -180,6 +188,7 @@ void NowPanel::setFeel(const plugin::EditorHost& host)
         const float value = host.paramValue(control.param);
         if (value != control.slider.value()) {
             control.slider.setValue(value);
+            control.last = value;
             redraw();
         }
         changed = changed || value != 0.0f;
@@ -197,6 +206,11 @@ void NowPanel::resetFeel()
         onFeelChange(control.param, 0.0f);
         onEndFeelEdit(control.param);
     }
+}
+
+const char* NowPanel::hint(plugin::Status status) const
+{
+    return moving_ ? feelHint(moving_->param, moving_->last, change_, status) : "";
 }
 
 void NowPanel::setTapPressedVisual(bool pressed)
@@ -288,7 +302,8 @@ NowPanel::Layout NowPanel::computeLayout() const
     l.titleRowH = 30.0f * scale_;
     l.titleW = l.w - 8.0f * scale_ - resetFeelBtn_.preferredWidth();
     l.titleLines = wrapText(beatTitle_, titleFont, l.titleW);
-    const float nextH = nextBeatText_.empty() ? 0.0f : 24.0f * scale_;
+    // The name of the next beat has its room above the title, also without one, so that nothing moves
+    const float nextH = 24.0f * scale_;
     // Smaller windows have less room for the sliders, then for a long title
     const float feelBottom = l.tempoY - 8.0f * scale_;
     const auto feelRoom = [&] {
@@ -302,7 +317,7 @@ NowPanel::Layout NowPanel::computeLayout() const
     l.wordsBelow = feelRoom() >= stackedRowH;
     l.feelRowH = l.wordsBelow ? stackedRowH : std::clamp(feelRoom(), smallestRowH, 32.0f * scale_);
     l.feelY = feelBottom - 3.0f * l.feelRowH;
-    l.titleY = l.feelY - 6.0f * scale_ - nextH - l.titleRowH;
+    l.titleY = l.feelY - 6.0f * scale_ - l.titleRowH;
     return l;
 }
 
@@ -417,11 +432,12 @@ void NowPanel::draw(Canvas& canvas)
 {
     const Layout l = computeLayout();
 
-    // Beat title + optional "Next: <beat>", above the sliders
+    // Optional "Next: <beat>" and beat title, above the sliders
     if (!nextBeatText_.empty()) {
         const Font nf = makeFont(Weight::SemiBold, 14.0f * scale_, canvas.dpiScale());
         canvas.setColor(theme::kCymbals);
-        canvas.text(elideText(nextBeatText_, nf, l.w), nf, Font::kLeft, 0.0f, l.titleY + l.titleRowH, l.w, 20.0f * scale_);
+        canvas.text(elideText(nextBeatText_, nf, l.w), nf, Font::kLeft, 0.0f,
+            l.titleY - static_cast<float>(l.titleLines.size() - 1) * l.titleRowH - 22.0f * scale_, l.w, 20.0f * scale_);
     }
 
     const Font tf = makeFont(Weight::SemiBold, 24.0f * scale_, canvas.dpiScale());

@@ -50,6 +50,16 @@ struct PerformanceTests {
         precondition(Feel.description(of: feel.tightness, Feel.controls[2]) == "Looser, 40%")
         precondition(Feel.description(of: 0, Feel.controls[0]) == "Default")
 
+        let added = "Hollow hits will be added", removed = "Faint hits will drop out"
+        precondition(Feel.hint("busyness", value: 0.5, change: 0.1, state: 2) == added)
+        precondition(Feel.hint("busyness", value: 0.5, change: -0.1, state: 2) == removed)
+        precondition(Feel.hint("busyness", value: 0.5, change: -0.1, state: 0) == added)
+        precondition(Feel.hint("busyness", value: -0.5, change: 0.1, state: 0) == removed)
+        precondition(Feel.hint("tightness", value: -0.5, change: 0.1, state: 2) == "Arcs show timing variation")
+        precondition(Feel.hint("tightness", value: 0.5, change: 0.1, state: 2) == nil)
+        precondition(Feel.hint("intensity", value: 0.5, change: 0.1, state: 2) == nil)
+        precondition(Feel.hint("busyness", value: 0.5, change: 0.1, state: 3) == nil)
+
         precondition(beatTitle("Rock 6-8") == "Rock 6/8")
         precondition(beatTitle("Hip-Hop") == "Hip-Hop")
 

@@ -528,10 +528,11 @@ namespace {
             if (sub.empty() && standalone_ && standalone_->kitLoading() && !playing)
                 sub = "Loading kit\u2026";
 
+            const bool mainHeld = mainPressed_ || pb.mainHeld;
             dial_.setCenterText(webStatusLabel(pb.status), sub);
+            dial_.setHint(mainHeld ? "" : nowPanel_.hint(pb.status));
             dial_.tick(now);
 
-            const bool mainHeld = mainPressed_ || pb.mainHeld;
             const std::vector<plugin::PartInfo> emptyParts;
             const auto& parts = beatInfo_ ? beatInfo_->parts : emptyParts;
             const double progress = mainHoldProgress(mainPressed_, now - mainDownTime_, static_cast<int>(parts.size()), pb);

@@ -19,6 +19,8 @@ public:
     void setState(const plugin::PlaybackState& state, double nowSec);
     void addHit(const plugin::HitEvent& hit, double nowSec);
     void setCenterText(std::string status, std::string subtext);
+    /// Shown instead of the center text, unless it is empty
+    void setHint(std::string hint);
     void tick(double nowSec);
 
     bool shouldAnimate() const noexcept { return model_.shouldAnimate(); }
@@ -42,6 +44,7 @@ private:
     double nowSec_ = 0.0;
     std::string statusText_ = "Ready";
     std::string subtext_;
+    std::string hint_;
     OutlineButton stopButton_;
 };
 

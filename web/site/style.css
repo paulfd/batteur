@@ -129,6 +129,9 @@ main {
 .center { position: relative; display: grid; text-align: center; line-height: 1.3; pointer-events: none; }
 .center strong { font-size: clamp(1.0625rem, 5cqmin, 1.75rem); font-weight: 600; }
 #stop { grid-area: dial; position: relative; z-index: 1; place-self: end; margin-bottom: 1.5rem; }
+.center:has(small:not(:empty)) > :not(small) { visibility: hidden; }
+.center small { position: absolute; top: 50%; left: 50%; translate: -50% -50%; width: max(5.5rem, 27cqmin); border-radius: 0.5rem; background: var(--back); font-size: clamp(0.8125rem, 3.4cqmin, 1.125rem); font-weight: 600; line-height: 1.25; }
+.center small:empty { display: none; }
 .center span { position: absolute; top: 100%; left: 50%; translate: -50%; white-space: nowrap; color: var(--soft); font-size: clamp(0.875rem, 3.2cqmin, 1.0625rem); }
 
 /* The settings */
@@ -136,7 +139,7 @@ main {
 .now { grid-area: now; display: grid; grid-template: 'beat' auto 'feel' auto 'tempo' auto 'parts' auto / minmax(0, 1fr); gap: 1rem; align-content: end; margin-bottom: 1.5rem; }
 .now .beat { grid-area: beat; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 0.5rem; }
 .now .beat h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.now .beat p { grid-column: 1 / -1; }
+.now .beat p { grid-column: 1 / -1; order: -1; } /* The title stays in place below it */
 label { display: block; color: var(--soft); }
 .now h2 { font-size: 1.625rem; font-weight: 600; line-height: 1.25; }
 #beat-next { color: var(--cymbals); font-weight: 600; }
@@ -145,6 +148,7 @@ label { display: block; color: var(--soft); }
 /* One part per line, down to the main switch that moves through them */
 #parts { grid-area: parts; display: grid; gap: 0.125rem; color: var(--soft); list-style: none; }
 #parts li { padding: 0.1875rem 0.625rem; border-radius: 0.375rem; }
+#parts li::after { content: attr(data-name); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; } /* As wide as in bold */
 #parts [aria-current] { color: var(--text); font-weight: 600; background: var(--raised); }
 #parts .coming { box-shadow: inset 0 0 0 1px var(--cymbals); color: var(--text); }
 #parts .coming.tier-even { box-shadow: inset 0 0 0 1px var(--toms); }
@@ -218,6 +222,7 @@ input[type='range']::-moz-range-thumb {
 .feel { grid-area: feel; display: grid; gap: 0.375rem; }
 .feel .control { display: grid; grid-template: 'input input' auto 'low high' auto / auto auto; }
 .feel .control input { grid-area: input; height: 1.375rem; }
+.feel .control span { pointer-events: none; }
 .feel span { color: var(--soft); font-size: 0.9375rem; line-height: 1.2rem; }
 .feel span:last-child { text-align: right; }
 .feel span.active { color: var(--text); font-weight: 600; }
@@ -340,6 +345,11 @@ dialog td button + button { margin-left: 0.5rem; }
   header { align-items: start; }
 }
 
+@media (min-width: 62.01rem) and (min-height: 48rem) {
+  .feel { gap: 0.75rem; margin-block: 0.25rem; }
+  .feel .control input { height: 1.75rem; }
+}
+
 @media (max-height: 50rem) {
   .now { gap: 0.75rem; }
   .now h2 { font-size: 1.375rem; }
@@ -392,7 +402,7 @@ dialog td button + button { margin-left: 0.5rem; }
   .now h2 { font-size: 1.25rem; }
   .now .beat { display: flex; margin-bottom: 0.5rem; }
   .now .beat h2 { flex: none; }
-  .now .beat p { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .now .beat p { order: 0; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #reset-feel { order: 1; }
   #parts { grid-area: parts; display: flex; flex-wrap: wrap; row-gap: 0.25rem; margin: 0 0 0.75rem -0.4375rem; font-size: 0.9375rem; }
   #parts li { padding: 0 0.4375rem; }
@@ -402,7 +412,7 @@ dialog td button + button { margin-left: 0.5rem; }
   .now .feel { gap: 0; margin-bottom: 0.5rem; }
   .feel:not(.open) { display: none; }
   .feel .control { grid-template: 'low input high' auto / 3.5rem 1fr 3.5rem; align-items: center; gap: 0.375rem; }
-  .feel .control input { height: 2rem; }
+  .feel .control input { height: 2.75rem; }
   .bpm-readout { min-width: 3.75rem; }
   .bpm-field { font-size: 1.125rem; }
   #stop { grid-area: stop; place-self: center end; margin-bottom: 0.75rem; }
@@ -444,7 +454,7 @@ dialog td button + button { margin-left: 0.5rem; }
 }
 
 @media (max-width: 28rem) {
-  .switches kbd { display: none; }
+  kbd { display: none; }
   .beat:has(#beat-next:not(:empty)) #reset-feel { display: none; } /* Until the next beat plays */
 }
 
@@ -459,22 +469,29 @@ dialog td button + button { margin-left: 0.5rem; }
   header .outline { padding-inline: 0.5625rem; }
 }
 
-/* Not enough height for a slider per line */
+/* Not enough height for both the sliders and the dial: they share its place, next to the
+   status, and the other controls never move */
 @media (max-width: 62rem) and (max-height: 40rem) {
-  .now .feel { grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
-  .feel .control { grid-template: 'input input' auto 'low high' auto / auto auto; gap: 0; }
-  .feel .control input { height: 1.25rem; }
+  .now .feel { grid-area: dial; align-self: end; z-index: 1; }
+  .feel .control { grid-template: 'input input' 2.75rem 'low high' 1.2rem / auto auto; gap: 0; height: 3.25rem; }
+  .feel .control span { position: relative; top: -0.75rem; }
+  main:has(.feel.open) .dial { grid-template-columns: auto auto; justify-content: center; gap: 1.25rem; margin-bottom: 10.5rem; }
+  main:has(.feel.open) .center { grid-area: 1 / 2; min-width: 6.5rem; text-align: left; }
+  main:has(.feel.open) .center strong { font-size: 1.125rem; }
+  main:has(.feel.open) .center span { left: 0; translate: 0; }
+  main:has(.feel.open) .center small { left: 0; translate: 0 -50%; width: 7.5rem; font-size: 0.9375rem; }
 }
 
-@media (max-width: 23rem) {
-  .feel span { font-size: 0.8125rem; }
+/* And the place of the header */
+@media (max-width: 62rem) and (max-height: 40rem) and (min-height: 32.01rem), (max-width: 62rem) and (max-height: 40rem) and (orientation: portrait) {
+  body:has(.feel.open) header { visibility: hidden; }
+  main:has(.feel.open) .dial { margin-top: -3rem; }
 }
 
 @media (max-width: 62rem) and (max-height: 32rem) and (orientation: landscape) {
   main {
     grid-template:
       'dial beat beat' auto
-      'dial feel feel' auto
       'dial tempo stop' auto
       'dial parts parts' auto
       'dial error error' auto
@@ -485,6 +502,7 @@ dialog td button + button { margin-left: 0.5rem; }
   }
   .dial { margin: 0; }
   .tempo, #stop { margin-bottom: 0.5rem; }
-  .now .feel { margin-bottom: 0.375rem; }
+  .now .feel { margin-bottom: 0; }
+  main:has(.feel.open) .dial { margin-bottom: 9.75rem; }
   .switches button { min-height: 0; }
 }

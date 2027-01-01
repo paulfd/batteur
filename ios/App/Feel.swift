@@ -34,7 +34,7 @@ struct FeelButton: View {
 enum FeelLayout {
     case rows // The words on each side of the sliders
     case stacked // The words below, for a narrow column
-    case columns // Side by side when there isn't enough height for a slider per line
+    case panel // Over the whole width, easy to touch, with the words below
 }
 
 struct FeelSliders: View {
@@ -42,24 +42,24 @@ struct FeelSliders: View {
     let arrangement: FeelLayout
 
     var body: some View {
-        let layout = arrangement == .columns ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: arrangement == .stacked ? 7 : 0))
-        layout {
+        VStack(spacing: arrangement == .stacked ? 10 : 0) {
             ForEach(Feel.controls, id: \.id) { control in
                 let value = session.feel[keyPath: control.value]
                 if arrangement == .rows {
                     HStack(spacing: 6) {
                         word(control.low, active: value < 0).frame(width: 56, alignment: .leading)
-                        slider(control, height: 36)
+                        slider(control, height: 44)
                         word(control.high, active: value > 0).frame(width: 56, alignment: .trailing)
                     }
                 } else {
-                    VStack(spacing: 0) {
-                        slider(control, height: arrangement == .stacked ? 24 : 28)
+                    VStack(spacing: arrangement == .stacked ? 0 : -12) {
+                        slider(control, height: arrangement == .stacked ? 28 : 44)
                         HStack(spacing: 2) {
                             word(control.low, active: value < 0)
                             Spacer(minLength: 0)
                             word(control.high, active: value > 0)
                         }
+                        .allowsHitTesting(false)
                     }
                 }
             }
@@ -67,7 +67,7 @@ struct FeelSliders: View {
     }
 
     private func word(_ text: String, active: Bool) -> some View {
-        Text(text).font(.instrument(arrangement == .columns ? 13 : 15, strong: active))
+        Text(text).font(.instrument(15, strong: active))
             .foregroundStyle(active ? Color.ink : .soft)
             .lineLimit(1).minimumScaleFactor(0.7)
             // Shrink for lack of width only, so that all the words have the same size
@@ -78,7 +78,11 @@ struct FeelSliders: View {
     private func slider(_ control: Feel.Control, height: CGFloat) -> some View {
         FeelSlider(control: control, value: Binding(
             get: { session.feel[keyPath: control.value] },
-            set: { session.feel[keyPath: control.value] = $0 }))
+            set: {
+                let change = $0 - session.feel[keyPath: control.value]
+                session.feel[keyPath: control.value] = $0
+                if change != 0 { session.movingSlider = (control.id, change) }
+            }), onEnd: { session.movingSlider = nil })
             .frame(height: height)
     }
 }
@@ -87,6 +91,8 @@ struct FeelSliders: View {
 private struct FeelSlider: View {
     let control: Feel.Control
     @Binding var value: Double
+    let onEnd: () -> Void
+    @GestureState private var dragging = false
     private let thumb: CGFloat = 20
 
     var body: some View {
@@ -105,11 +111,19 @@ private struct FeelSlider: View {
                     .position(x: x, y: y)
             }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
-                value = Feel.value(at: Double((drag.location.x - thumb / 2) / travel))
+            .gesture(DragGesture(minimumDistance: 0)
+                .updating($dragging) { _, state, _ in state = true }
+                .onChanged { drag in
+                    value = Feel.value(at: Double((drag.location.x - thumb / 2) / travel))
+                })
+            .simultaneousGesture(TapGesture(count: 2).onEnded {
+                value = 0
+                onEnd()
             })
-            .simultaneousGesture(TapGesture(count: 2).onEnded { value = 0 })
         }
+        // Also when the system cancels the gesture
+        .onChange(of: dragging) { _, active in if !active { onEnd() } }
+        .onDisappear(perform: onEnd)
         .sensoryFeedback(.selection, trigger: value == 0)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(control.low) to \(control.high.lowercased())")
@@ -117,6 +131,7 @@ private struct FeelSlider: View {
         .accessibilityAdjustableAction { direction in
             let step = direction == .increment ? 0.1 : -0.1
             value = min(1, max(-1, ((value + step) * 10).rounded() / 10))
+            onEnd()
         }
     }
 }

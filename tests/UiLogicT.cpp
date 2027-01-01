@@ -280,6 +280,23 @@ TEST_CASE("The dial shows what comes in the second bar of a loop without an expl
     REQUIRE(find(model.dots(0.0), 42, 2.0f));
 }
 
+TEST_CASE("The dial explains what it shows of the slider that moves", "[ui][dial]")
+{
+    const auto hint = [](ParamId param, float value, float change, Status status) { return std::string(feelHint(param, value, change, status)); };
+    const std::string added { "Hollow hits will be added" };
+    const std::string removed { "Faint hits will drop out" };
+    REQUIRE(hint(ParamId::Busyness, 0.5f, 0.1f, Status::Playing) == added);
+    REQUIRE(hint(ParamId::Busyness, 0.5f, -0.1f, Status::Playing) == removed);
+    REQUIRE(hint(ParamId::Busyness, 0.5f, -0.1f, Status::Stopped) == added);
+    REQUIRE(hint(ParamId::Busyness, -0.5f, 0.1f, Status::Stopped) == removed);
+    REQUIRE(hint(ParamId::Busyness, 0.0f, 0.1f, Status::Stopped).empty());
+    REQUIRE(hint(ParamId::Tightness, -0.5f, 0.1f, Status::Intro) == "Arcs show timing variation");
+    REQUIRE(hint(ParamId::Tightness, 0.5f, 0.1f, Status::Playing).empty());
+    REQUIRE(hint(ParamId::Intensity, 0.5f, 0.1f, Status::Playing).empty());
+    for (const auto status : { Status::Fill, Status::Next, Status::Ending })
+        REQUIRE(hint(ParamId::Busyness, 0.5f, 0.1f, status).empty());
+}
+
 TEST_CASE("TapTempo matches web site.test.mjs timings including 6/8", "[ui][tap]")
 {
     TapTempo tap;

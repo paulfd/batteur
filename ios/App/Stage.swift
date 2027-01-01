@@ -21,16 +21,23 @@ struct Stage: View {
             let inset: CGFloat = sidebar ? 24 : 16
             let available = proxy.size.width - 2 * inset
             let width = landscape ? max(288, (available - 20) * 0.55) : available
-            let feel: FeelLayout = proxy.size.height < 640 ? .columns : .rows
+            // Without enough height for both, the sliders share the place of the dial
+            let small = landscape || (layout == .compact && proxy.size.height < 640)
+            // And of the header
+            let covers = small && !landscape && feelOpen
             let pads = PadLayout(width: width, layout: layout, hasBreak: session.hasBreak)
             VStack(spacing: sidebar ? 16 : 10) {
                 header(sidebar: sidebar, narrow: proxy.size.width < 380)
+                    .frame(height: small ? 44 : nil)
+                    .opacity(covers ? 0 : 1)
+                    .disabled(covers)
+                    .accessibilityHidden(covers)
                 switch layout {
                 case .shortLandscape:
                     HStack(spacing: 20) {
-                        Dial(session: session)
+                        sharedDial
                         VStack(spacing: 10) {
-                            controls(narrow: width < 328, feel: feel, titleFirst: true)
+                            controls(narrow: width < 328)
                             Switches(session: session, pads: pads, height: 0)
                         }
                         .frame(width: width)
@@ -38,14 +45,14 @@ struct Stage: View {
                 case .sidebar, .wide:
                     HStack(alignment: .bottom, spacing: pads.gap) {
                         if layout == .wide {
-                            controls(large: true, narrow: pads.sidebar < 278, stacked: true, feel: .stacked, titleFirst: true)
+                            controls(large: true, narrow: pads.sidebar < 278, stacked: true, feel: .stacked)
                                 .frame(width: pads.sidebar)
                             Dial(session: session)
                                 .overlay(alignment: .bottomTrailing) { StopButton(session: session) }
                         } else {
                             VStack(spacing: 16) {
                                 Dial(session: session)
-                                controls(large: true, feel: .rows, titleFirst: true)
+                                controls(large: true, feel: .rows)
                             }
                             .frame(width: pads.main)
                         }
@@ -58,8 +65,12 @@ struct Stage: View {
                     }
                     Switches(session: session, pads: pads, height: proxy.size.height < 720 ? 88 : 110)
                 case .compact:
-                    Dial(session: session)
-                    controls(narrow: width < 328, feel: feel)
+                    if small {
+                        sharedDial.padding(.top, covers ? -54 : 0)
+                    } else {
+                        Dial(session: session)
+                    }
+                    controls(narrow: width < 328, feel: small ? nil : .rows)
                     Switches(session: session, pads: pads, height: proxy.size.height < 720 ? 110 : 128)
                 }
             }
@@ -134,14 +145,21 @@ struct Stage: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
-    // The large screens always show the sliders. In the others, they open away from the
-    // title and its button, which stay in place.
+    private var sharedDial: some View {
+        VStack(spacing: 4) {
+            Dial(session: session, statusBeside: feelOpen)
+            if feelOpen { FeelSliders(session: session, arrangement: .panel) }
+        }
+    }
+
+    // The large screens always show the sliders. In the others, they only take room from the
+    // dial, so that the buttons stay in place.
     private func controls(large: Bool = false, narrow: Bool = false, stacked: Bool = false,
-                          feel: FeelLayout, titleFirst: Bool = false) -> some View {
+                          feel: FeelLayout? = nil) -> some View {
         VStack(alignment: .leading, spacing: large ? 14 : 6) {
-            if feelOpen && !titleFirst { FeelSliders(session: session, arrangement: feel) }
+            if let feel, feelOpen, !large { FeelSliders(session: session, arrangement: feel) }
             BeatTitle(session: session, large: large, feelOpen: $feelOpen)
-            if large || (feelOpen && titleFirst) { FeelSliders(session: session, arrangement: feel) }
+            if let feel, large { FeelSliders(session: session, arrangement: feel) }
             Tempo(session: session, large: large, narrow: narrow, separateStop: stacked)
             PartList(session: session, large: large, vertical: stacked)
         }
@@ -181,6 +199,7 @@ private struct BeatTitle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if large { next } // The title stays in place below it
             HStack(spacing: 4) {
                 Text(session.title).font(.instrument(large ? 28 : 20, strong: true))
                     .lineLimit(1).minimumScaleFactor(0.7)
@@ -206,7 +225,6 @@ private struct BeatTitle: View {
                     .accessibilityHidden(session.feel.isDefault)
             }
             .padding(.vertical, -6) // The buttons are taller than the title
-            if large { next }
         }
     }
 

@@ -278,6 +278,83 @@ test('opens the sliders on a small screen', () => open(async (page) => {
   await page.getByRole('button', { name: 'Feel', exact: true }).waitFor();
 }, { viewport: { width: 390, height: 844 } }));
 
+test('keeps the performance controls in place on phones', async () => {
+  for (const [width, height] of [[844, 390], [568, 320], [320, 568], [375, 667], [390, 844]]) {
+    await open(async (page) => {
+      const places = async () => {
+        const boxes = {};
+        for (const id of ['main', 'accent', 'stop', 'tap', 'open-feel'])
+          boxes[id] = await page.locator(`#${id}`).boundingBox();
+        return boxes;
+      };
+      const isSame = async (after) => assert.deepEqual(await places(), expected, `${after} at ${width} x ${height}`);
+      await setBpm(page, 240);
+      await page.locator('#main').tap();
+      await status(page, 'Playing');
+      const expected = await places();
+      await page.locator('#open-feel').tap();
+      await isSame('with the sliders');
+      for (const id of ['busyness', 'intensity', 'tightness']) {
+        const { width: length, height: thickness } = await page.locator(`#${id}`).boundingBox();
+        assert.ok(length >= 200 && thickness >= 44, `${length} x ${thickness}`);
+      }
+      await page.locator('#busyness').press('End');
+      await isSame('with "Reset"');
+      await page.locator('#reset-feel').tap();
+      await isSame('after a reset');
+      await page.keyboard.down('Space');
+      await page.locator('#parts .coming').waitFor();
+      await page.locator('#main-label', { hasText: 'Release for' }).waitFor();
+      await isSame('while picking a part');
+      await page.keyboard.up('Space');
+      await page.locator('#parts li:nth-child(2)[aria-current]').waitFor();
+      await isSame('in the next part');
+    }, { viewport: { width, height }, hasTouch: true, isMobile: true });
+  }
+});
+
+test('explains the dial while a slider moves', () => open(async (page) => {
+  const hint = page.locator('#dial-hint');
+  const drag = async (id, ratio) => {
+    const { x, y, width, height } = await page.locator(`#${id}`).boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + ratio * width, y + height / 2, { steps: 3 });
+  };
+  const isBack = async () => {
+    await page.mouse.up();
+    await hint.waitFor({ state: 'hidden' });
+    assert.ok(await page.locator('#status').isVisible());
+    await page.locator('#reset-feel').click();
+  };
+  for (const [id, ratio, text] of [
+    ['busyness', 0.8, 'Hollow hits will be added'],
+    ['busyness', 0.2, 'Faint hits will drop out'],
+    ['tightness', 0.2, 'Arcs show timing variation'],
+  ]) {
+    await drag(id, ratio);
+    assert.equal(await hint.textContent(), text);
+    await page.locator('#status').waitFor({ state: 'hidden' });
+    await isBack();
+  }
+
+  // With the keyboard, it stays for a while
+  await page.locator('#busyness').press('ArrowRight');
+  await hint.waitFor();
+  await hint.waitFor({ state: 'hidden' });
+  await page.locator('#reset-feel').click();
+
+  // What the drummer is about to do comes first
+  await page.locator('#main').click();
+  await status(page, 'Playing');
+  await drag('busyness', 0.8);
+  await hint.waitFor();
+  await page.keyboard.press('Space');
+  await status(page, 'Fill');
+  await hint.waitFor({ state: 'hidden' });
+  await isBack();
+}));
+
 test('plays the hits that the sliders ask for', () => open(async (page) => {
   const { loops: [{ hits }] } = JSON.parse(await read('beats/index.json')).find(({ name }) => name === 'Motown Soul');
   // To a twelfth of a beat, as the same hit is a bit off from one bar to the other

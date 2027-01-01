@@ -59,6 +59,28 @@ inline const char* webStatusLabel(plugin::Status status) noexcept
     return "Ready";
 }
 
+/// What the dial shows of a slider while it moves, instead of the status. As web/site/main.js,
+/// what the drummer is about to do comes first.
+/// @param change since the last position
+inline const char* feelHint(plugin::ParamId param, float value, float change, plugin::Status status) noexcept
+{
+    if (status == plugin::Status::Fill || status == plugin::Status::Next || status == plugin::Status::Ending)
+        return "";
+
+    if (param == plugin::ParamId::Tightness)
+        return plugin::feelOf(0.0f, 0.0f, value).tightness < 0.0f ? "Arcs show timing variation" : "";
+
+    if (param != plugin::ParamId::Busyness)
+        return "";
+
+    // Once stopped, the dial compares with the written beat. While playing, with the last bar.
+    const float direction = status == plugin::Status::Stopped ? value : change;
+    if (direction == 0.0f)
+        return "";
+
+    return direction > 0.0f ? "Hollow hits will be added" : "Faint hits will drop out";
+}
+
 /// Fill counter matching web/site/main.js ("1 of 6").
 inline std::string fillCounterText(plugin::Status status, int fillIndex, int numFills)
 {

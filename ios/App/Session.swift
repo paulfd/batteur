@@ -125,6 +125,12 @@ struct SwitchFeedback: Equatable {
     var feel = Feel() {
         didSet { btFeel(player.handle, Float(feel.busyness), Float(feel.intensity), Float(feel.tightness)) }
     }
+    var movingSlider: (id: String, change: Double)?
+    var feelHint: String? {
+        guard let moving = movingSlider, feedback.releaseTitle == nil,
+              let control = Feel.controls.first(where: { $0.id == moving.id }) else { return nil }
+        return Feel.hint(moving.id, value: feel[keyPath: control.value], change: moving.change, state: state)
+    }
     var phase = 0.0
     var status = "Ready"
     var dots: [Dot] = []

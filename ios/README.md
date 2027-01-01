@@ -155,6 +155,8 @@ for a specific distribution channel.
   hollow dots are hits about to be added, faint ones are about to leave, and
   the arcs show how far a loose hit can move. The iPad always
   shows them. On the iPhone, **Feel** opens them, and has a dot when they have moved.
+  They only take room from the dial, so that the switches and **Stop** stay in place.
+  While a slider moves, the center of the dial tells what it shows.
 - The tempo selector, reset arrow and **Tap** are on the left. **Stop** is
   on the right. Drag the BPM number right or up to speed up and left or down to slow down.
   A short tap opens numeric entry. The − and + buttons adjust by one BPM.

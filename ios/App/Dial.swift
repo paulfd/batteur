@@ -16,33 +16,54 @@ private let rings = [
 
 struct Dial: View {
     let session: Session
+    var statusBeside = false // When the dial is too small to hold it
     @Environment(\.accessibilityReduceMotion) private var calm
 
     var body: some View {
         let playing = session.state != 0
         GeometryReader { proxy in
-            let side = min(proxy.size.width, proxy.size.height)
+            let side = min(proxy.size.width * (statusBeside ? 0.5 : 1), proxy.size.height)
+            let text = statusBeside ? max(80, min(130, proxy.size.width - side - 16)) : 0
+            let middle = proxy.size.width / 2 - (statusBeside ? (text + 16) / 2 : 0)
             ZStack {
                 BarFace(beats: session.numerator, unit: session.denominator,
                         dots: session.dots, phase: session.phase, playing: playing, calm: calm)
                 RingNames()
                     .opacity(playing ? 0 : 1)
                     .animation(calm ? nil : .linear(duration: 0.4), value: playing)
-                Text(session.kit.isEmpty ? "Loading" : session.status)
-                    .font(.instrument(min(28, max(16, side * 0.05)), strong: true))
-                    .lineLimit(1).minimumScaleFactor(0.65)
-                    .frame(width: side * 0.29)
-                    .overlay(alignment: .bottom) {
-                        Text(session.fillCount)
-                            .font(.instrument(min(17, max(12, side * 0.032))))
-                            .foregroundStyle(Color.soft).fixedSize()
-                            .offset(y: min(22, side * 0.06))
-                    }
-                    .accessibilityValue("\(session.fillCount) \(session.numerator)/\(session.denominator)")
             }
             .frame(width: side, height: side)
-            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            .position(x: middle, y: proxy.size.height / 2)
+            status(side: side, width: statusBeside ? text : side * 0.29)
+                .position(x: statusBeside ? middle + side / 2 + 16 + text / 2 : middle, y: proxy.size.height / 2)
         }
+    }
+
+    private func status(side: CGFloat, width: CGFloat) -> some View {
+        let hint = session.feelHint
+        return Text(session.kit.isEmpty ? "Loading" : session.status)
+            .font(.instrument(statusBeside ? 18 : min(28, max(16, side * 0.05)), strong: true))
+            .lineLimit(1).minimumScaleFactor(0.65)
+            .frame(width: width, alignment: statusBeside ? .leading : .center)
+            .overlay(alignment: statusBeside ? .bottomLeading : .bottom) {
+                Text(session.fillCount)
+                    .font(.instrument(min(17, max(statusBeside ? 15 : 12, side * 0.032))))
+                    .foregroundStyle(Color.soft).fixedSize()
+                    .offset(y: statusBeside ? 22 : min(22, side * 0.06))
+            }
+            .accessibilityValue("\(session.fillCount) \(session.numerator)/\(session.denominator)")
+            .opacity(hint == nil ? 1 : 0)
+            .overlay {
+                if let hint {
+                    Text(hint)
+                        .font(.instrument(statusBeside ? 15 : min(18, max(13, side * 0.034)), strong: true))
+                        .multilineTextAlignment(statusBeside ? .leading : .center)
+                        .frame(width: max(84, width), alignment: statusBeside ? .leading : .center)
+                        .fixedSize()
+                        .background(Color.navy, in: RoundedRectangle(cornerRadius: 8))
+                        .accessibilityHidden(true) // It is about what one sees
+                }
+            }
     }
 }
 
@@ -148,15 +169,16 @@ private struct BarFace: View {
             let turn = Double(i) / Double(beats * divisions)
             var rotated = context
             rotated.rotate(by: .radians(turn * 2 * .pi))
-            let rect = major
-                ? CGRect(x: -0.006*r, y: -0.915*r, width: 0.012*r, height: 0.055*r)
+            let first = i == 0 // The landmark to play along
+            let rect = first ? CGRect(x: -0.013*r, y: -0.915*r, width: 0.026*r, height: 0.085*r)
+                : major ? CGRect(x: -0.006*r, y: -0.9*r, width: 0.012*r, height: 0.04*r)
                 : CGRect(x: -0.003*r, y: -0.895*r, width: 0.006*r, height: 0.03*r)
             rotated.fill(Path(rect), with: .color(major ? .ink : .edge))
             if major {
                 let angle = CGFloat(turn) * 2 * CGFloat.pi
                 let label = Text("\(1 + i / divisions)")
-                    .font(.custom("InstrumentSans-SemiBold", fixedSize: max(9, r * 0.06)))
-                    .foregroundColor(.soft)
+                    .font(.custom("InstrumentSans-SemiBold", fixedSize: first ? max(13, r * 0.095) : max(9, r * 0.06)))
+                    .foregroundColor(first ? .ink : .soft)
                 context.draw(label, at: CGPoint(x: sin(angle) * r * 0.96, y: -cos(angle) * r * 0.96))
             }
         }

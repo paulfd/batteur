@@ -68,6 +68,14 @@ void DialFrame::setCenterText(std::string status, std::string subtext)
     }
 }
 
+void DialFrame::setHint(std::string hint)
+{
+    if (hint_ != hint) {
+        hint_ = std::move(hint);
+        redraw();
+    }
+}
+
 void DialFrame::tick(double nowSec)
 {
     nowSec_ = nowSec;
@@ -179,22 +187,24 @@ void DialFrame::draw(Canvas& canvas)
         const float a = static_cast<float>(t) / static_cast<float>(totalTicks) * kTurn;
         const float sx = std::sin(a);
         const float cs = -std::cos(a);
-        const float r1 = (onBeat ? 0.86f : 0.865f) * R;
-        const float r2 = (onBeat ? 0.915f : 0.895f) * R;
+        const bool isFirst = t == 0; // The landmark to play along
+        const float r1 = (isFirst ? 0.83f : onBeat ? 0.86f : 0.865f) * R;
+        const float r2 = (isFirst ? 0.915f : onBeat ? 0.9f : 0.895f) * R;
         canvas.setColor(onBeat ? theme::kText : theme::kEdge);
         canvas.segment(cx + r1 * sx, cy + r1 * cs, cx + r2 * sx, cy + r2 * cs,
-            (onBeat ? 0.012f : 0.006f) * R, false);
+            (isFirst ? 0.026f : onBeat ? 0.012f : 0.006f) * R, false);
     }
 
     // Beat numbers around the rim
+    const Font firstFont = makeFont(Weight::SemiBold, 0.095f * R, canvas.dpiScale());
     const Font numFont = makeFont(Weight::SemiBold, 0.06f * R, canvas.dpiScale());
-    canvas.setColor(theme::kSoft);
     const float numBox = 0.12f * R;
     for (int b = 0; b < beats; ++b) {
         const float a = static_cast<float>(b) / static_cast<float>(beats) * kTurn;
         const float tx = cx + 0.96f * R * std::sin(a);
         const float ty = cy - 0.96f * R * std::cos(a);
-        canvas.text(std::to_string(b + 1), numFont, Font::kCenter,
+        canvas.setColor(b == 0 ? theme::kText : theme::kSoft);
+        canvas.text(std::to_string(b + 1), b == 0 ? firstFont : numFont, Font::kCenter,
             tx - numBox * 0.5f, ty - numBox * 0.5f, numBox, numBox);
     }
 
@@ -260,6 +270,20 @@ void DialFrame::draw(Canvas& canvas)
     const float statusSize = std::clamp(side * 0.055f, 17.0f * scale_, 28.0f * scale_);
     const Font statusFont = makeFont(Weight::SemiBold, statusSize, canvas.dpiScale());
     const float innerW = kDialInner * 2.0f * R - 12.0f * scale_;
+    if (!hint_.empty()) {
+        const float hintSize = std::clamp(side * 0.034f, 13.0f * scale_, 18.0f * scale_);
+        const Font hintFont = makeFont(Weight::SemiBold, hintSize, canvas.dpiScale());
+        const auto lines = wrapText(hint_, hintFont, std::max(innerW, 84.0f * scale_));
+        const float lineH = hintSize * 1.25f;
+        float y = cy - lineH * 0.5f * static_cast<float>(lines.size());
+        canvas.setColor(theme::kText);
+        for (const auto& line : lines) {
+            canvas.text(line, hintFont, Font::kCenter, cx - 0.5f * R, y, R, lineH);
+            y += lineH;
+        }
+        return;
+    }
+
     canvas.setColor(theme::kText);
     canvas.text(statusText_, statusFont, Font::kCenter,
         cx - innerW * 0.5f, cy - statusSize * 0.7f, innerW, statusSize * 1.4f);

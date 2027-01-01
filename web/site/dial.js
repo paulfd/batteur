@@ -160,20 +160,23 @@ export class Dial {
     const count = beats * divisions;
     for (let tick = 0; tick < count; tick++) {
       const onBeat = tick % divisions === 0;
+      const isFirst = tick === 0; // The landmark to play along
       context.save();
       context.rotate(tick / count * TURN);
       context.fillStyle = onBeat ? colors.text : colors.edge;
-      if (onBeat)
-        context.fillRect(-0.006, -0.915, 0.012, 0.055);
+      if (isFirst)
+        context.fillRect(-0.013, -0.915, 0.026, 0.085);
+      else if (onBeat)
+        context.fillRect(-0.006, -0.9, 0.012, 0.04);
       else
         context.fillRect(-0.003, -0.895, 0.006, 0.03);
       context.restore();
     }
 
-    context.fillStyle = colors.soft;
-    this.setFont(0.06);
     for (let beat = 0; beat < beats; beat++) {
       const angle = beat / beats * TURN;
+      context.fillStyle = beat === 0 ? colors.text : colors.soft;
+      this.setFont(beat === 0 ? 0.095 : 0.06);
       this.drawText(beat + 1, 0.96 * Math.sin(angle), -0.96 * Math.cos(angle));
     }
   }
