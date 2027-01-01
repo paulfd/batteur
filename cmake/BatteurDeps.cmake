@@ -225,7 +225,7 @@ if(BATTEUR_STANDALONE OR BATTEUR_IOS OR BATTEUR_RENDER OR BATTEUR_DOWNLOAD_DEPEN
     set(_saved_enable_lto "${ENABLE_LTO}")
     CPMAddPackage(
         NAME sfizz
-        URL "https://github.com/sfztools/sfizz/archive/ecef627bc96b5d283451d65de6a2a8c66fd9593b.tar.gz"
+        URL "https://github.com/sfztools/sfizz/archive/06a77dcab498a2391a6acc49e65a0c5930afc814.tar.gz"
         EXCLUDE_FROM_ALL YES
         SYSTEM YES
         DOWNLOAD_ONLY ${BATTEUR_DOWNLOAD_DEPENDENCIES_ONLY}

@@ -250,7 +250,7 @@ With plugin UIs (`BATTEUR_LV2_UI=ON` or `BATTEUR_CLAP_UI=ON`) or `BATTEUR_STANDA
 
 With `BATTEUR_STANDALONE=ON`, `BATTEUR_RENDER=ON` or `BATTEUR_IOS=ON`:
 
-- [sfizz](https://github.com/sfztools/sfizz) (pinned to a commit of `develop`, for the C API of 2.0 and static FLAC decoding) — SFZ synth rendering the drum sounds
+- [sfizz](https://github.com/sfztools/sfizz) (pinned to a commit of `main` after `2.0.0-rc1`, for the C API of 2.0 and static FLAC decoding) — SFZ synth rendering the drum sounds
 
 The standalone desktop app and render demo also use these dependencies:
 

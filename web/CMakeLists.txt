@@ -21,7 +21,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/CPM.cmake")
 CPMAddPackage(
     NAME sfizz
     GITHUB_REPOSITORY sfztools/sfizz
-    GIT_TAG ecef627bc96b5d283451d65de6a2a8c66fd9593b
+    GIT_TAG 06a77dcab498a2391a6acc49e65a0c5930afc814
     EXCLUDE_FROM_ALL YES
     OPTIONS
         # Threads need HTTP headers that GitHub Pages does not send
