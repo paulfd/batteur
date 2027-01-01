@@ -256,6 +256,7 @@ select {
 
 .link { justify-self: start; padding: 0; border: 0; background: none; color: var(--soft); font-size: 0.9375rem; text-decoration: underline; text-underline-offset: 0.2em; }
 .link:hover { color: var(--text); }
+.link:disabled { color: var(--edge); text-decoration: none; cursor: not-allowed; }
 
 .error { grid-area: error; margin-bottom: 1rem; padding: 0.75rem 1rem; border-radius: 0.5rem; background: #ffe3dc; color: #8a1f08; font-weight: 600; }
 

@@ -82,6 +82,25 @@ export class Engine {
   }
 
   /**
+   * The hits of a beat for the dial, as the index has them for the bundled beats. This runs the
+   * library in the page, since the audio thread only starts with a click.
+   *
+   * @param {string} text the description of the beat
+   * @returns {Promise<{ bars: number, hits: number[][] }[]>} the loop of each part
+   */
+  async describeLoops(text) {
+    const wasm = await WebAssembly.compile(await this.wasm);
+    const { default: createBatteur } = await import('./batteur.js');
+    const batteur = await createBatteur({
+      instantiateWasm: (imports, done) => {
+        WebAssembly.instantiate(wasm, imports).then((instance) => done(instance, wasm));
+        return {};
+      },
+    });
+    return JSON.parse(batteur.ccall('engine_describe_loops', 'string', ['string', 'string'], ['shared', text]));
+  }
+
+  /**
    * Start the audio. The browsers only allow it from a click or a key.
    */
   start() {
