@@ -176,8 +176,10 @@ private struct BarFace: View {
             rotated.fill(Path(rect), with: .color(major ? .ink : .edge))
             if major {
                 let angle = CGFloat(turn) * 2 * CGFloat.pi
+                // Easy to read, but clear of the marks when the sliders leave little room
+                let size = first ? max(min(13, r * 0.13), r * 0.095) : max(min(9, r * 0.12), r * 0.06)
                 let label = Text("\(1 + i / divisions)")
-                    .font(.custom("InstrumentSans-SemiBold", fixedSize: first ? max(13, r * 0.095) : max(9, r * 0.06)))
+                    .font(.custom("InstrumentSans-SemiBold", fixedSize: size))
                     .foregroundColor(first ? .ink : .soft)
                 context.draw(label, at: CGPoint(x: sin(angle) * r * 0.96, y: -cos(angle) * r * 0.96))
             }
