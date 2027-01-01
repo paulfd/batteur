@@ -557,6 +557,35 @@ int main(int argc, char** argv)
         CHECK(sawSysex);
     }
 
+    // The feel ports change what plays
+    {
+        const auto countHits = [&](float busyness) {
+            lv2test::Instance inst(desc, 48000.0, ".", true, false);
+            const LV2_URID midiUrid = inst.urids().map(LV2_MIDI__MidiEvent);
+            inst.sendPatchSetPath(batteur::lv2::kBeatDescriptionUri, beatPath);
+            inst.run(256);
+            inst.worker().drainSync();
+            inst.control(batteur::lv2::PORT_BUSYNESS) = busyness;
+            const uint8_t start[3] { 0x90, batteur::plugin::kTriggerStartNoIntro, 100 };
+            inst.sendMidiRaw(0, start, sizeof(start));
+            int hits = 0;
+            for (int block = 0; block < 400; ++block) {
+                inst.run(512);
+                LV2_ATOM_SEQUENCE_FOREACH(inst.outputSequence(), ev)
+                {
+                    const uint8_t* msg = static_cast<const uint8_t*>(LV2_ATOM_BODY_CONST(&ev->body));
+                    if (ev->body.type == midiUrid && ev->body.size == 3 && (msg[0] & 0xF0) == 0x90 && msg[2] > 0)
+                        ++hits;
+                }
+            }
+            return hits;
+        };
+        const int written = countHits(0.0f);
+        CHECK(written > 0);
+        CHECK(countHits(1.0f) > written);
+        CHECK(countHits(-1.0f) < written);
+    }
+
     std::cout << "lv2_plugin_test passed\n";
     return 0;
 }

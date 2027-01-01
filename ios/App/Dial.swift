@@ -8,7 +8,7 @@ private struct Ring {
 
 private let rings = [
     Ring(name: "Cymbals", radius: 0.785, color: .gold),
-    Ring(name: "Hats", radius: 0.68, color: Color(rgb: 0x8ab8ff)),
+    Ring(name: "Hats", radius: 0.68, color: .sky),
     Ring(name: "Toms", radius: 0.575, color: .mintDrum),
     Ring(name: "Snare", radius: 0.47, color: .white),
     Ring(name: "Kick", radius: 0.365, color: .coral)
@@ -16,34 +16,54 @@ private let rings = [
 
 struct Dial: View {
     let session: Session
+    var statusBeside = false // When the dial is too small to hold it
     @Environment(\.accessibilityReduceMotion) private var calm
 
     var body: some View {
         let playing = session.state != 0
         GeometryReader { proxy in
-            let side = min(proxy.size.width, proxy.size.height)
+            let side = min(proxy.size.width * (statusBeside ? 0.5 : 1), proxy.size.height)
+            let text = statusBeside ? max(80, min(130, proxy.size.width - side - 16)) : 0
+            let middle = proxy.size.width / 2 - (statusBeside ? (text + 16) / 2 : 0)
             ZStack {
                 BarFace(beats: session.numerator, unit: session.denominator,
-                        marks: session.dots, phase: session.phase, playing: playing,
-                        duration: session.barDuration, calm: calm)
+                        dots: session.dots, phase: session.phase, playing: playing, calm: calm)
                 RingNames()
                     .opacity(playing ? 0 : 1)
                     .animation(calm ? nil : .linear(duration: 0.4), value: playing)
-                Text(session.kit.isEmpty ? "Loading" : session.status)
-                    .font(.instrument(min(28, max(16, side * 0.05)), strong: true))
-                    .lineLimit(1).minimumScaleFactor(0.65)
-                    .frame(width: side * 0.29)
-                    .overlay(alignment: .bottom) {
-                        Text(session.fillCount)
-                            .font(.instrument(min(17, max(12, side * 0.032))))
-                            .foregroundStyle(Color.soft).fixedSize()
-                            .offset(y: min(22, side * 0.06))
-                    }
-                    .accessibilityValue("\(session.fillCount) \(session.numerator)/\(session.denominator)")
             }
             .frame(width: side, height: side)
-            .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            .position(x: middle, y: proxy.size.height / 2)
+            status(side: side, width: statusBeside ? text : side * 0.29)
+                .position(x: statusBeside ? middle + side / 2 + 16 + text / 2 : middle, y: proxy.size.height / 2)
         }
+    }
+
+    private func status(side: CGFloat, width: CGFloat) -> some View {
+        let hint = session.feelHint
+        return Text(session.kit.isEmpty ? "Loading" : session.status)
+            .font(.instrument(statusBeside ? 18 : min(28, max(16, side * 0.05)), strong: true))
+            .lineLimit(1).minimumScaleFactor(0.65)
+            .frame(width: width, alignment: statusBeside ? .leading : .center)
+            .overlay(alignment: statusBeside ? .bottomLeading : .bottom) {
+                Text(session.fillCount)
+                    .font(.instrument(min(17, max(statusBeside ? 15 : 12, side * 0.032))))
+                    .foregroundStyle(Color.soft).fixedSize()
+                    .offset(y: statusBeside ? 22 : min(22, side * 0.06))
+            }
+            .accessibilityValue("\(session.fillCount) \(session.numerator)/\(session.denominator)")
+            .opacity(hint == nil ? 1 : 0)
+            .overlay {
+                if let hint {
+                    Text(hint)
+                        .font(.instrument(statusBeside ? 15 : min(18, max(13, side * 0.034)), strong: true))
+                        .multilineTextAlignment(statusBeside ? .leading : .center)
+                        .frame(width: max(84, width), alignment: statusBeside ? .leading : .center)
+                        .fixedSize()
+                        .background(Color.navy, in: RoundedRectangle(cornerRadius: 8))
+                        .accessibilityHidden(true) // It is about what one sees
+                }
+            }
     }
 }
 
@@ -75,10 +95,9 @@ private struct RingNames: View {
 private struct BarFace: View {
     let beats: Int
     let unit: Int
-    let marks: [Dot]
+    let dots: [Dot]
     let phase: Double
     let playing: Bool
-    let duration: Double
     let calm: Bool
 
     var body: some View {
@@ -104,20 +123,8 @@ private struct BarFace: View {
                 ])
                 context.fill(sector, with: .conicGradient(fade, center: .zero, angle: end))
             }
-            let now = ProcessInfo.processInfo.systemUptime
-            for mark in marks where rings.indices.contains(mark.ring) {
-                let ring = rings[mark.ring]
-                let age = now - mark.time
-                let flash = playing && !calm ? max(0, 1 - age / 0.18) : 0
-                let radius = r * CGFloat(0.012 + 0.024 * mark.velocity + 0.02 * flash)
-                var opacity = playing ? min(1, max(0.35, 2.2 - 2.4 * age / duration)) : 0.6
-                let angle = CGFloat(mark.phase) * 2 * CGFloat.pi
-                let point = CGPoint(x: sin(angle) * ring.radius * r, y: -cos(angle) * ring.radius * r)
-                if !playing && point.y < 0 && point.x > 0.06 * r - radius {
-                    let width = min(0.075 * r, max(0.055 * r, 10)) * CGFloat(ring.name.count) * 0.58
-                    if point.x < 0.06 * r + width + radius { opacity *= 0.2 }
-                }
-                context.fill(circle(point, radius), with: .color(ring.color.opacity(opacity)))
+            for dot in dots where rings.indices.contains(dot.ring) {
+                draw(dot, &context, radius: r)
             }
             if playing {
                 context.rotate(by: .radians(2 * .pi * phase))
@@ -127,6 +134,34 @@ private struct BarFace: View {
         }.accessibilityHidden(true)
     }
 
+    private func draw(_ dot: Dot, _ context: inout GraphicsContext, radius r: CGFloat) {
+        let ring = rings[dot.ring]
+        let radius = r * CGFloat(dot.radius + (calm ? 0 : 0.02 * dot.flash))
+        let angle = CGFloat(dot.phase) * 2 * CGFloat.pi
+        let point = CGPoint(x: sin(angle) * ring.radius * r, y: -cos(angle) * ring.radius * r)
+        var opacity = dot.opacity
+        if !playing && point.y < 0 && point.x > 0.06 * r - radius {
+            // Very faint behind a name
+            let width = min(0.075 * r, max(0.055 * r, 10)) * CGFloat(ring.name.count) * 0.58
+            if point.x < 0.06 * r + width + radius { opacity *= 0.2 }
+        }
+        if dot.reach.upperBound > dot.reach.lowerBound {
+            // Where the hit can be when the beat is loose
+            var arc = Path()
+            arc.addArc(center: .zero, radius: ring.radius * r,
+                       startAngle: .radians((dot.reach.lowerBound - 0.25) * 2 * .pi),
+                       endAngle: .radians((dot.reach.upperBound - 0.25) * 2 * .pi), clockwise: false)
+            context.stroke(arc, with: .color(ring.color.opacity(0.4 * opacity)),
+                           style: StrokeStyle(lineWidth: radius, lineCap: .round))
+        }
+        let shape = circle(point, radius)
+        context.fill(shape, with: .color(ring.color.opacity(dot.hollow ? 0.3 * opacity : opacity)))
+        if dot.hollow {
+            // About to come, or added to the beat while it is stopped
+            context.stroke(shape, with: .color(ring.color.opacity(opacity)), lineWidth: 0.006 * r)
+        }
+    }
+
     private func ticks(_ context: inout GraphicsContext, radius r: CGFloat) {
         let divisions = max(1, 16 / max(1, unit))
         for i in 0..<(beats * divisions) {
@@ -134,15 +169,18 @@ private struct BarFace: View {
             let turn = Double(i) / Double(beats * divisions)
             var rotated = context
             rotated.rotate(by: .radians(turn * 2 * .pi))
-            let rect = major
-                ? CGRect(x: -0.006*r, y: -0.915*r, width: 0.012*r, height: 0.055*r)
+            let first = i == 0 // The landmark to play along
+            let rect = first ? CGRect(x: -0.013*r, y: -0.915*r, width: 0.026*r, height: 0.085*r)
+                : major ? CGRect(x: -0.006*r, y: -0.9*r, width: 0.012*r, height: 0.04*r)
                 : CGRect(x: -0.003*r, y: -0.895*r, width: 0.006*r, height: 0.03*r)
             rotated.fill(Path(rect), with: .color(major ? .ink : .edge))
             if major {
                 let angle = CGFloat(turn) * 2 * CGFloat.pi
+                // Easy to read, but clear of the marks when the sliders leave little room
+                let size = first ? max(min(13, r * 0.1), r * 0.095) : max(min(9, r * 0.1), r * 0.06)
                 let label = Text("\(1 + i / divisions)")
-                    .font(.custom("InstrumentSans-SemiBold", fixedSize: max(9, r * 0.06)))
-                    .foregroundColor(.soft)
+                    .font(.custom("InstrumentSans-SemiBold", fixedSize: size))
+                    .foregroundColor(first ? .ink : .soft)
                 context.draw(label, at: CGPoint(x: sin(angle) * r * 0.96, y: -cos(angle) * r * 0.96))
             }
         }

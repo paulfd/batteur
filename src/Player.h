@@ -1,19 +1,19 @@
 #pragma once
-#include "BeatDescription.h"
+#include "NoteQueue.h"
+#include "VariedBeat.h"
 #include "atomic_queue/atomic_queue.h"
 #include <atomic>
-#include <functional>
 #include <mutex>
+#include <vector>
 
 namespace batteur {
-
-using NoteCallback = std::function<void(int, uint8_t, float)>;
 
 class Player {
 public:
     Player();
-    bool loadBeatDescription(const BeatDescription& description);
-    const BeatDescription* getBeatDescription() { return currentBeat; }
+    /// The beat has to outlive its use by the player
+    bool loadBeat(const VariedBeat& beat);
+    const VariedBeat* getBeat() { return currentBeat; }
     double getTempo() { return 60.0 / secondsPerQuarter; }
     bool start();
     bool startWithoutIntro();
@@ -28,6 +28,19 @@ public:
     void allOff();
     void setSampleRate(double sampleRate);
     void setTempo(double bpm);
+    /// From -1 for the bare pulse to 1 for ornaments all around, as far as the tempo allows;
+    /// 0 plays the beat as written
+    void setBusyness(float busyness) noexcept;
+    float getBusyness() const noexcept { return busyness; }
+    /// From -1 for a soft touch to 1 for hard hits; 0 plays the beat as written
+    void setIntensity(float intensity) noexcept;
+    float getIntensity() const noexcept { return intensity; }
+    /// The velocity of an accent that the host plays itself, at the current intensity
+    float accentVelocity(float written) const;
+    /// From -1 for a loose drummer to 1 for hits right on the grid of the beat, with its
+    /// swing, and with even velocities; 0 plays the beat as written
+    void setTightness(float tightness) noexcept;
+    float getTightness() const noexcept { return tightness; }
     void setNoteCallback(NoteCallback cb);
     enum class State { Stopped, Intro, Playing, Fill, Next, Ending };
     State getState() const noexcept;
@@ -37,17 +50,11 @@ public:
     /// The fill that plays, or the next one to play outside of a fill
     int getFillIndex() const noexcept;
 private:
-    struct NoteEvents {
-        int delay;
-        uint8_t number;
-        float velocity;
-    };
-
-    struct PlayedNote {
-        int delay;
-        uint8_t number;
-        float velocity;
-        unsigned sequencePass;
+    /// What an audio block covers, in quarters from the start of the current sequence
+    struct Block {
+        double start;
+        double end;
+        Settings settings;
     };
 
     void updateState();
@@ -57,7 +64,15 @@ private:
     void _playBreak();
     void _next(int targetPart);
 
-    void reset(bool clearPending = true);
+    void reset();
+    /// Go through the sequences up to the end of an audio block
+    void advance(int sampleCount);
+    /// The settings can bring some hits of the next block to this one
+    void playEarlyHits(VariedSequence::const_iterator next, const Block& block);
+    /// The note to play for a hit of the current sequence, never ahead of where it starts
+    Note variationOf(const VariedNote& hit, const Settings& settings) const;
+    void play(const VariedNote& hit, const Note& note, const Block& block);
+    int delayOf(double timestamp, const Block& block) const noexcept;
 
     enum class Message : uint8_t { Start = 1, Stop, Fill, Next, Previous, GoToPart, Break, StartWithoutIntro };
     static constexpr uint32_t encodeMessage(Message msg, int arg = 0) noexcept
@@ -84,6 +99,8 @@ private:
         double startTime { 0.0 };
     };
     SequenceEntry nextSequenceEntry() const;
+    /// When the current sequence stops, if it is known already
+    double leavingTime() const;
     /// The bar line at the current position, or else the next one
     double upcomingBarLine() const;
     bool stoppingWithoutEnding() const;
@@ -93,17 +110,27 @@ private:
     bool playingMainLoop() const;
     /// Going to the next part without a transition or a fill in between
     bool leavingMainLoopState() const;
-    const BeatDescription* currentBeat { nullptr };
+    const VariedBeat* currentBeat { nullptr };
     double position { 0.0 };
-    std::vector<const Sequence*> queuedSequences;
-    std::vector<NoteEvents> deferredNotes;
+    std::vector<const VariedSequence*> queuedSequences;
+    /// Where the current sequence was entered, in quarters from its beginning
+    double entryTime { 0.0 };
+    NoteQueue notes;
     NoteCallback noteCallback {};
     double secondsPerQuarter { 0.5 };
     double sampleRate { 48e3 };
+    std::atomic<float> busyness { 0.0f };
+    std::atomic<float> intensity { 0.0f };
+    std::atomic<float> tightness { 0.0f };
+    /// The hits of the current sequence that came ahead of their written time, up to that time.
+    /// When there is no room left, the next ones wait for their written time.
+    std::vector<const VariedNote*> earlyHits;
     int fillIndex { 0 }; // The next one to play
     int playedFill { -1 }; // The last one asked for, or -1 for a break
     int partIndex { 0 };
     std::mutex callbackGuard;
+
+    static constexpr size_t maxEarlyHits { 256 };
 
     int quarterToSamples(double quarterFraction) const noexcept;
     double samplesToQuarter(int samples) const noexcept;
@@ -111,10 +138,7 @@ private:
     static constexpr double mergingQuarterFraction { 0.05 };
     // Within a sequence, below the spacing of played flams
     static constexpr double doubleHitQuarterFraction { 0.015 };
-    static constexpr float accentMargin { 0.1f };
-    std::vector<PlayedNote> potentialNotesToMerge;
-    int mergingThreshold { static_cast<int>(mergingQuarterFraction * secondsPerQuarter * sampleRate) };
-    int doubleHitThreshold { static_cast<int>(doubleHitQuarterFraction * secondsPerQuarter * sampleRate) };
+    void updateMergingDistances();
     // Changes each time a sequence starts, including when it loops
     unsigned sequencePass { 0 };
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>batteur, a drummer under your foot</title>
+  <title>batteur, a drummer that follows your lead</title>
   <meta name="description" content="Play with batteur in your browser: a backing drummer that follows a single switch.">
   <meta name="theme-color" content="#12263a">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -15,7 +15,7 @@
   <header>
     <div class="title">
       <h1>batteur</h1>
-      <p>A drummer that follows your foot.<br><a href="https://github.com/paulfd/batteur">Get the plugin</a><br><button class="link opens-about" type="button">About and credits</button></p>
+      <p>A drummer that follows your lead.<br><a href="https://github.com/paulfd/batteur">Get the plugin</a><br><button class="link opens-about" type="button">About and credits</button></p>
     </div>
     <!-- Small screens only show one of the panels at a time -->
     <button class="outline opens-panel" type="button" aria-controls="beats-panel" aria-expanded="false">Beats</button>
@@ -25,7 +25,20 @@
 
   <main>
     <section class="now" aria-label="Now">
-      <div class="beat"><h2 id="beat-name">&nbsp;</h2><p id="beat-next" role="status"></p></div>
+      <div class="beat"><h2 id="beat-name">&nbsp;</h2>
+        <!-- Small screens hide the sliders until they are asked for -->
+        <button id="open-feel" class="outline" type="button" aria-controls="feel" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h9M18 6h3M3 12h3M12 12h9M3 18h10M19 18h2"/><circle cx="15" cy="6" r="3"/><circle cx="9" cy="12" r="3"/><circle cx="16" cy="18" r="3"/></svg>
+          Feel
+        </button>
+        <button id="reset-feel" class="link" type="button" title="Back to the default feel" hidden>Reset</button>
+        <p id="beat-next" role="status"></p>
+      </div>
+      <div id="feel" class="feel" role="group" aria-label="Feel">
+        <div class="control"><span>Simpler</span><input id="busyness" type="range" min="-1" max="1" step="0.01" value="0" aria-label="Simpler to busier"><span>Busier</span></div>
+        <div class="control"><span>Softer</span><input id="intensity" type="range" min="-1" max="1" step="0.01" value="0" aria-label="Softer to harder"><span>Harder</span></div>
+        <div class="control"><span>Looser</span><input id="tightness" type="range" min="-1" max="1" step="0.01" value="0" aria-label="Looser to tighter"><span>Tighter</span></div>
+      </div>
       <ol id="parts" aria-label="Parts"></ol>
       <div class="tempo" inert>
         <span class="value">
@@ -45,7 +58,7 @@
 
     <div class="dial">
       <canvas id="dial" aria-hidden="true"></canvas>
-      <p class="center"><strong id="status" role="status">Loading</strong><span id="count"></span></p>
+      <p class="center"><strong id="status" role="status">Loading</strong><span id="count"></span><small id="dial-hint" aria-hidden="true"></small></p>
     </div>
     <button id="stop" class="outline" type="button" hidden>Stop <kbd>Esc</kbd></button>
 
@@ -90,8 +103,8 @@
   </main>
 
   <dialog id="midi" aria-labelledby="midi-title">
-    <h2 id="midi-title">MIDI pedal</h2>
-    <p id="midi-hint">Allow the access to your MIDI devices to press the switches with a pedal or a keyboard.</p>
+    <h2 id="midi-title">MIDI control</h2>
+    <p id="midi-hint">Allow the access to your MIDI devices to press the switches and move the sliders with pedals, knobs or a keyboard.</p>
     <div id="midi-panel" hidden>
       <label class="device">Input <select id="device"></select></label>
       <table>
@@ -99,12 +112,13 @@
       </table>
       <p id="midi-message" role="status">Waiting for a message.</p>
       <p>To hold the switch, the pedal has to send a message when you release it too. Set it to “momentary” if it has the choice.</p>
+      <p>A slider follows an expression pedal, a wheel or a knob between the two positions you choose.</p>
     </div>
     <form method="dialog"><button class="outline">Close</button></form>
   </dialog>
 
   <dialog id="about" aria-labelledby="about-title">
-    <h2 id="about-title">A drummer that follows your foot</h2>
+    <h2 id="about-title">A drummer that follows your lead</h2>
     <p>Pick a beat, press the switch, and play along: it brings the fills, the changes and the ending when you ask.</p>
     <p><a href="https://github.com/paulfd/batteur">Get the library and the LV2 plug-in</a></p>
     <p>Drums: AVL Drumkits Balanced, made from the <a href="http://www.bandshed.net/avldrumkits/">AVL Drumkits</a> by Glen MacArthur, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>, played by <a href="https://sfz.tools/sfizz/">sfizz</a>. <a href="https://github.com/paulfd/batteur/tree/master/web/site/kits">Download kits on GitHub</a>.</p>

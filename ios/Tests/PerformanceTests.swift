@@ -41,6 +41,25 @@ struct PerformanceTests {
             precondition(split.main == pads.main && split.sidebar == pads.sidebar)
         }
 
+        precondition(Feel.value(at: 0) == -1 && Feel.value(at: 1) == 1 && Feel.value(at: 1.2) == 1)
+        precondition(Feel.value(at: 0.52) == 0 && Feel.value(at: 0.75) == 0.5)
+        var feel = Feel()
+        precondition(feel.isDefault && Feel.controls.map(\.low) == ["Simpler", "Softer", "Looser"])
+        feel[keyPath: Feel.controls[2].value] = -0.4
+        precondition(feel.tightness == -0.4 && !feel.isDefault)
+        precondition(Feel.description(of: feel.tightness, Feel.controls[2]) == "Looser, 40%")
+        precondition(Feel.description(of: 0, Feel.controls[0]) == "Default")
+
+        let added = "Hollow hits will be added", removed = "Faint hits will drop out"
+        precondition(Feel.hint("busyness", value: 0.5, change: 0.1, state: 2) == added)
+        precondition(Feel.hint("busyness", value: 0.5, change: -0.1, state: 2) == removed)
+        precondition(Feel.hint("busyness", value: 0.5, change: -0.1, state: 0) == added)
+        precondition(Feel.hint("busyness", value: -0.5, change: 0.1, state: 0) == removed)
+        precondition(Feel.hint("tightness", value: -0.5, change: 0.1, state: 2) == "Arcs show timing variation")
+        precondition(Feel.hint("tightness", value: 0.5, change: 0.1, state: 2) == nil)
+        precondition(Feel.hint("intensity", value: 0.5, change: 0.1, state: 2) == nil)
+        precondition(Feel.hint("busyness", value: 0.5, change: 0.1, state: 3) == nil)
+
         precondition(beatTitle("Rock 6-8") == "Rock 6/8")
         precondition(beatTitle("Hip-Hop") == "Hip-Hop")
 
@@ -83,5 +102,20 @@ struct PerformanceTests {
         precondition(restored.action(for: pedal) == .accent)
         restored.assign(.accent, input: nil)
         precondition(restored.action(for: pedal) == nil)
+
+        // An expression pedal over a part of a slider, in the other direction, and over all of it
+        precondition(SliderRange(from: -20, to: 60).position(of: 0) == -0.2)
+        precondition(SliderRange(from: -20, to: 60).position(of: 127) == 0.6)
+        precondition(SliderRange(from: 100, to: 0).position(of: 0) == 1)
+        precondition(SliderRange().position(of: 63) == 0 && SliderRange().position(of: 64) == 0)
+        precondition(SliderRange().position(of: 65) > 0 && SliderRange().position(of: 62) < 0)
+        precondition(PedalAction.intensity.slider?.id == "intensity" && PedalAction.tap.slider == nil)
+        precondition(PedalInput(controller: true, number: 123, channel: 0).isCommand)
+        precondition(!PedalInput(controller: false, number: 123, channel: 0).isCommand)
+        restored = try JSONDecoder().decode(PedalMap.self, from: saved) // From before the ranges
+        precondition(restored.range(.intensity) == SliderRange())
+        restored.setRange(.intensity, SliderRange(from: -20, to: 60))
+        restored = try JSONDecoder().decode(PedalMap.self, from: JSONEncoder().encode(restored))
+        precondition(restored.range(.intensity).to == 60 && restored.action(for: pedal) == .accent)
     }
 }

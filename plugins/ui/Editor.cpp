@@ -285,6 +285,9 @@ namespace {
                 host_.resetTempoToBeat();
             };
             nowPanel_.onTap = [this] { handleTap(); };
+            nowPanel_.onBeginFeelEdit = [this](plugin::ParamId id) { host_.beginEdit(id); };
+            nowPanel_.onFeelChange = [this](plugin::ParamId id, float value) { host_.setParam(id, value); };
+            nowPanel_.onEndFeelEdit = [this](plugin::ParamId id) { host_.endEdit(id); };
 
             dial_.onStop = [this] { host_.triggerAction(plugin::Action::AllOff); };
 
@@ -328,7 +331,7 @@ namespace {
 
         void showFittedDialog(std::unique_ptr<DialogFrame> dialog)
         {
-            const float w = 560.0f * scale_;
+            const float w = dialog->preferredWidth();
             const float h = dialog->preferredHeight(w, dpiScale());
             overlay_.showDialog(std::move(dialog), w, h);
         }
@@ -493,14 +496,9 @@ namespace {
             if (beatChanged) {
                 beatInfo_ = info;
                 beatStatus_ = status;
-                if (beatInfo_) {
-                    std::vector<DialMark> preview;
-                    preview.reserve(beatInfo_->preview.size());
-                    for (const auto& hit : beatInfo_->preview)
-                        preview.push_back({ hit.note, hit.velocity, hit.position, 0.0 });
+                if (beatInfo_)
+                    dial_.setBeat(*beatInfo_);
 
-                    dial_.setBeat(beatInfo_->timeNum, beatInfo_->timeDenom, std::move(preview));
-                }
                 nowPanel_.setBeat(beatInfo_, beatStatus_);
                 beatError_ = status.failed ? status.error : std::string();
                 if (!status.failed)
@@ -509,18 +507,18 @@ namespace {
                 updateErrorBanner();
             }
 
+            const Settings feel = plugin::feelOf(host_.paramValue(plugin::ParamId::Busyness),
+                host_.paramValue(plugin::ParamId::Intensity), host_.paramValue(plugin::ParamId::Tightness));
+            nowPanel_.setFeel(host_, now);
+            dial_.setFeel(feel, now);
+            const bool playing = (pb.status != plugin::Status::Stopped);
+            dial_.setState(pb, now);
+
             // Drain live hits for dial
             plugin::HitEvent hits[64];
             const size_t nHits = host_.drainHits(hits, 64);
             for (size_t i = 0; i < nHits; ++i)
-                dial_.addHit(hits[i].note, hits[i].velocity, hits[i].barPosition, now);
-
-            // Sync dial tempo & state
-            if (beatInfo_)
-                dial_.setBarDuration(barDurationSeconds(beatInfo_->timeNum, beatInfo_->timeDenom, pb.effectiveTempo));
-
-            const bool playing = (pb.status != plugin::Status::Stopped);
-            dial_.setState(pb.barPosition, playing, now);
+                dial_.addHit(hits[i], now);
 
             int numFills = 0;
             if (beatInfo_ && pb.partIndex >= 0 && pb.partIndex < static_cast<int>(beatInfo_->parts.size()))
@@ -530,10 +528,11 @@ namespace {
             if (sub.empty() && standalone_ && standalone_->kitLoading() && !playing)
                 sub = "Loading kit\u2026";
 
+            const bool mainHeld = mainPressed_ || pb.mainHeld;
             dial_.setCenterText(webStatusLabel(pb.status), sub);
+            dial_.setHint(mainHeld ? "" : nowPanel_.hint(pb.status));
             dial_.tick(now);
 
-            const bool mainHeld = mainPressed_ || pb.mainHeld;
             const std::vector<plugin::PartInfo> emptyParts;
             const auto& parts = beatInfo_ ? beatInfo_->parts : emptyParts;
             const double progress = mainHoldProgress(mainPressed_, now - mainDownTime_, static_cast<int>(parts.size()), pb);

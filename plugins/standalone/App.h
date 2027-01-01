@@ -82,6 +82,8 @@ public:
     void beginMidiLearn(MidiControl control) override;
     void cancelMidiLearn() override;
     void clearMidiMapping(MidiControl control) override;
+    MidiRange midiRange(MidiControl control) const override;
+    void setMidiRange(MidiControl control, MidiRange range) override;
 
 private:
     // AudioOutput::Client

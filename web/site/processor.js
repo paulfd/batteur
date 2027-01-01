@@ -170,6 +170,7 @@ class BatteurProcessor extends AudioWorkletProcessor {
   accent(pressed) { this.module._engine_accent(pressed); }
   playBreak() { this.module._engine_break(); }
   silence() { this.module._engine_silence(); }
+  setFeel(...values) { this.module._engine_set_feel(...values); }
   setTempo(bpm, nextBpm) { this.module._engine_set_tempo(bpm, nextBpm); }
 
   process(inputs, [output]) {
@@ -221,6 +222,7 @@ class BatteurProcessor extends AudioWorkletProcessor {
         part: module._engine_part(),
         fill: module._engine_fill(),
         position: module._engine_bar_position(),
+        sequencePosition: module._engine_sequence_position(),
         hits: this.hits,
       },
     });

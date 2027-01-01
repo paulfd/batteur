@@ -5,6 +5,8 @@
 #include <sfizz.h>
 #include <emscripten/emscripten.h>
 #include <array>
+#include <cmath>
+#include <sstream>
 #include <string>
 
 namespace {
@@ -241,6 +243,41 @@ EMSCRIPTEN_KEEPALIVE bool engine_load_beat(const char* name, const char* json, d
     return true;
 }
 
+/**
+ * List the loop of each part as JSON, with its number of bars and its hits, including those
+ * that the busyness can add: [position, note, velocity, busyness, fastest tempo or null,
+ * accent, tight velocity, loose shift]. The position and the shift are in beats of the signature.
+ * This only needs the beat, and not the rest of the engine.
+ */
+EMSCRIPTEN_KEEPALIVE const char* engine_describe_loops(const char* name, const char* json)
+{
+    batteur_beat_t* beat = batteur_load_beat_from_string(name, json);
+    std::ostringstream text;
+    text.precision(5); // Enough to draw them
+    text << '[';
+    for (int part = 0; part < batteur_get_total_parts(beat); ++part) {
+        text << (part > 0 ? "," : "") << "{\"bars\":" << batteur_get_loop_bars(beat, part) << ",\"hits\":[";
+        for (int i = 0; i < batteur_get_total_loop_notes(beat, part); ++i) {
+            batteur_loop_note_t note;
+            batteur_get_loop_note(beat, part, i, &note);
+            const double beatsPerQuarter = batteur_get_time_denominator(beat) / 4.0;
+            text << (i > 0 ? ",[" : "[") << note.position * beatsPerQuarter << ',' << static_cast<int>(note.number)
+                << ',' << note.velocity << ',' << note.busyness << ',';
+            if (std::isfinite(note.fastest_tempo))
+                text << note.fastest_tempo;
+            else
+                text << "null";
+
+            text << ',' << note.accent << ',' << note.tight_velocity << ',' << note.loose_shift * beatsPerQuarter << ']';
+        }
+        text << "]}";
+    }
+    text << ']';
+    batteur_free_beat(beat);
+    engine.text = text.str();
+    return engine.text.c_str();
+}
+
 EMSCRIPTEN_KEEPALIVE bool engine_beat_waits() { return engine.nextBeat != nullptr; }
 
 EMSCRIPTEN_KEEPALIVE void engine_start() { batteur_start(engine.player); }
@@ -261,6 +298,13 @@ EMSCRIPTEN_KEEPALIVE void engine_set_tempo(double bpm, double nextBpm)
     engine.nextTempo = nextBpm;
 }
 
+EMSCRIPTEN_KEEPALIVE void engine_set_feel(float busyness, float intensity, float tightness)
+{
+    batteur_set_busyness(engine.player, busyness);
+    batteur_set_intensity(engine.player, intensity);
+    batteur_set_tightness(engine.player, tightness);
+}
+
 EMSCRIPTEN_KEEPALIVE void engine_accent(bool pressed)
 {
     if (engine.accentNote >= 0) {
@@ -274,7 +318,7 @@ EMSCRIPTEN_KEEPALIVE void engine_accent(bool pressed)
     uint8_t note { defaultAccentNote };
     float velocity { defaultAccentVelocity };
     batteur_get_part_accent(engine.beat, batteur_get_part_index(engine.player), &note, &velocity);
-    playNote(0, note, velocity, nullptr);
+    playNote(0, note, batteur_get_accent_velocity(engine.player, velocity), nullptr);
     engine.accentNote = note;
 }
 
@@ -284,6 +328,10 @@ EMSCRIPTEN_KEEPALIVE int engine_part() { return batteur_get_part_index(engine.pl
 EMSCRIPTEN_KEEPALIVE int engine_fill() { return batteur_get_fill_index(engine.player); }
 EMSCRIPTEN_KEEPALIVE double engine_tempo() { return batteur_get_tempo(engine.player); }
 EMSCRIPTEN_KEEPALIVE double engine_bar_position() { return batteur_get_bar_position(engine.player); }
+EMSCRIPTEN_KEEPALIVE double engine_sequence_position()
+{
+    return batteur_get_sequence_position(engine.player) * batteur_get_time_denominator(engine.beat) / 4.0;
+}
 
 // The audio
 

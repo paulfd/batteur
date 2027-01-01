@@ -81,6 +81,7 @@ class Performer {
 public:
     Performer(const BeatDescription& beat, const PerformanceOptions& options)
         : beat(beat)
+        , varied(beat)
         , options(options)
         , random(options.seed)
         , quartersPerBar(beat.quartersPerBar)
@@ -90,10 +91,13 @@ public:
 
     Performance play()
     {
-        if (!player.loadBeatDescription(beat))
+        if (!player.loadBeat(varied))
             return {};
 
         player.setSampleRate(options.sampleRate);
+        player.setBusyness(options.busyness);
+        player.setIntensity(options.intensity);
+        player.setTightness(options.tightness);
         if (options.tempo > 0.0)
             player.setTempo(options.tempo);
 
@@ -322,7 +326,7 @@ private:
         const bool hasKick = std::any_of(groove.begin(), groove.end(),
             [](const batteur::Note& note) { return note.number == kickNote; });
         if (hasKick)
-            addHit(end, kickNote, 1.0f);
+            addHit(end, kickNote, player.accentVelocity(1.0f));
 
         accents.push_back({ commandBarTime(), partIndex });
     }
@@ -354,7 +358,7 @@ private:
                     && std::abs(static_cast<double>(note.time - time)) <= proximity;
             });
             if (!crashed)
-                addHit(time, accent.number, accent.velocity);
+                addHit(time, accent.number, player.accentVelocity(accent.velocity));
         }
 
         std::stable_sort(result.notes.begin(), result.notes.end(), [](const PerformedNote& lhs, const PerformedNote& rhs) {
@@ -381,6 +385,7 @@ private:
     }
 
     const BeatDescription& beat;
+    const batteur::VariedBeat varied;
     const PerformanceOptions& options;
     std::mt19937 random;
     const double quartersPerBar;

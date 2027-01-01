@@ -85,6 +85,8 @@ public:
     float value() const noexcept { return value_; }
     void setScale(float scale) { scale_ = scale; }
     void setEnabled(bool enabled);
+    /// The middle is the neutral value: easy to find again, also with a double click
+    void setCentered(bool centered) { centered_ = centered; }
 
     std::function<void()> onBeginEdit;
     std::function<void(float)> onChange;
@@ -100,12 +102,14 @@ protected:
 
 private:
     float valueFromX(float x) const noexcept;
+    void change(float value);
 
     float min_ = 0.0f;
     float max_ = 1.0f;
     float step_ = 0.0f;
     float value_ = 0.0f;
     float scale_ = 1.0f;
+    bool centered_ = false;
     bool enabled_ = true;
     bool hovered_ = false;
     bool dragging_ = false;
@@ -176,6 +180,7 @@ public:
     void setScale(float scale);
     void setOnClose(std::function<void()> cb) { onClose_ = std::move(cb); }
     virtual void refresh() { }
+    virtual float preferredWidth() const { return 560.0f * scale_; }
     /// Height that shows all the content at this width, or 0 when it does not depend on the content
     virtual float preferredHeight(float width, float dpiScale) const;
     virtual void onDismiss() { }

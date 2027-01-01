@@ -1,6 +1,6 @@
 // The page: ties the switches, the beats and the MIDI input to the engine.
 
-import { beatQuery, noteValues, sharedBeat } from './beat.js';
+import { beatQuery, sharedBeat } from './beat.js';
 import { Dial } from './dial.js';
 import { Engine } from './engine.js';
 import { holdProgress, holdSweep, holdTier } from './hold.js';
@@ -16,6 +16,7 @@ const KITS = {
 const STATUS = ['Ready', 'Intro', 'Playing', 'Fill', 'Moving on', 'Ending'];
 const [STOPPED, , PLAYING, FILL, NEXT, ENDING] = STATUS.keys();
 const CONTROLS = { main: 'Main switch', accent: 'Accent switch', break: 'Break switch', tap: 'Tap tempo' };
+const SLIDERS = { busyness: 'Simpler to busier', intensity: 'Softer to harder', tightness: 'Looser to tighter' };
 const KEYS = { Space: 'main', KeyA: 'accent', KeyB: 'break', KeyT: 'tap' };
 const FAMILIES = {
   'Funk and hip-hop': ['Funk', 'Hip-Hop'],
@@ -70,7 +71,7 @@ function showError(error) {
 
 const engine = new Engine({
   onstate(state) {
-    dial.setState({ ...state, playing: state.status !== STOPPED });
+    dial.setState({ ...state, playing: state.status !== STOPPED, looping: state.status === PLAYING });
     showState(state);
   },
   onfail: showError,
@@ -128,6 +129,40 @@ function showState({ status: newStatus, part: newPart, fill }) {
   showGestures();
 }
 
+// What the dial shows of a slider, instead of the status while it moves. What the drummer is
+// about to do comes first.
+const HINTS = {
+  hollow: 'Hollow hits will be added',
+  faint: 'Faint hits will drop out',
+  arcs: 'Arcs show timing variation',
+};
+const HINT_DURATION = 1500; // In milliseconds, after a key
+let hint = null;
+let hintTimer = 0;
+
+function hintText() {
+  const isBusy = !kitReady || [FILL, NEXT, ENDING].includes(status) || pressed.has('main');
+  return hint && !isBusy ? HINTS[hint] : '';
+}
+
+function showHint(newHint) {
+  hint = newHint;
+  clearTimeout(hintTimer);
+  $('dial-hint').textContent = hintText();
+}
+
+function hintOf(id, change) {
+  if (id === 'tightness')
+    return currentFeel().tightness < 0 ? 'arcs' : null;
+
+  if (id !== 'busyness')
+    return null;
+
+  // Once stopped, the dial compares with the written beat. While playing, with the last bar.
+  const direction = status === STOPPED ? $(id).valueAsNumber : change;
+  return direction === 0 ? null : direction > 0 ? 'hollow' : 'faint';
+}
+
 function tierKind(tier, numParts) {
   if (tier <= 0)
     return '';
@@ -178,6 +213,8 @@ function computeHoldView(canMove) {
 function showGestures() {
   if (!beat)
     return;
+
+  $('dial-hint').textContent = hintText();
 
   const playing = status !== STOPPED;
   const canMove = beat.parts.length > 1 && [PLAYING, FILL].includes(status);
@@ -236,20 +273,10 @@ function setTempo(bpm) {
   currentTempo = bpm;
   $('bpm').value = bpm;
   $('bpm').parentElement.dataset.value = bpm;
-  // The tempo is in quarters
-  const [beats, unit] = beat.signature;
-  dial.setBarDuration(beats * (4 / unit) * 60 / bpm);
+  dial.setTempo(bpm);
   const own = Math.round(beat.bpm);
   $('reset-tempo').classList.toggle('unused', chosenTempo === null);
   $('reset-tempo').title = `Back to the tempo of the beat, ${own}`;
-}
-
-// The first bar of the first part
-function previewOf({ parts }, [beats, unit]) {
-  return parts[0].sequence.notes
-    .map(noteValues)
-    .map(([time, , note, velocity]) => ({ note, velocity, position: time * unit / 4 }))
-    .filter(({ position }) => position < beats);
 }
 
 let onfirstbeat;
@@ -280,11 +307,16 @@ async function selectBeat(entry) {
   beatText = text;
   $('tap').title = quarters === 1.5 ? 'Tap every third count starting on 1' : 'Tap once per number on the dial';
   $('beat-name').textContent = titleOf(beat);
-  $('parts').replaceChildren(...beat.parts.map(({ name }) => Object.assign(document.createElement('li'), { textContent: name })));
+  $('parts').replaceChildren(...beat.parts.map(({ name }) => {
+    const item = document.createElement('li');
+    item.textContent = name;
+    item.dataset.name = name; // For its width in bold
+    return item;
+  }));
   $('hold').hidden = beat.parts.length === 1;
   $('hold').lastChild.textContent = beat.parts.length > 2 ? ' Pick part' : ' Next part';
   $('break').hidden = !beat.hasBreak;
-  dial.setBeat(beat.signature, previewOf(JSON.parse(text), beat.signature));
+  dial.setBeat(beat.signature, beat.loops);
   setTempo(tempoOf(beat));
   document.querySelector('.tempo').inert = false;
   onfirstbeat();
@@ -370,6 +402,7 @@ async function prepareAudio(started) {
   audioReady = true;
   needsClick = false;
   applyTempo(tempoOf(beat));
+  sendFeel();
   showState({ status, part, fill: 0 });
 }
 
@@ -643,6 +676,89 @@ bpmReadout.addEventListener('lostpointercapture', (event) => endTempoScrub(event
 $('volume').addEventListener('input', () => engine.setVolume(Number($('volume').value)));
 $('volume').addEventListener('change', () => remember({ volume: Number($('volume').value) }));
 
+// The feel of the beat. The middle of the sliders is the default: the hits and the strength
+// of the beat as written, by a drummer who is not as regular as a machine.
+
+const FEEL = ['busyness', 'intensity', 'tightness'];
+const FEEL_SNAP = 0.06; // Around the middle, to find it again
+const NATURAL_LOOSENESS = 0.25;
+
+// As feelOf() in plugins/core/Types.h: the tightness of the engine is at 0 for the written timing
+function currentFeel() {
+  const [busyness, intensity, tightness] = FEEL.map((id) => $(id).valueAsNumber);
+  const range = tightness < 0 ? 1 - NATURAL_LOOSENESS : 1 + NATURAL_LOOSENESS;
+  return { busyness, intensity, tightness: tightness * range - NATURAL_LOOSENESS };
+}
+
+function sendFeel() {
+  const { busyness, intensity, tightness } = currentFeel();
+  if (audioReady)
+    engine.send('setFeel', busyness, intensity, tightness);
+}
+
+function showFeel(id, value) {
+  const input = $(id);
+  input.value = value;
+  input.style.setProperty('--value', input.valueAsNumber);
+  const [low, high] = input.parentElement.querySelectorAll('span');
+  low.classList.toggle('active', input.valueAsNumber < 0);
+  high.classList.toggle('active', input.valueAsNumber > 0);
+  const percentage = Math.round(100 * Math.abs(input.valueAsNumber));
+  const word = (input.valueAsNumber < 0 ? low : high).textContent;
+  input.setAttribute('aria-valuetext', percentage === 0 ? 'Default' : `${word}, ${percentage}%`);
+}
+
+/** Move a slider without a pointer on it: what it does stays on the dial for a moment */
+function slideTo(id, value) {
+  const previous = $(id).valueAsNumber;
+  setFeel({ [id]: value });
+  const change = $(id).valueAsNumber - previous;
+  if (change === 0)
+    return;
+
+  showHint(hintOf(id, change));
+  hintTimer = setTimeout(showHint, HINT_DURATION, null);
+}
+
+/** @param {Object<string, number>} values the sliders that change */
+function setFeel(values) {
+  for (const [id, value] of Object.entries(values))
+    showFeel(id, value);
+
+  const changed = FEEL.some((name) => $(name).valueAsNumber !== 0);
+  dial.setFeel(currentFeel());
+  $('reset-feel').hidden = !changed;
+  $('open-feel').classList.toggle('changed', changed); // To tell it with the sliders hidden
+  $('open-feel').setAttribute('aria-label', changed ? 'Feel, changed' : 'Feel');
+  sendFeel();
+}
+
+for (const id of FEEL) {
+  $(id).addEventListener('input', () => {
+    const value = $(id).valueAsNumber;
+    const previous = Number($(id).style.getPropertyValue('--value'));
+    setFeel({ [id]: withPointer && Math.abs(value) < FEEL_SNAP ? 0 : value });
+    const change = $(id).valueAsNumber - previous;
+    if (change === 0 && hint)
+      return;
+
+    showHint(hintOf(id, change));
+    if (!withPointer)
+      hintTimer = setTimeout(showHint, HINT_DURATION, null);
+  });
+  for (const type of ['pointerup', 'pointercancel'])
+    $(id).addEventListener(type, () => showHint(null));
+  $(id).addEventListener('dblclick', () => setFeel({ [id]: 0 }));
+  $(id).addEventListener('keydown', ({ key }) => key === '0' && setFeel({ [id]: 0 }));
+}
+const DEFAULT_FEEL = Object.fromEntries(FEEL.map((id) => [id, 0]));
+setFeel(DEFAULT_FEEL); // The browsers can restore the sliders
+$('reset-feel').addEventListener('click', () => setFeel(DEFAULT_FEEL));
+$('open-feel').addEventListener('click', () => {
+  const open = $('feel').classList.toggle('open');
+  $('open-feel').setAttribute('aria-expanded', open);
+});
+
 // The panels of the small screens
 
 const others = document.querySelectorAll('header, main > :not(.panel)');
@@ -769,6 +885,7 @@ const midi = new MidiInput({
     if (needsClick)
       showState({ status, part, fill: 0 });
   },
+  onslide: slideTo,
   onactivity() {
     $('midi-light').getAnimations().forEach((animation) => animation.cancel());
     $('midi-light').animate({ backgroundColor: ['#ffffff', '#ffffff', getComputedStyle($('midi-light')).backgroundColor] }, 300);
@@ -784,13 +901,17 @@ const midi = new MidiInput({
 });
 
 function showMappings() {
-  $('mappings').replaceChildren(...Object.entries(CONTROLS).map(([control, label]) => {
+  $('mappings').replaceChildren(...Object.entries({ ...CONTROLS, ...SLIDERS }).map(([control, label]) => {
     const row = document.createElement('tr');
     const title = Object.assign(document.createElement('th'), { scope: 'row', textContent: label });
     const value = document.createElement('td');
     const actions = document.createElement('td');
     const learning = midi.learning === control;
-    value.textContent = learning ? 'Press your pedal or a key…' : describe(midi.mappings[control]);
+    value.textContent = !learning ? describe(midi.mappings[control])
+      : control in SLIDERS ? 'Move your pedal, wheel or knob…' : 'Press your pedal or a key…';
+    if (!learning && midi.mappings[control] && control in SLIDERS)
+      value.append(rangeOf(control, label));
+
     const addAction = (text, action) => {
       const button = Object.assign(document.createElement('button'), { type: 'button', className: 'outline', textContent: text });
       button.setAttribute('aria-label', `${text}: ${label}`);
@@ -804,6 +925,22 @@ function showMappings() {
     row.append(title, value, actions);
     return row;
   }));
+}
+
+// The positions of a slider at both ends of its controller
+function rangeOf(control, label) {
+  const range = Object.assign(document.createElement('div'), { className: 'range' });
+  for (const end of ['from', 'to']) {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', `${label}, ${end}`);
+    for (let percentage = -100; percentage <= 100; percentage += 10)
+      select.add(new Option(`${percentage > 0 ? '+' : percentage < 0 ? '−' : ''}${Math.abs(percentage)}%`, percentage));
+
+    select.value = midi.mappings[control][end];
+    select.addEventListener('change', () => midi.setRange(control, { [end]: Number(select.value) }));
+    range.append(`${end === 'from' ? 'From' : 'to'} `, select, ' ');
+  }
+  return range;
 }
 
 function showConnection() {
@@ -851,6 +988,8 @@ try {
   let shared;
   try {
     shared = await sharedBeat(query);
+    if (shared)
+      shared.loops = await engine.describeLoops(shared.text); // The index has the ones of the bundled beats
   } catch {
     $('error').textContent = 'Could not read the shared beat. Using a bundled beat instead.';
     $('error').hidden = false;

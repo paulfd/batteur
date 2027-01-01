@@ -322,7 +322,7 @@ void App::drainMidiForAudio(uint32_t frames, std::vector<clap_event_midi>& outMi
     MidiMessage msg;
     const auto now = MidiMessage::Clock::now();
     while (outMidi.size() < 256 && midiQueue_.pop(msg)) {
-        std::array<MidiMapper::Trigger, 4> triggers {};
+        MidiMapper::Triggers triggers {};
         size_t numTriggers = 0;
         const auto res = mapper_.handleMessage(msg.data.data(), triggers, numTriggers);
         if (res.learned)
@@ -350,6 +350,15 @@ void App::drainMidiForAudio(uint32_t frames, std::vector<clap_event_midi>& outMi
                         if (bpm > 0)
                             plugin_->setTempoRt(static_cast<float>(bpm));
                     }
+                    break;
+                case MidiMapper::Control::Busyness:
+                    plugin_->setFeelRt(clap::kParamBusyness, trig.position);
+                    break;
+                case MidiMapper::Control::Intensity:
+                    plugin_->setFeelRt(clap::kParamIntensity, trig.position);
+                    break;
+                case MidiMapper::Control::Tightness:
+                    plugin_->setFeelRt(clap::kParamTightness, trig.position);
                     break;
                 case MidiMapper::Control::kCount:
                     break;
@@ -594,6 +603,22 @@ void App::clearMidiMapping(MidiControl control)
     {
         std::lock_guard<std::mutex> lock(mapperMutex_);
         mapper_.clearMapping(toMapperControl(control));
+    }
+    notifySettingsChanged();
+}
+
+ui::StandaloneSettings::MidiRange App::midiRange(MidiControl control) const
+{
+    std::lock_guard<std::mutex> lock(mapperMutex_);
+    const auto mapping = mapper_.mapping(toMapperControl(control));
+    return mapping ? MidiRange { mapping->from, mapping->to } : MidiRange {};
+}
+
+void App::setMidiRange(MidiControl control, MidiRange range)
+{
+    {
+        std::lock_guard<std::mutex> lock(mapperMutex_);
+        mapper_.setRange(toMapperControl(control), range.from, range.to);
     }
     notifySettingsChanged();
 }

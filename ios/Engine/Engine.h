@@ -11,10 +11,13 @@ typedef struct {
     const char *id, *name, *family;
     int bpm, numerator, denominator;
 } BTBeat;
+// A hit to draw. The sizes are parts of the radius of the dial.
 typedef struct {
-    float phase, velocity;
+    float phase, radius, opacity, flash; // The flash, from 0 to 1, adds to the radius
+    float reachStart, reachEnd; // Phases where it can be when the beat is loose
     int ring;
-} BTMark;
+    bool hollow; // About to come, or added to the beat while it is stopped
+} BTDot;
 typedef struct {
     bool held, canMove;
     int comingPart; // -1 when no part is highlighted
@@ -47,13 +50,14 @@ bool btLoad(BTPlayer*, const char* id, bool file);
 // Single producer (UI thread, including forwarded MIDI).
 void btCancel(BTPlayer*);
 void btTempo(BTPlayer*, float bpm);
+// From -1 to 1, and 0 by default. Any thread.
+void btFeel(BTPlayer*, float busyness, float intensity, float tightness);
 void btNote(BTPlayer*, uint8_t key, uint8_t velocity);
 bool btOutput(BTPlayer*, BTNote* note);
-// Snapshot strings, part names and preview are valid until the next poll.
+// Snapshot strings, part names and dots are valid until the next poll.
 BTSnapshot btPoll(BTPlayer*);
 const char* btPart(BTPlayer*, int index);
-bool btPreview(BTPlayer*, int index, BTMark*);
-bool btHit(BTPlayer*, BTMark*);
+bool btDot(BTPlayer*, int index, BTDot*);
 // Audio thread only. Fixed 48 kHz, planar stereo.
 void btRender(BTPlayer*, float* left, float* right, int frames);
 

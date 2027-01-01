@@ -146,9 +146,18 @@ for a specific distribution channel.
   release on grey **Cancel** to stay on the current part.
 - In wide iPad windows, the dial fills the center between the controls
   and the library. The beat title, tempo and parts stack on the left,
-  with **Stop** at the lower right of the dial. In other layouts the beat
-  title and parts sit above the tempo controls.
-  The tempo selector, reset arrow and **Tap** are on the left. **Stop** is
+  with **Stop** at the lower right of the dial. In other layouts the parts are
+  in a row under the tempo controls.
+- Three sliders change the feel of the beat: **Simpler** to **Busier**, **Softer** to **Harder** and **Looser** to
+  **Tighter**. In the middle, the beat has its own hits and
+  strength, and a slightly loose timing. Double tap a slider to put
+  it back there, or tap **Reset** for all of them. The dial follows the sliders:
+  hollow dots are hits about to be added, faint ones are about to leave, and
+  the arcs show how far a loose hit can move. The iPad always
+  shows them. On the iPhone, **Feel** opens them, and has a dot when they have moved.
+  They only take room from the dial, so that the switches and **Stop** stay in place.
+  While a slider moves, the center of the dial tells what it shows.
+- The tempo selector, reset arrow and **Tap** are on the left. **Stop** is
   on the right. Drag the BPM number right or up to speed up and left or down to slow down.
   A short tap opens numeric entry. The − and + buttons adjust by one BPM.
   In compound meters such as 6/8, 9/8 and 12/8, press **Tap** every third
@@ -181,6 +190,9 @@ for a specific distribution channel.
   press a key or pedal. If Input is Off, select a source above while Learn
   is active. Tap **Cancel** to keep the previous assignment.
   The app remembers the mapping and channel. Use a momentary pedal for holds.
+  The sliders learn controllers only, such as an expression pedal (CC11), the
+  modulation wheel (CC1) or a knob. Choose their positions at both ends, for
+  example from −20% to +60%.
   For Bluetooth MIDI, put the peripheral in
   pairing mode, tap **Pair Bluetooth MIDI**, connect, dismiss the browser
   and select the input or output. Input accepts notes on all channels.

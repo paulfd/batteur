@@ -1,4 +1,6 @@
 #pragma once
+#include <algorithm>
+#include <cmath>
 #include <vector>
 #include <string>
 #include <fstream>
@@ -29,7 +31,18 @@ struct Sequence : std::vector<Note> {
     unsigned bars { 0 };
 };
 
-double barCount(const Sequence& sequence, double quartersPerBar);
+/// For a Sequence or a VariedSequence
+template <class T>
+double barCount(const T& sequence, double quartersPerBar)
+{
+    if (sequence.empty())
+        return static_cast<double>(sequence.bars);
+
+    // Notes on the very first beat still make up a bar
+    return std::max({ 1.0, static_cast<double>(sequence.bars),
+        std::ceil(sequence.back().timestamp / quartersPerBar) });
+}
+
 void alignSequenceEnd(Sequence& sequence, double numBars, double quartersPerBar);
 
 /// Note played on demand on top of a part, e.g. a crash

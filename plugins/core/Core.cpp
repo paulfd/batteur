@@ -65,6 +65,7 @@ Core::Core(Host& host)
     params_[static_cast<size_t>(ParamId::OutputChannel)].store(0.0f, std::memory_order_relaxed);
 
     sinceMainDownSamples_ = static_cast<int64_t>(kDoubleTapSeconds * sampleRate_) + 1;
+    player_.setTightness(feelOf(0.0f, 0.0f, 0.0f).tightness);
 
     player_.setSampleRate(sampleRate_);
     player_.setNoteCallback([this](int delay, uint8_t number, float value) {
@@ -93,8 +94,9 @@ Core::~Core()
 }
 
 std::shared_ptr<const BeatInfo> Core::buildBeatInfo(
-    const BeatDescription& beat, BeatOrigin origin, const std::string& idOrPath)
+    const VariedBeat& varied, BeatOrigin origin, const std::string& idOrPath)
 {
+    const BeatDescription& beat = varied.written;
     auto info = std::make_shared<BeatInfo>();
     info->name = beat.name;
     info->group = beat.group;
@@ -143,14 +145,13 @@ std::shared_ptr<const BeatInfo> Core::buildBeatInfo(
             markUsedNotes(*part.transition, info->usedNotes);
     }
 
-    // First bar of part 0, matching web/site/main.js previewOf().
-    if (!beat.parts.empty()) {
-        const double beatLimit = static_cast<double>(info->timeNum);
-        const double scale = static_cast<double>(info->timeDenom) / 4.0;
-        for (const auto& note : beat.parts[0].mainLoop) {
-            const double pos = note.timestamp * scale;
-            if (pos >= 0.0 && pos < beatLimit)
-                info->preview.push_back({ note.number, note.velocity, static_cast<float>(pos) });
+    // The busyness can add notes that are not written
+    info->loops.reserve(varied.parts.size());
+    for (const auto& part : varied.parts) {
+        info->loops.push_back(part.loop);
+        for (const auto& note : part.loop) {
+            if (note.number < info->usedNotes.size())
+                info->usedNotes[note.number] = true;
         }
     }
 
@@ -238,6 +239,15 @@ void Core::setParam(ParamId id, float value)
         }
         break;
     }
+    case ParamId::Busyness:
+        player_.setBusyness(value);
+        break;
+    case ParamId::Intensity:
+        player_.setIntensity(value);
+        break;
+    case ParamId::Tightness:
+        player_.setTightness(feelOf(0.0f, 0.0f, value).tightness);
+        break;
     case ParamId::kCount:
         break;
     }
@@ -287,13 +297,14 @@ void Core::handleAccentSwitch(bool pressed)
         if (active_ && active_->beat) {
             const int partIdx = player_.getPartIndex();
             if (partIdx >= 0 && partIdx < static_cast<int>(active_->beat->parts.size())) {
-                const auto& accent = active_->beat->parts[partIdx].accent;
+                const auto& accent = active_->beat->written.parts[partIdx].accent;
                 if (accent) {
                     note = accent->number;
                     velocity = accent->velocity;
                 }
             }
         }
+        velocity = player_.accentVelocity(velocity);
 
         if (note < activeNotes_.size())
             activeNotes_[note] = true;
@@ -511,8 +522,8 @@ Core::LoadResult Core::executeLoad(const LoadRequest& request) const
             return result;
         }
 
-        result.info = buildBeatInfo(*parsed, request.origin, request.idOrPath);
-        result.beat = std::shared_ptr<const BeatDescription>(std::move(parsed));
+        result.beat = std::make_shared<const VariedBeat>(std::move(*parsed));
+        result.info = buildBeatInfo(*result.beat, request.origin, request.idOrPath);
     } catch (const std::exception& e) {
         result.failed = true;
         result.error = e.what();
@@ -697,7 +708,7 @@ bool Core::installBeat(ReadyBeat* incoming, bool scheduleRetire, bool startWitho
         retireBeat(old, scheduleRetire);
 
     flushActiveNotes();
-    if (active_->beat && player_.loadBeatDescription(*active_->beat)) {
+    if (active_->beat && player_.loadBeat(*active_->beat)) {
         if (active_->adoptBeatTempo && active_->info && !tempoSync_) {
             const float beatBpm = beatTempo(*active_->info);
             if (wasStopped) {
@@ -890,6 +901,8 @@ void Core::publishPlaybackState() noexcept
     statePartIndex_.store(player_.getPartIndex(), std::memory_order_relaxed);
     stateFillIndex_.store(player_.getFillIndex(), std::memory_order_relaxed);
     stateBarPosition_.store(static_cast<float>(player_.getBarPosition()), std::memory_order_relaxed);
+    const double beatsPerQuarter = active_ && active_->info ? active_->info->timeDenom / 4.0 : 1.0;
+    stateSequencePosition_.store(static_cast<float>(player_.getSequencePosition() * beatsPerQuarter), std::memory_order_relaxed);
     stateEffectiveTempo_.store(static_cast<float>(player_.getTempo()), std::memory_order_relaxed);
     stateTempoCustomized_.store(tempoCustomized_, std::memory_order_relaxed);
     stateMainHeld_.store(mainSwitchState_, std::memory_order_relaxed);
@@ -940,6 +953,7 @@ PlaybackState Core::playbackState() const noexcept
     state.partIndex = statePartIndex_.load(std::memory_order_relaxed);
     state.fillIndex = stateFillIndex_.load(std::memory_order_relaxed);
     state.barPosition = stateBarPosition_.load(std::memory_order_relaxed);
+    state.sequencePosition = stateSequencePosition_.load(std::memory_order_relaxed);
     state.effectiveTempo = stateEffectiveTempo_.load(std::memory_order_relaxed);
     state.tempoCustomized = stateTempoCustomized_.load(std::memory_order_relaxed);
     state.mainHeld = stateMainHeld_.load(std::memory_order_relaxed);

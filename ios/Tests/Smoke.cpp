@@ -198,11 +198,64 @@ static int testImport(const char* kits)
     return 0;
 }
 
+static int testFeel()
+{
+    std::unique_ptr<BTPlayer, decltype(&btDestroy)> owner(btCreate(), btDestroy);
+    auto* p = owner.get();
+    CHECK(p);
+    struct Dots {
+        int hollow = 0, faint = 0, all = 0;
+        float reach = 0, size = 0;
+    };
+    auto dotsWith = [&](float busyness, float intensity, float tightness) {
+        btFeel(p, busyness, intensity, tightness);
+        btPoll(p);
+        Dots dots;
+        BTDot dot;
+        for (; btDot(p, dots.all, &dot); ++dots.all) {
+            dots.hollow += dot.hollow;
+            dots.faint += dot.opacity < 0.2f;
+            dots.reach += dot.reachEnd - dot.reachStart;
+            dots.size += dot.radius;
+        }
+        return dots;
+    };
+    float left[480], right[480];
+    btRender(p, left, right, 480);
+    const auto written = dotsWith(0, 0, 0);
+    CHECK(written.all > 0 && written.hollow == 0 && written.faint == 0);
+    CHECK(dotsWith(1, 0, 0).hollow > 0);
+    CHECK(dotsWith(-1, 0, 0).faint > 0);
+    CHECK(dotsWith(0, 1, 0).size > written.size && dotsWith(0, -1, 0).size < written.size);
+    CHECK(written.reach > 0 && dotsWith(0, 0, -1).reach > 2 * written.reach && dotsWith(0, 0, 1).reach == 0);
+
+    // The hits that play follow it as well.
+    auto hitsWith = [&](float busyness) {
+        btFeel(p, busyness, 0, 0);
+        btNote(p, 14, 127);
+        int hits = 0;
+        BTNote note;
+        for (int i = 0; i < 400; ++i) {
+            btRender(p, left, right, 480);
+            while (btOutput(p, &note))
+                hits += note.velocity > 0;
+        }
+        btNote(p, 20, 127);
+        btRender(p, left, right, 480);
+        while (btOutput(p, &note)) { }
+        return hits;
+    };
+    const int hits = hitsWith(0);
+    CHECK(hits > 0 && hitsWith(1) > hits && hitsWith(-1) < hits);
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     CHECK(argc == 3);
     CHECK(testImport(argv[1]) == 0);
     CHECK(testHolds(argv[2]) == 0);
+    CHECK(testFeel() == 0);
     std::unique_ptr<BTPlayer, decltype(&btDestroy)> owner(btCreate(), btDestroy);
     auto* p = owner.get();
     CHECK(p && btCount() >= 16);
@@ -235,8 +288,8 @@ int main(int argc, char** argv)
     CHECK(render().state == 2);
     btNote(p, 20, 127);
     CHECK(render().state == 0);
-    BTMark mark;
-    CHECK(btPreview(p, 0, &mark));
+    BTDot dot;
+    CHECK(btDot(p, 0, &dot) && dot.radius > 0 && !dot.hollow);
     int kits = 0;
     for (const auto& entry : std::filesystem::directory_iterator(argv[1])) {
         if (entry.path().extension() != ".sfz")
@@ -254,7 +307,7 @@ int main(int argc, char** argv)
                 peak = std::max({ peak, std::abs(left[i]), std::abs(right[i]) });
             }
         }
-        CHECK(peak > 0.001f && btHit(p, &mark));
+        CHECK(peak > 0.001f && btDot(p, 0, &dot) && dot.phase >= 0 && dot.phase < 1);
         BTNote event;
         bool on = false;
         while (btOutput(p, &event))

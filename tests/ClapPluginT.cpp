@@ -3,6 +3,7 @@
 #include "Parameters.h"
 #include "PresetDiscovery.h"
 #include "Types.h"
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <clap/clap.h>
@@ -230,10 +231,71 @@ TEST_CASE("CLAP plugin exposes valid ports, params, note names, and remote contr
     REQUIRE(nn0.key == batteur::plugin::kFirstTriggerNote);
 
     // Remote controls
-    REQUIRE(plugin.remoteControlsPageCount() == 2);
+    REQUIRE(plugin.remoteControlsPageCount() == 3);
     clap_remote_controls_page page {};
     REQUIRE(plugin.remoteControlsPageGet(0, &page));
     REQUIRE(page.param_ids[0] == batteur::clap::kParamMainSwitch);
+    REQUIRE(plugin.remoteControlsPageGet(2, &page));
+    REQUIRE(page.param_ids[0] == batteur::clap::kParamBusyness);
+    REQUIRE(!plugin.remoteControlsPageGet(3, &page));
+}
+
+TEST_CASE("CLAP feel parameters are apart from the triggers, and saved with the session", "[plugin][clap]")
+{
+    using batteur::plugin::ParamId;
+    TestHost host;
+    const auto desc = makeDescriptor();
+    batteur::clap::ClapPlugin plugin(&desc, &host.clap);
+    REQUIRE(plugin.init());
+
+    // From the editor, and back to the host
+    const auto valueOf = [&](batteur::clap::ClapPlugin& from, clap_id id) {
+        double value = -2.0;
+        REQUIRE(from.paramsValue(id, &value));
+        return value;
+    };
+    plugin.setParam(ParamId::Busyness, 0.5f);
+    plugin.setParam(ParamId::Intensity, -0.25f);
+    plugin.setParam(ParamId::Tightness, 2.0f);
+    REQUIRE(valueOf(plugin, 15) == 0.5);
+    REQUIRE(valueOf(plugin, 16) == -0.25);
+    REQUIRE(valueOf(plugin, 17) == 1.0);
+    for (clap_id trigger = batteur::clap::kParamTriggerStart; trigger <= batteur::clap::kParamTriggerStopNow; ++trigger)
+        REQUIRE(valueOf(plugin, trigger) == 0.0);
+
+    EventList in;
+    EventList out;
+    const auto inList = in.asInput();
+    auto outList = out.asOutput();
+    plugin.paramsFlush(&inList, &outList);
+    std::vector<clap_id> told;
+    for (const auto& raw : out.events) {
+        const auto* header = reinterpret_cast<const clap_event_header*>(raw.data());
+        if (header->type == CLAP_EVENT_PARAM_VALUE)
+            told.push_back(reinterpret_cast<const clap_event_param_value*>(header)->param_id);
+    }
+    REQUIRE(std::count(told.begin(), told.end(), 15u) == 1);
+    REQUIRE(std::count(told.begin(), told.end(), 17u) == 1);
+
+    char text[64] {};
+    REQUIRE(plugin.paramsValueToText(16, -0.25, text, sizeof(text)));
+    REQUIRE(std::string(text) == "-25%");
+    double parsed = 0.0;
+    REQUIRE(plugin.paramsTextToValue(16, text, &parsed));
+    REQUIRE(parsed == -0.25);
+    REQUIRE(plugin.paramsValueToText(16, 0.0, text, sizeof(text)));
+    REQUIRE(std::string(text) == "Default");
+
+    MemoryStream stream;
+    auto os = stream.ostream();
+    REQUIRE(plugin.stateSave(&os));
+    batteur::clap::ClapPlugin restored(&desc, &host.clap);
+    REQUIRE(restored.init());
+    auto is = stream.istream();
+    REQUIRE(restored.stateLoad(&is));
+    REQUIRE(restored.paramValue(ParamId::Busyness) == 0.5f);
+    REQUIRE(restored.paramValue(ParamId::Intensity) == -0.25f);
+    REQUIRE(restored.paramValue(ParamId::Tightness) == 1.0f);
 }
 
 TEST_CASE("CLAP preset discovery lists all bundled beats and loads them", "[plugin][clap]")

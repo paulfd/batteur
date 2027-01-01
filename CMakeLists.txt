@@ -60,10 +60,14 @@ batteur_enable_warnings()
 
 ### Main lib
 set (BATTEUR_SOURCES
+    src/Arrangement.cpp
     src/BeatDescription.cpp
     src/FileReadingHelpers.cpp
+    src/Groove.cpp
+    src/NoteQueue.cpp
     src/Player.cpp
     src/StyFile.cpp
+    src/VariedBeat.cpp
     src/YamahaKits.cpp
 )
 

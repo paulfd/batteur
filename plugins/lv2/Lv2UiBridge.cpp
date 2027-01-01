@@ -14,7 +14,7 @@ namespace {
         plugin::ParamId param;
     };
 
-    constexpr std::array<PortParamEntry, 9> kPortParamMap = { {
+    constexpr std::array<PortParamEntry, 12> kPortParamMap = { {
         { PORT_MAIN, plugin::ParamId::MainSwitch },
         { PORT_ACCENT, plugin::ParamId::AccentSwitch },
         { PORT_BREAK, plugin::ParamId::BreakSwitch },
@@ -24,6 +24,9 @@ namespace {
         { PORT_TRANSPORT_SYNC, plugin::ParamId::TransportSync },
         { PORT_MIDI_TRIGGERS, plugin::ParamId::MidiTriggers },
         { PORT_MIDI_PASSTHROUGH, plugin::ParamId::MidiPassthrough },
+        { PORT_BUSYNESS, plugin::ParamId::Busyness },
+        { PORT_INTENSITY, plugin::ParamId::Intensity },
+        { PORT_TIGHTNESS, plugin::ParamId::Tightness },
     } };
 
 } // namespace
@@ -229,6 +232,7 @@ void Lv2UiBridge::receiveAtom(const LV2_Atom& atom)
         playback_.partIndex = pkt.partIndex;
         playback_.fillIndex = pkt.fillIndex;
         playback_.barPosition = pkt.barPosition;
+        playback_.sequencePosition = pkt.sequencePosition;
         playback_.effectiveTempo = pkt.effectiveTempo;
         playback_.mainHoldProgress = pkt.mainHoldProgress;
         playback_.mainHeld = (pkt.flags & kUiFlagMainHeld) != 0;

@@ -25,6 +25,7 @@ struct UiStatePacket {
     int32_t partIndex = 0;
     int32_t fillIndex = 0;
     float barPosition = 0.0f;
+    float sequencePosition = 0.0f;
     float effectiveTempo = 120.0f;
     float mainHoldProgress = 0.0f;
     uint32_t flags = 0; // bit0=mainHeld, bit1=transportPlaying, bit2=tempoCustomized, bit3=syncTempo
@@ -49,6 +50,7 @@ struct UiBeatInfoChunkHeader {
 };
 
 inline constexpr size_t kMaxBeatInfoChunkPayload = 2048;
+inline constexpr uint32_t kMaxLoopNotes = 4096; // Per part
 
 inline void writeU32(std::string& out, uint32_t v)
 {
@@ -112,6 +114,34 @@ inline bool readStr(const uint8_t*& p, const uint8_t* end, std::string& out)
     return true;
 }
 
+/// What the dial needs from a hit of the loop
+inline void writeLoopNote(std::string& out, const VariedNote& note)
+{
+    writeF32(out, static_cast<float>(note.timestamp));
+    writeU8(out, note.number);
+    writeF32(out, note.velocity);
+    writeF32(out, note.busyness);
+    writeF32(out, static_cast<float>(note.fastestSpeed));
+    writeF32(out, note.accent);
+    writeF32(out, note.tightVelocity);
+    writeF32(out, static_cast<float>(note.looseShift));
+}
+
+inline bool readLoopNote(const uint8_t*& p, const uint8_t* end, VariedNote& note) noexcept
+{
+    float timestamp = 0.0f, fastestSpeed = 0.0f, looseShift = 0.0f;
+    if (!readF32(p, end, timestamp) || !readU8(p, end, note.number)
+        || !readF32(p, end, note.velocity) || !readF32(p, end, note.busyness)
+        || !readF32(p, end, fastestSpeed) || !readF32(p, end, note.accent)
+        || !readF32(p, end, note.tightVelocity) || !readF32(p, end, looseShift))
+        return false;
+
+    note.timestamp = timestamp;
+    note.fastestSpeed = fastestSpeed;
+    note.looseShift = looseShift;
+    return true;
+}
+
 inline std::string serializeBeatInfoPacket(const plugin::BeatInfo* info, const plugin::BeatStatus& status)
 {
     std::string out;
@@ -158,13 +188,15 @@ inline std::string serializeBeatInfoPacket(const plugin::BeatInfo* info, const p
         writeF32(out, part.accentVelocity);
     }
 
-    const uint32_t numPreview = static_cast<uint32_t>(std::min<size_t>(info->preview.size(), 256));
-    writeU32(out, numPreview);
-    for (uint32_t i = 0; i < numPreview; ++i) {
-        const auto& hit = info->preview[i];
-        writeU8(out, hit.note);
-        writeF32(out, hit.velocity);
-        writeF32(out, hit.position);
+    const uint32_t numLoops = static_cast<uint32_t>(std::min<size_t>(info->loops.size(), 64));
+    writeU32(out, numLoops);
+    for (uint32_t i = 0; i < numLoops; ++i) {
+        const auto& loop = info->loops[i];
+        const uint32_t numNotes = static_cast<uint32_t>(std::min<size_t>(loop.size(), kMaxLoopNotes));
+        writeU32(out, loop.totalBars);
+        writeU32(out, numNotes);
+        for (uint32_t j = 0; j < numNotes; ++j)
+            writeLoopNote(out, loop[j]);
     }
 
     return out;
@@ -199,7 +231,7 @@ inline bool deserializeBeatInfoPacket(const void* data, size_t size,
 
     auto info = std::make_shared<plugin::BeatInfo>();
     uint8_t infoOrigin = 0, hasIntro = 0, hasEnding = 0, hasBreak = 0;
-    uint32_t timeNum = 4, timeDenom = 4, numParts = 0, numPreview = 0;
+    uint32_t timeNum = 4, timeDenom = 4, numParts = 0, numLoops = 0;
     if (!readStr(p, end, info->name) || !readStr(p, end, info->group)
         || !readStr(p, end, info->author) || !readStr(p, end, info->license)
         || !readStr(p, end, info->source) || !readStr(p, end, info->comment)
@@ -232,16 +264,26 @@ inline bool deserializeBeatInfoPacket(const void* data, size_t size,
         info->parts.push_back(std::move(part));
     }
 
-    if (!readU32(p, end, numPreview) || numPreview > 256)
+    if (!readU32(p, end, numLoops) || numLoops > 64)
         return false;
 
-    info->preview.reserve(numPreview);
-    for (uint32_t i = 0; i < numPreview; ++i) {
-        plugin::PreviewHit hit;
-        if (!readU8(p, end, hit.note) || !readF32(p, end, hit.velocity) || !readF32(p, end, hit.position))
+    info->loops.reserve(numLoops);
+    for (uint32_t i = 0; i < numLoops; ++i) {
+        VariedSequence loop;
+        uint32_t bars = 0, numNotes = 0;
+        if (!readU32(p, end, bars) || !readU32(p, end, numNotes) || numNotes > kMaxLoopNotes)
             return false;
 
-        info->preview.push_back(hit);
+        loop.totalBars = std::max(1u, bars);
+        loop.reserve(numNotes);
+        for (uint32_t j = 0; j < numNotes; ++j) {
+            VariedNote note { Note { 0.0, 0.0, 0, 0.0f } };
+            if (!readLoopNote(p, end, note))
+                return false;
+
+            loop.push_back(note);
+        }
+        info->loops.push_back(std::move(loop));
     }
 
     outInfo = std::move(info);

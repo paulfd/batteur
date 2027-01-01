@@ -24,7 +24,7 @@ if(IOS)
     set_source_files_properties(${resources} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     add_executable(BatteurApp MACOSX_BUNDLE ${resources}
         App/Batteur.swift App/Session.swift App/Stage.swift
-        App/Connections.swift App/SFZImport.swift App/Performance.swift App/Dial.swift App/Switches.swift)
+        App/Connections.swift App/SFZImport.swift App/Performance.swift App/Dial.swift App/Feel.swift App/Switches.swift)
     target_link_libraries(BatteurApp PRIVATE MobileEngine "-framework CoreMIDI"
         "-framework CoreAudioKit" "-framework AVFoundation" "-framework AVKit" "-lc++")
     # Keep the C and C++ warning and architecture flags out of swiftc.

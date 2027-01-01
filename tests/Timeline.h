@@ -32,6 +32,7 @@
  *     S  batteur_start      F  batteur_fill_in    N  batteur_next
  *     E  batteur_stop, which plays the ending     B  batteur_break
  *     X  batteur_all_off    s  batteur_start_without_intro
+ *     <  batteur_set_busyness, all the way to the simplest    =  back to the middle
  *
  * S and s are pressed right at the beginning of their column, and the others in the
  * middle of theirs: a hit in the same column has already been played. In 4/4, the
@@ -106,6 +107,8 @@ struct Settings {
 class Session {
 public:
     explicit Session(const Beat& beat, Settings settings = {});
+    /// With the content of a beat file
+    explicit Session(const std::string& json, Settings settings = {});
 
     void press(char button);
     /// Play up to a time in quarters since the session was created

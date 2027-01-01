@@ -8,6 +8,11 @@ namespace batteur::ui {
 using visage::Canvas;
 using visage::Font;
 
+namespace {
+    constexpr float kPi = 3.14159265358979323846f;
+    constexpr float kCenterSnap = 0.03f; // Of the length, on both sides
+} // namespace
+
 Font makeFont(Weight weight, float size, float scale)
 {
     switch (weight) {
@@ -331,10 +336,23 @@ float RangeSlider::valueFromX(float x) const noexcept
     const float usable = std::max(1.0f, width() - 2.0f * thumbR);
     const float norm = std::clamp((x - thumbR) / usable, 0.0f, 1.0f);
     float val = min_ + norm * (max_ - min_);
+    if (centered_ && std::fabs(norm - 0.5f) < kCenterSnap)
+        return (min_ + max_) * 0.5f;
+
     if (step_ > 0.0f)
         val = std::round((val - min_) / step_) * step_ + min_;
 
     return std::clamp(val, min_, max_);
+}
+
+void RangeSlider::change(float value)
+{
+    if (value != value_) {
+        value_ = value;
+        if (onChange)
+            onChange(value_);
+    }
+    redraw();
 }
 
 void RangeSlider::draw(Canvas& canvas)
@@ -353,6 +371,15 @@ void RangeSlider::draw(Canvas& canvas)
 
     canvas.setColor(theme::withAlpha(theme::kGroove, alpha));
     canvas.roundedRectangle(0.0f, cy - trackH * 0.5f, w, trackH, trackH * 0.5f);
+    if (centered_) {
+        const float middle = w * 0.5f;
+        const float markW = 2.0f * scale_;
+        const float markH = 14.0f * scale_;
+        canvas.setColor(theme::withAlpha(theme::kSoft, alpha));
+        canvas.rectangle(middle - markW * 0.5f, cy - markH * 0.5f, markW, markH);
+        canvas.setColor(theme::withAlpha(theme::kHats, alpha));
+        canvas.rectangle(std::min(middle, tx), cy - trackH * 0.5f, std::fabs(tx - middle), trackH);
+    }
 
     const uint32_t thumbColor = (dragging_ || hovered_) ? 0xffffffffu : theme::kText;
     canvas.setColor(theme::withAlpha(thumbColor, alpha));
@@ -380,13 +407,10 @@ void RangeSlider::mouseDown(const visage::MouseEvent& event)
     if (onBeginEdit)
         onBeginEdit();
 
-    const float v = valueFromX(event.position.x);
-    if (v != value_) {
-        value_ = v;
-        if (onChange)
-            onChange(value_);
-    }
-    redraw();
+    const bool isReset = centered_ && event.repeatClickCount() >= 2;
+    change(isReset ? (min_ + max_) * 0.5f : valueFromX(event.position.x));
+    if (isReset)
+        mouseUp(event); // The end of the click would move it again
 }
 
 void RangeSlider::mouseDrag(const visage::MouseEvent& event)
@@ -394,13 +418,7 @@ void RangeSlider::mouseDrag(const visage::MouseEvent& event)
     if (!dragging_)
         return;
 
-    const float v = valueFromX(event.position.x);
-    if (v != value_) {
-        value_ = v;
-        if (onChange)
-            onChange(value_);
-    }
-    redraw();
+    change(valueFromX(event.position.x));
 }
 
 void RangeSlider::mouseUp(const visage::MouseEvent&)

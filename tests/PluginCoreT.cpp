@@ -2,8 +2,10 @@
 #include "Core.h"
 #include "GmDrumNames.h"
 #include <catch2/catch_test_macros.hpp>
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <thread>
@@ -299,6 +301,104 @@ TEST_CASE("Direct actions, accent fallback, and hit queue work", "[plugin][core]
     core.triggerAction(Action::AllOff);
     core.process(256);
     REQUIRE(core.playbackState().status == Status::Stopped);
+}
+
+TEST_CASE("The feel changes what plays", "[plugin][core]")
+{
+    const auto notesWith = [](float busyness, float intensity, float tightness) {
+        MockHost host;
+        Core core(host);
+        host.core = &core;
+        core.setSampleRate(48000.0);
+        REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
+        core.setParam(ParamId::Busyness, busyness);
+        core.setParam(ParamId::Intensity, intensity);
+        core.setParam(ParamId::Tightness, tightness);
+        REQUIRE(core.paramValue(ParamId::Busyness) == busyness);
+        core.triggerAction(Action::StartWithoutIntro);
+        for (int i = 0; i < 400; ++i)
+            core.process(480);
+
+        std::vector<RecordedNote> hits;
+        for (const auto& note : host.notes) {
+            if (note.velocity > 0.0f)
+                hits.push_back(note);
+        }
+        return hits;
+    };
+    const auto total = [](const std::vector<RecordedNote>& hits) {
+        float sum = 0.0f;
+        for (const auto& hit : hits)
+            sum += hit.velocity;
+
+        return sum;
+    };
+    const auto isSame = [](const RecordedNote& a, const RecordedNote& b) {
+        return a.delay == b.delay && a.note == b.note && a.velocity == b.velocity;
+    };
+
+    const auto normal = notesWith(0.0f, 0.0f, 0.0f);
+    REQUIRE(notesWith(1.0f, 0.0f, 0.0f).size() > normal.size());
+    REQUIRE(notesWith(-1.0f, 0.0f, 0.0f).size() < normal.size());
+
+    const auto soft = notesWith(0.0f, -1.0f, 0.0f);
+    REQUIRE(soft.size() == normal.size());
+    REQUIRE(total(soft) < total(normal));
+    REQUIRE(total(notesWith(0.0f, 1.0f, 0.0f)) > total(normal));
+
+    // The default is a bit loose, and the written timing is a bit tighter
+    REQUIRE(std::abs(feelOf(0.0f, 0.0f, 0.2f).tightness) < 1e-6f); // Some processors round it differently
+    REQUIRE(feelOf(0.0f, 0.0f, 1.0f).tightness == 1.0f);
+    REQUIRE(feelOf(0.0f, 0.0f, -1.0f).tightness == -1.0f);
+    const auto exact = notesWith(0.0f, 0.0f, 0.2f);
+    REQUIRE(!std::equal(exact.begin(), exact.end(), normal.begin(), normal.end(), isSame));
+
+    const auto loose = notesWith(0.0f, 0.0f, -1.0f);
+    REQUIRE(loose.size() > normal.size() / 2);
+    REQUIRE(!std::equal(loose.begin(), loose.end(), normal.begin(), normal.end(), isSame));
+}
+
+TEST_CASE("The accent follows the intensity", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
+    const auto accentWith = [&](float intensity) {
+        core.setParam(ParamId::Intensity, intensity);
+        host.notes.clear();
+        core.setParam(ParamId::AccentSwitch, 1.0f);
+        core.setParam(ParamId::AccentSwitch, 0.0f);
+        REQUIRE(host.notes.size() == 2);
+        HitEvent hit;
+        REQUIRE(core.drainHits(&hit, 1) == 1);
+        REQUIRE(hit.velocity == host.notes[0].velocity);
+        return hit.velocity;
+    };
+    const float written = accentWith(0.0f);
+    REQUIRE(accentWith(-1.0f) < written);
+    REQUIRE(accentWith(1.0f) > written);
+}
+
+TEST_CASE("The beat tells the hits of its loops, and the position in them", "[plugin][core]")
+{
+    MockHost host;
+    Core core(host);
+    host.core = &core;
+    core.setSampleRate(48000.0);
+    REQUIRE(host.loadAndApply(core, BeatOrigin::Bundled, kDefaultBeatId));
+    const auto info = core.beatInfo();
+    REQUIRE(info->loops.size() == info->parts.size());
+    REQUIRE(!info->loops[0].empty());
+    REQUIRE(info->loops[0].totalBars > 1);
+    for (const auto& note : info->loops[0])
+        REQUIRE(info->usedNotes[note.number]);
+
+    core.setParam(ParamId::Tempo, 120.0f);
+    core.triggerAction(Action::StartWithoutIntro);
+    core.process(48000 * 5 / 2); // 5 beats
+    REQUIRE(std::abs(core.playbackState().barPosition - 1.0f) < 0.01f);
+    REQUIRE(std::abs(core.playbackState().sequencePosition - 5.0f) < 0.01f);
 }
 
 TEST_CASE("Transport sync starts and stops playback and tracks tempo", "[plugin][core]")

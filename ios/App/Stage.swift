@@ -9,6 +9,7 @@ struct Stage: View {
     let session: Session
     @Environment(\.scenePhase) private var scene
     @State private var panel: Panel?
+    @State private var feelOpen = false
     @FocusState private var keyboard: Bool
     @State private var keys: Set<KeyEquivalent> = []
 
@@ -20,13 +21,21 @@ struct Stage: View {
             let inset: CGFloat = sidebar ? 24 : 16
             let available = proxy.size.width - 2 * inset
             let width = landscape ? max(288, (available - 20) * 0.55) : available
+            // Without enough height for both, the sliders share the place of the dial
+            let small = landscape || (layout == .compact && proxy.size.height < 640)
+            // And of the header
+            let covers = small && !landscape && feelOpen
             let pads = PadLayout(width: width, layout: layout, hasBreak: session.hasBreak)
             VStack(spacing: sidebar ? 16 : 10) {
                 header(sidebar: sidebar, narrow: proxy.size.width < 380)
+                    .frame(height: small ? 44 : nil)
+                    .opacity(covers ? 0 : 1)
+                    .disabled(covers)
+                    .accessibilityHidden(covers)
                 switch layout {
                 case .shortLandscape:
                     HStack(spacing: 20) {
-                        Dial(session: session)
+                        sharedDial
                         VStack(spacing: 10) {
                             controls(narrow: width < 328)
                             Switches(session: session, pads: pads, height: 0)
@@ -36,14 +45,14 @@ struct Stage: View {
                 case .sidebar, .wide:
                     HStack(alignment: .bottom, spacing: pads.gap) {
                         if layout == .wide {
-                            controls(large: true, narrow: pads.sidebar < 278, stacked: true)
+                            controls(large: true, narrow: pads.sidebar < 278, stacked: true, feel: .stacked)
                                 .frame(width: pads.sidebar)
                             Dial(session: session)
                                 .overlay(alignment: .bottomTrailing) { StopButton(session: session) }
                         } else {
                             VStack(spacing: 16) {
                                 Dial(session: session)
-                                controls(large: true)
+                                controls(large: true, feel: .rows)
                             }
                             .frame(width: pads.main)
                         }
@@ -56,8 +65,12 @@ struct Stage: View {
                     }
                     Switches(session: session, pads: pads, height: proxy.size.height < 720 ? 88 : 110)
                 case .compact:
-                    Dial(session: session)
-                    controls(narrow: width < 328)
+                    if small {
+                        sharedDial.padding(.top, covers ? -54 : 0)
+                    } else {
+                        Dial(session: session)
+                    }
+                    controls(narrow: width < 328, feel: small ? nil : .rows)
                     Switches(session: session, pads: pads, height: proxy.size.height < 720 ? 110 : 128)
                 }
             }
@@ -101,6 +114,16 @@ struct Stage: View {
             if ProcessInfo.processInfo.arguments.contains("showAudioMIDI") {
                 panel = .connections
             }
+            if ProcessInfo.processInfo.arguments.contains("showMIDISliders") {
+                session.pedalMap.assign(.busyness, input: PedalInput(controller: true, number: 1, channel: 0))
+                session.pedalMap.assign(.intensity, input: PedalInput(controller: true, number: 11, channel: 0))
+                session.pedalMap.setRange(.intensity, SliderRange(from: -20, to: 60))
+                panel = .connections
+            }
+            if ProcessInfo.processInfo.arguments.contains("showFeel") {
+                feelOpen = true
+                session.feel = Feel(busyness: 0.7, intensity: 0.4, tightness: -0.6)
+            }
             #endif
             keyboard = panel == nil
         }
@@ -128,19 +151,23 @@ struct Stage: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
-    private func controls(large: Bool = false, narrow: Bool = false, stacked: Bool = false) -> some View {
+    private var sharedDial: some View {
+        VStack(spacing: 4) {
+            Dial(session: session, statusBeside: feelOpen)
+            if feelOpen { FeelSliders(session: session, arrangement: .panel) }
+        }
+    }
+
+    // The large screens always show the sliders. In the others, they only take room from the
+    // dial, so that the buttons stay in place.
+    private func controls(large: Bool = false, narrow: Bool = false, stacked: Bool = false,
+                          feel: FeelLayout? = nil) -> some View {
         VStack(alignment: .leading, spacing: large ? 14 : 6) {
-            if stacked {
-                BeatTitle(session: session, large: large)
-                Tempo(session: session, large: large, narrow: narrow, separateStop: true)
-                PartList(session: session, large: large, vertical: true)
-            } else {
-                VStack(alignment: .leading, spacing: large ? 10 : 6) {
-                    BeatTitle(session: session, large: large)
-                    PartList(session: session, large: large, vertical: false)
-                }
-                Tempo(session: session, large: large, narrow: narrow)
-            }
+            if let feel, feelOpen, !large { FeelSliders(session: session, arrangement: feel) }
+            BeatTitle(session: session, large: large, feelOpen: $feelOpen)
+            if let feel, large { FeelSliders(session: session, arrangement: feel) }
+            Tempo(session: session, large: large, narrow: narrow, separateStop: stacked)
+            PartList(session: session, large: large, vertical: stacked)
         }
     }
 
@@ -149,7 +176,7 @@ struct Stage: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("batteur").font(.instrument(sidebar ? 24 : 18, strong: true)).foregroundStyle(Color.ink)
                 if sidebar {
-                    Text("A drummer that follows your foot.")
+                    Text("A drummer that follows your lead.")
                 }
             }
             .font(.instrument(15)).foregroundStyle(Color.soft)
@@ -174,27 +201,46 @@ struct Stage: View {
 private struct BeatTitle: View {
     let session: Session
     let large: Bool
+    @Binding var feelOpen: Bool
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(session.title).font(.instrument(large ? 28 : 20, strong: true))
-                .lineLimit(2).minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .contextMenu {
-                    if session.state == 0 {
-                        Button("Skip intro") { session.press(14) }
-                    } else {
-                        if session.parts.count > 1 { Button("Next part") { session.press(17) } }
-                        Button("Ending") { session.press(19) }
+        VStack(alignment: .leading, spacing: 0) {
+            if large { next } // The title stays in place below it
+            HStack(spacing: 4) {
+                Text(session.title).font(.instrument(large ? 28 : 20, strong: true))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        if session.state == 0 {
+                            Button("Skip intro") { session.press(14) }
+                        } else {
+                            if session.parts.count > 1 { Button("Next part") { session.press(17) } }
+                            Button("Ending") { session.press(19) }
+                        }
                     }
-                }
-            if !session.pending.isEmpty {
-                Button { session.select(session.id) } label: {
-                    Text("Next: \(session.pendingTitle)").foregroundStyle(Color.gold)
-                        .font(.instrument(16, strong: true)).lineLimit(2)
-                }.accessibilityHint("Cancel the queued beat")
+                if !large { FeelButton(session: session, open: $feelOpen) }
+                Spacer(minLength: 0)
+                if !large { next }
+                // Keeps its place while hidden, so that the title doesn't move.
+                Button("Reset") { session.feel = Feel() }
+                    .font(.instrument(16)).foregroundStyle(Color.soft).underline()
+                    .fixedSize().frame(minHeight: 44).contentShape(Rectangle())
+                    .accessibilityHint("Back to the default feel")
+                    .opacity(session.feel.isDefault ? 0 : 1)
+                    .disabled(session.feel.isDefault)
+                    .accessibilityHidden(session.feel.isDefault)
             }
+            .padding(.vertical, -6) // The buttons are taller than the title
+        }
+    }
+
+    @ViewBuilder private var next: some View {
+        if !session.pending.isEmpty {
+            Button { session.select(session.id) } label: {
+                Text("Next: \(session.pendingTitle)").foregroundStyle(Color.gold)
+                    .font(.instrument(16, strong: true)).lineLimit(large ? 2 : 1)
+                    .minimumScaleFactor(0.8)
+            }.accessibilityHint("Cancel the queued beat")
         }
     }
 }

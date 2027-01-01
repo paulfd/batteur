@@ -1,11 +1,23 @@
 #include "MidiMapper.h"
+#include <algorithm>
+#include <cmath>
 
 namespace batteur::standalone {
 
 namespace {
 
-    constexpr const char* kControlKeys[4] = { "main", "accent", "break", "tap" };
+    constexpr const char* kControlKeys[MidiMapper::kNumControls] = { "main", "accent", "break", "tap", "busyness", "intensity", "tightness" };
+    constexpr float kMaxValue = 127.0f;
+    constexpr uint8_t kChannelMode = 120; // The controllers from there on are commands, such as "all notes off"
     constexpr const char* kNoteNames[12] = { "C", "C\u266f", "D", "D\u266f", "E", "F", "F\u266f", "G", "G\u266f", "A", "A\u266f", "B" };
+
+    float positionOf(const MidiMapper::Mapping& mapping, uint8_t value) noexcept
+    {
+        const float range = static_cast<float>(mapping.to - mapping.from) / 100.0f;
+        const float position = static_cast<float>(mapping.from) / 100.0f + range * static_cast<float>(value) / kMaxValue;
+        // No value is right in the middle of 0 and 127, so the closest ones stand for it
+        return std::abs(position) < std::abs(range) / kMaxValue ? 0.0f : position;
+    }
 
 } // namespace
 
@@ -50,7 +62,7 @@ void MidiMapper::setMapping(Control control, std::optional<Mapping> mapping) noe
     if (idx >= mappings_.size())
         return;
 
-    // A message only acts on one switch (conflict stealing, matching web/site/midi.js).
+    // A message only acts on one control (conflict stealing, matching web/site/midi.js).
     if (mapping) {
         for (size_t i = 0; i < mappings_.size(); ++i) {
             auto& cur = mappings_[i];
@@ -69,13 +81,23 @@ void MidiMapper::clearMapping(Control control) noexcept
     setMapping(control, std::nullopt);
 }
 
+void MidiMapper::setRange(Control control, int from, int to) noexcept
+{
+    const auto idx = static_cast<size_t>(control);
+    if (idx >= mappings_.size() || !mappings_[idx])
+        return;
+
+    mappings_[idx]->from = std::clamp(from, -100, 100);
+    mappings_[idx]->to = std::clamp(to, -100, 100);
+}
+
 std::string MidiMapper::lastMessage() const
 {
     return lastIncoming_ ? describe(lastIncoming_) : std::string();
 }
 
 MidiMapper::HandleResult MidiMapper::handleMessage(
-    const uint8_t data[3], std::array<Trigger, 4>& outTriggers, size_t& outCount) noexcept
+    const uint8_t data[3], Triggers& outTriggers, size_t& outCount) noexcept
 {
     outCount = 0;
     const uint8_t kind = static_cast<uint8_t>(data[0] & 0xf0);
@@ -89,6 +111,9 @@ MidiMapper::HandleResult MidiMapper::handleMessage(
         type = Type::Note;
         pressed = (kind == 0x90 && value > 0);
     } else if (kind == 0xb0) {
+        if (number >= kChannelMode)
+            return {};
+
         type = Type::CC;
         pressed = (value >= 64);
     } else {
@@ -96,21 +121,31 @@ MidiMapper::HandleResult MidiMapper::handleMessage(
     }
 
     ++activityCount_;
-    if (pressed) {
-        const Mapping incoming { type, number, channel };
+    Mapping incoming { type, number, channel };
+    if (pressed || type == Type::CC)
         lastIncoming_ = incoming;
-        if (learning_) {
+
+    bool learned = false;
+    if (learning_ && isSlider(*learning_)) {
+        if (type == Type::CC) {
+            if (const auto& current = mappings_[static_cast<size_t>(*learning_)]) {
+                incoming.from = current->from;
+                incoming.to = current->to;
+            }
             setMapping(*learning_, incoming);
-            return { true, true };
+            learned = true;
         }
+    } else if (learning_ && pressed) {
+        setMapping(*learning_, incoming);
+        return { true, true };
     }
 
     for (size_t i = 0; i < mappings_.size(); ++i) {
         const auto& m = mappings_[i];
         if (m && m->type == type && m->number == number && (m->channel < 0 || m->channel == channel))
-            outTriggers[outCount++] = { static_cast<Control>(i), pressed };
+            outTriggers[outCount++] = { static_cast<Control>(i), pressed, positionOf(*m, value) };
     }
-    return { outCount > 0, false };
+    return { outCount > 0, learned };
 }
 
 nlohmann::json MidiMapper::toJson() const
@@ -125,6 +160,10 @@ nlohmann::json MidiMapper::toJson() const
                 { "number", mappings_[i]->number },
                 { "channel", mappings_[i]->channel >= 0 ? nlohmann::json(mappings_[i]->channel) : nlohmann::json(nullptr) },
             };
+            if (isSlider(static_cast<Control>(i))) {
+                obj[kControlKeys[i]]["from"] = mappings_[i]->from;
+                obj[kControlKeys[i]]["to"] = mappings_[i]->to;
+            }
         }
     }
     return obj;
@@ -173,6 +212,12 @@ void MidiMapper::fromJson(const nlohmann::json& json)
         } else {
             m.channel = -1;
         }
+        const auto percentage = [&](const char* key, int fallback) {
+            const auto found = it->find(key);
+            return found != it->end() && found->is_number_integer() ? std::clamp(found->get<int>(), -100, 100) : fallback;
+        };
+        m.from = percentage("from", m.from);
+        m.to = percentage("to", m.to);
         mappings_[i] = m;
     }
 }

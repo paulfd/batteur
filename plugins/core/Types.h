@@ -1,5 +1,6 @@
 #pragma once
 
+#include "VariedBeat.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -117,12 +118,6 @@ struct PartInfo {
     float accentVelocity = kDefaultAccentVelocity;
 };
 
-struct PreviewHit {
-    uint8_t note = 0;
-    float velocity = 0.0f;
-    float position = 0.0f; // in beats within the first bar of part 0
-};
-
 struct BeatInfo {
     std::string name;
     std::string group;
@@ -139,7 +134,7 @@ struct BeatInfo {
     bool hasEnding = false;
     bool hasBreak = false;
     std::vector<PartInfo> parts;
-    std::vector<PreviewHit> preview;
+    std::vector<VariedSequence> loops; // The main loop of each part
     std::array<bool, 128> usedNotes {};
 };
 
@@ -179,6 +174,7 @@ struct PlaybackState {
     int partIndex = 0;
     int fillIndex = 0;
     float barPosition = 0.0f;
+    float sequencePosition = 0.0f; // In beats, as barPosition, but from the start of the loop or fill
     float effectiveTempo = kDefaultTempo;
     bool tempoCustomized = false;
     bool mainHeld = false;
@@ -256,10 +252,23 @@ enum class ParamId {
     MidiTriggers,
     MidiPassthrough,
     OutputChannel,
+    Busyness, // The feel, from -1 to 1, see feelOf()
+    Intensity,
+    Tightness,
     kCount
 };
 
 constexpr size_t kParamCount = static_cast<size_t>(ParamId::kCount);
+
+/// How loose the drummer is at 0, as no drummer is as regular as the written beats
+constexpr float kNaturalLooseness = 0.25f;
+
+/// What the player gets from the parameters. Its tightness is at 0 for the written timing.
+inline Settings feelOf(float busyness, float intensity, float tightness) noexcept
+{
+    const float range = tightness < 0.0f ? 1.0f - kNaturalLooseness : 1.0f + kNaturalLooseness;
+    return { busyness, intensity, tightness * range - kNaturalLooseness };
+}
 
 enum class Action : uint8_t {
     Start = 1,

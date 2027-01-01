@@ -80,6 +80,16 @@ const setBpm = async (page, bpm) => {
   await page.locator('#bpm').press('Enter');
 };
 const faster = (page) => setBpm(page, 240);
+// What the audio thread says that it played, in window.played
+const recordHits = (page) => page.addInitScript(() => {
+  window.played = [];
+  window.AudioWorkletNode = class extends AudioWorkletNode {
+    constructor(...args) {
+      super(...args);
+      this.port.addEventListener('message', ({ data }) => window.played.push(...(data.state?.hits ?? [])));
+    }
+  };
+});
 const openMidi = (page) => page.locator('#connect').click();
 
 test('follows the gestures on the main switch', () => open(async (page) => {
@@ -206,6 +216,263 @@ test('plays a fill when the beat has no other part', () => open(async (page) => 
   });
 }));
 
+test('changes the feel of the beat', () => open(async (page) => {
+  const feel = () => page.evaluate(() => window.feels.at(-1));
+  const reset = page.locator('#reset-feel');
+  const drag = async (id, ratio) => {
+    const { x, y, width, height } = await page.locator(`#${id}`).boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width * ratio, y + height / 2, { steps: 5 });
+    await page.mouse.up();
+  };
+  await reset.waitFor({ state: 'hidden' });
+  await page.locator('#open-feel').waitFor({ state: 'hidden' }); // There is room for the sliders
+  await drag('busyness', 1); // Before the audio starts
+  await page.locator('.feel .active', { hasText: 'Busier' }).waitFor();
+  await page.locator('#main').click();
+  await status(page, 'Intro');
+  assert.deepEqual(await feel(), [1, 0, -0.25], 'a bit loose by default');
+  await drag('tightness', 0);
+  assert.deepEqual(await feel(), [1, 0, -1]);
+  await drag('tightness', 0.51); // The middle is easy to find
+  assert.deepEqual(await feel(), [1, 0, -0.25]);
+  await drag('tightness', 0.9);
+  await page.locator('#tightness').dblclick({ position: { x: 20, y: 10 } });
+  assert.deepEqual(await feel(), [1, 0, -0.25]);
+  await page.locator('#intensity').focus();
+  await page.keyboard.press('ArrowUp');
+  assert.deepEqual(await feel(), [1, 0.01, -0.25]);
+  assert.equal(await page.locator('#intensity').getAttribute('aria-valuetext'), 'Harder, 1%');
+  await page.keyboard.press('0');
+  assert.deepEqual(await feel(), [1, 0, -0.25]);
+  const sent = await page.evaluate(() => window.feels.length);
+  await reset.click();
+  assert.deepEqual(await feel(), [0, 0, -0.25]);
+  assert.equal(await page.evaluate(() => window.feels.length), sent + 1);
+  await reset.waitFor({ state: 'hidden' });
+}, {}, (page) => page.addInitScript(() => {
+  window.feels = [];
+  const { postMessage } = MessagePort.prototype;
+  MessagePort.prototype.postMessage = function (message, ...rest) {
+    if (message.method === 'setFeel')
+      window.feels.push(message.args);
+
+    return postMessage.call(this, message, ...rest);
+  };
+})));
+
+test('opens the sliders on a small screen', () => open(async (page) => {
+  const sliders = page.locator('#feel');
+  const reset = page.locator('#reset-feel');
+  await sliders.waitFor({ state: 'hidden' });
+  const title = await page.locator('#beat-name').boundingBox();
+  await page.getByRole('button', { name: 'Feel', exact: true }).click();
+  await sliders.waitFor();
+  assert.deepEqual(await page.locator('#beat-name').boundingBox(), title, 'the title stays in place');
+  await reset.waitFor({ state: 'hidden' });
+  await page.locator('#busyness').press('End');
+  await page.getByRole('button', { name: 'Feel, changed' }).click();
+  await sliders.waitFor({ state: 'hidden' });
+  await reset.click(); // Without opening them again
+  await page.getByRole('button', { name: 'Feel', exact: true }).waitFor();
+}, { viewport: { width: 390, height: 844 } }));
+
+test('keeps the performance controls in place on phones', async () => {
+  for (const [width, height] of [[844, 390], [568, 320], [320, 568], [375, 667], [390, 844]]) {
+    await open(async (page) => {
+      const places = async () => {
+        const boxes = {};
+        for (const id of ['main', 'accent', 'stop', 'tap', 'open-feel'])
+          boxes[id] = await page.locator(`#${id}`).boundingBox();
+        return boxes;
+      };
+      const isSame = async (after) => assert.deepEqual(await places(), expected, `${after} at ${width} x ${height}`);
+      await setBpm(page, 240);
+      const expected = await places();
+      await page.locator('#main').tap();
+      await status(page, 'Playing');
+      await isSame('once it plays');
+      await page.locator('#open-feel').tap();
+      await isSame('with the sliders');
+      for (const id of ['busyness', 'intensity', 'tightness']) {
+        const { width: length, height: thickness } = await page.locator(`#${id}`).boundingBox();
+        assert.ok(length >= 200 && thickness >= 44, `${length} x ${thickness}`);
+      }
+      await page.locator('#busyness').press('End');
+      await isSame('with "Reset"');
+      await page.locator('#reset-feel').tap();
+      await isSame('after a reset');
+      await page.keyboard.down('Space');
+      await page.locator('#parts .coming').waitFor();
+      await page.locator('#main-label', { hasText: 'Release for' }).waitFor();
+      await isSame('while picking a part');
+      await page.keyboard.up('Space');
+      await page.locator('#parts li:nth-child(2)[aria-current]').waitFor();
+      await isSame('in the next part');
+      await page.locator('#stop').tap();
+      await status(page, 'Ready');
+      await isSame('once stopped');
+    }, { viewport: { width, height }, hasTouch: true, isMobile: true });
+  }
+});
+
+test('explains the dial while a slider moves', () => open(async (page) => {
+  const hint = page.locator('#dial-hint');
+  const drag = async (id, ratio) => {
+    const { x, y, width, height } = await page.locator(`#${id}`).boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + ratio * width, y + height / 2, { steps: 3 });
+  };
+  const isBack = async () => {
+    await page.mouse.up();
+    await hint.waitFor({ state: 'hidden' });
+    assert.ok(await page.locator('#status').isVisible());
+    await page.locator('#reset-feel').click();
+  };
+  for (const [id, ratio, text] of [
+    ['busyness', 0.8, 'Hollow hits will be added'],
+    ['busyness', 0.2, 'Faint hits will drop out'],
+    ['tightness', 0.2, 'Arcs show timing variation'],
+  ]) {
+    await drag(id, ratio);
+    assert.equal(await hint.textContent(), text);
+    await page.locator('#status').waitFor({ state: 'hidden' });
+    await isBack();
+  }
+
+  // With the keyboard, it stays for a while
+  await page.locator('#busyness').press('ArrowRight');
+  await hint.waitFor();
+  await hint.waitFor({ state: 'hidden' });
+  await page.locator('#reset-feel').click();
+
+  // What the drummer is about to do comes first
+  await page.locator('#main').click();
+  await status(page, 'Playing');
+  await drag('busyness', 0.8);
+  await hint.waitFor();
+  await page.keyboard.press('Space');
+  await status(page, 'Fill');
+  await hint.waitFor({ state: 'hidden' });
+  await isBack();
+}));
+
+test('plays the hits that the sliders ask for', () => open(async (page) => {
+  const { loops: [{ hits }] } = JSON.parse(await read('beats/index.json')).find(({ name }) => name === 'Motown Soul');
+  // To a twelfth of a beat, as the same hit is a bit off from one bar to the other
+  const name = ({ note, position }) => `${note} at ${Math.round(position * 12) % 48}/12`;
+  // Where each hit of the first part is in the bar, up to some busyness
+  const expected = (busyness) => [...new Set(hits
+    .filter((hit) => hit[3] <= busyness && (hit[4] ?? Infinity) >= 240)
+    .map(([position, note]) => name({ note, position: position % 4 })))].sort();
+  // What the audio thread says that it played, on the closest of these places
+  const played = async () => {
+    await page.waitForTimeout(300); // The next hits have the new positions of the sliders
+    await page.evaluate(() => { window.played = []; });
+    await page.waitForTimeout(2500); // The loop lasts two bars, of a second each at 240 bpm
+    const heard = await page.evaluate(() => window.played);
+    const places = hits.map(([position, note]) => ({ note, position: position % 4 }));
+    const distance = (a, b) => Math.min(Math.abs(a.position - b.position), 4 - Math.abs(a.position - b.position));
+    const names = heard.map((hit) => {
+      const [closest] = places.filter(({ note }) => note === hit.note).sort((a, b) => distance(a, hit) - distance(b, hit));
+      assert.ok(closest && distance(closest, hit) < 0.06, `${name(hit)} is not in the beat`);
+      return name(closest);
+    });
+    const mean = heard.reduce((sum, { velocity }) => sum + velocity, 0) / heard.length;
+    return { names: [...new Set(names)].sort(), mean };
+  };
+  const slide = (id, key) => page.locator(`#${id}`).press(key);
+
+  await page.getByRole('button', { name: 'Motown Soul' }).click();
+  await page.locator('#beat-name', { hasText: 'Motown Soul' }).waitFor();
+  await page.locator('#main').click();
+  await faster(page);
+  await status(page, 'Playing');
+  const written = await played();
+  assert.deepEqual(written.names, expected(0));
+  await slide('busyness', 'Home');
+  assert.deepEqual((await played()).names, expected(-1));
+  await slide('busyness', 'End');
+  assert.deepEqual((await played()).names, expected(1));
+  await page.locator('#reset-feel').click();
+  await slide('intensity', 'Home');
+  const soft = await played();
+  assert.deepEqual(soft.names, expected(0));
+  assert.ok(soft.mean < 0.8 * written.mean);
+  await slide('intensity', 'End');
+  assert.ok((await played()).mean > 1.05 * written.mean);
+}, {}, recordHits));
+
+test('plays a softer accent when the beat is softer', () => open(async (page) => {
+  const accent = async () => {
+    await page.evaluate(() => { window.played = []; });
+    await page.locator('#accent').click();
+    await page.waitForFunction(() => window.played.length > 0);
+    return page.evaluate(() => window.played[0].velocity);
+  };
+  const written = await accent();
+  await page.locator('#intensity').press('Home');
+  await page.waitForTimeout(200);
+  assert.ok(await accent() < 0.7 * written);
+}, {}, recordHits));
+
+test('shows on the dial what the feel changes', () => open(async (page) => {
+  // The pixels of the kicks, in red, or of the hats, in blue
+  const area = (color, id, setting) => page.evaluate(async ([channel, name, value]) => {
+    const input = document.getElementById(name);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
+    const canvas = document.getElementById('dial');
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4)
+      count += data[i + channel] > data[i + 2 - channel] + 65; // Not the ones that leave
+    return count;
+  }, [color, id, setting]);
+  const [RED, BLUE] = [0, 2];
+  const compare = async (leaving) => {
+    const [soft, written, hard] = [await area(RED, 'intensity', -1), await area(RED, 'intensity', 0), await area(RED, 'intensity', 1)];
+    assert.ok(soft < 0.8 * written && hard > 1.1 * written, `${soft}, ${written}, ${hard}`);
+    await area(RED, 'intensity', 0);
+    const [simple, middle, busy] = [await area(BLUE, 'busyness', -1), await area(BLUE, 'busyness', 0), await area(BLUE, 'busyness', 1)];
+    assert.ok(simple < leaving * middle && busy > 1.1 * middle, `${simple}, ${middle}, ${busy}`);
+    await area(BLUE, 'busyness', 0);
+  };
+  await compare(0.9);
+
+  // The hits that the busyness adds to the second bar show too
+  const { loops: [{ hits }] } = JSON.parse(await read('beats/index.json')).find(({ name }) => name === 'Rock');
+  const inSecondBar = Math.min(...hits.filter(([position, , , busyness]) => position >= 4 && busyness > 0).map((hit) => hit[3]));
+  const drawingAt = async (value, id = 'busyness') => {
+    await area(BLUE, id, value);
+    return page.evaluate(() => document.getElementById('dial').toDataURL());
+  };
+  const before = Math.floor(inSecondBar * 100) / 100;
+  assert.notEqual(await drawingAt(before), await drawingAt(before + 0.01));
+  await area(BLUE, 'busyness', 0);
+
+  // How far the hits can move in a loose beat
+  const loose = await drawingAt(-1, 'tightness');
+  assert.notEqual(await drawingAt(-0.5, 'tightness'), loose);
+  assert.notEqual(await drawingAt(0, 'tightness'), loose);
+
+  // Some of the added hits are too fast for a drummer at a higher tempo
+  const slow = await area(BLUE, 'busyness', 1);
+  await setBpm(page, 240);
+  assert.ok(await area(BLUE, 'busyness', 1) < 0.9 * slow);
+  await setBpm(page, 120);
+  await area(BLUE, 'busyness', 0);
+
+  await page.locator('#main').click();
+  await status(page, 'Playing');
+  await page.waitForTimeout(1500);
+  // Right away, before the hand comes back. The hits that leave are among faint ones then.
+  await compare(1.1);
+}));
+
 test('keeps the screen on while it plays', () => open(async (page) => {
   await page.evaluate(() => {
     window.locks = 0;
@@ -246,6 +513,9 @@ test('fits on a phone, with the beats and the sound in panels', () => open(async
     await page.setViewportSize(viewport);
     assert.ok(await fits(), JSON.stringify(viewport));
     assert.ok((await page.locator('#dial').boundingBox()).width > 150);
+    await page.locator('#open-feel').tap();
+    assert.ok(await fits(), `${JSON.stringify(viewport)} with the feel`);
+    await page.locator('#open-feel').tap();
   }
   await page.getByRole('button', { name: 'Beats' }).tap();
   await page.getByRole('button', { name: 'Bossa Nova' }).tap();
@@ -265,6 +535,7 @@ test('fits on a phone, with the beats and the sound in panels', () => open(async
   assert.ok(tapBox.x >= tempoBox.x + tempoBox.width - 1, 'tap next to tempo');
   assert.ok(stopBox.x > tapBox.x + tapBox.width, 'stop flushed right');
   assert.ok(Math.abs(stopBox.y - tapBox.y) < 12, 'stop aligned with tempo row');
+  assert.ok((await page.locator('#parts').boundingBox()).y > tapBox.y + tapBox.height, 'parts next to the main switch');
   assert.ok(await fits(), 'fits while playing with stop visible');
 }, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } }));
 
@@ -524,6 +795,31 @@ test('plays an inline beat and keeps it available when switching beats', () => o
   assert.equal(new URL(page.url()).searchParams.get('beat'), query.get('beat'));
 }));
 
+test('shows the changes of a shared beat on the dial, as for the bundled ones', async () => {
+  const text = await read('beats/Rock.json');
+  await open(async (page) => {
+    const { shared, bundled } = await page.evaluate(async (description) => {
+      const { Engine } = await import('./engine.js');
+      const index = await (await fetch('beats/index.json')).json();
+      return {
+        shared: await new Engine({ onstate() {}, onfail() {} }).describeLoops(description),
+        bundled: index.find(({ file }) => file === 'Rock.json').loops,
+      };
+    }, text);
+    assert.ok(bundled[0].hits.length > 8);
+    assert.deepEqual(shared, bundled);
+
+    await page.goto(`${server.url}/?${new URLSearchParams({ beat: text })}`);
+    await status(page, 'Ready');
+    await page.waitForTimeout(300);
+    const drawing = () => page.locator('#dial').evaluate((canvas) => canvas.toDataURL());
+    const before = await drawing();
+    await page.locator('#busyness').press('End');
+    await page.waitForTimeout(300);
+    assert.notEqual(await drawing(), before);
+  });
+});
+
 test('copies the current beat and tempo into a playable link', () => open(async (page) => {
   await page.evaluate(() => {
     navigator.clipboard.writeText = async (text) => { window.copied = text; };
@@ -765,6 +1061,56 @@ test('learns the MIDI messages, and remembers them', () => open(async (page) => 
   assert.match(await page.locator('#mappings tr').nth(1).textContent(), /Note C2, channel 10/);
   // The permission is still there, so it connects by itself
   await page.locator('#connect', { hasText: 'Test pedal' }).waitFor();
+}));
+
+test('moves the sliders with MIDI, over the chosen range', () => open(async (page) => {
+  const send = (...data) => page.evaluate((bytes) => window.sendMidi(...bytes), data);
+  const slider = (id) => page.locator(`#${id}`).evaluate((input) => input.valueAsNumber);
+  await openMidi(page);
+  const row = page.locator('#mappings tr', { hasText: 'Softer to harder' });
+  assert.equal(await row.locator('select').count(), 0);
+
+  await page.getByRole('button', { name: 'Learn: Softer to harder' }).click();
+  await send(0x90, 60, 100); // Only a controller can move it
+  await send(0xb0, 123, 0); // All notes off
+  await row.getByText('Move your pedal').waitFor();
+  await send(0xb2, 11, 0); // Any value will do
+  await row.getByText('CC 11, channel 3').waitFor();
+  assert.equal(await slider('intensity'), -1);
+
+  await row.getByLabel('from').selectOption('-20');
+  await row.getByLabel(', to').selectOption('60');
+  for (const [value, expected] of [[0, -0.2], [127, 0.6], [64, 0.2], [32, 0]]) {
+    await send(0xb2, 11, value);
+    assert.equal(await slider('intensity'), expected);
+  }
+  await send(0xb0, 11, 127); // Another channel
+  assert.equal(await slider('intensity'), 0);
+
+  // The ends can be the other way around
+  await page.getByRole('button', { name: 'Learn: Simpler to busier' }).click();
+  await send(0xb0, 1, 10);
+  const busier = page.locator('#mappings tr', { hasText: 'Simpler to busier' });
+  await busier.getByLabel('from').selectOption('100');
+  await busier.getByLabel(', to').selectOption('0');
+  await page.locator('#midi').getByRole('button', { name: 'Close' }).click();
+  await send(0xb0, 1, 0);
+  assert.equal(await slider('busyness'), 1);
+  await page.locator('#dial-hint', { hasText: 'Hollow hits will be added' }).waitFor();
+  await page.waitForFunction(() => document.getElementById('dial-hint').textContent === '');
+  await send(0xb0, 1, 127);
+  assert.equal(await slider('busyness'), 0);
+
+  // A switch that learns the controller takes it from the slider
+  await openMidi(page);
+  await page.getByRole('button', { name: 'Learn: Accent switch' }).click();
+  await send(0xb0, 1, 127);
+  await busier.getByText('Not set').waitFor();
+
+  await page.reload();
+  await page.locator('#connect', { hasText: 'Test pedal' }).waitFor();
+  await send(0xb2, 11, 127);
+  assert.equal(await slider('intensity'), 0.6);
 }));
 
 test('plays all the kits', () => open(async (page) => {

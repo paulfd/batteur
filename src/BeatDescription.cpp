@@ -56,16 +56,6 @@ std::error_code batteur::make_error_code(batteur::BeatDescriptionError e)
 
 namespace batteur{
   
-double barCount(const Sequence& sequence, double quartersPerBar)
-{
-    if (sequence.empty())
-        return static_cast<double>(sequence.bars);
-
-    // Notes on the very first beat still make up a bar
-    return std::max({ 1.0, static_cast<double>(sequence.bars),
-        std::ceil(sequence.back().timestamp / quartersPerBar) });
-}
-
 void alignSequenceEnd(Sequence& sequence, double numBars, double quartersPerBar)
 {
     const double sequenceBars = barCount(sequence, quartersPerBar);

@@ -1,6 +1,8 @@
 // Draws the bar as a dial. A hand goes around it once per bar, and each hit leaves
 // a mark at its place in the bar, on the ring of its drum.
 
+import { DialModel } from './dial-model.js';
+
 const TURN = 2 * Math.PI;
 
 const INNER = 0.3;
@@ -18,19 +20,16 @@ const RINGS = [
 const NAMES_LEFT = 0.06; // Where the names of the drums start, just after the first beat
 const ringOfNote = new Map(RINGS.flatMap((ring) => ring.notes.map((note) => [note, ring])));
 
+const HOLLOW = 0.006;
+
+const secondsNow = () => performance.now() / 1000;
+
 export class Dial {
   constructor(canvas) {
     this.canvas = canvas;
     this.context = canvas.getContext('2d');
     this.calm = matchMedia('(prefers-reduced-motion: reduce)');
-    this.marks = [];
-    this.preview = [];
-    this.beats = 4;
-    this.divisions = 4;
-    this.barDuration = 2;
-    this.position = 0;
-    this.time = 0;
-    this.playing = false;
+    this.model = new DialModel();
     this.frame = 0;
     this.namesOpacity = 1;
     this.lastDraw = 0;
@@ -57,30 +56,31 @@ export class Dial {
    * Show what a bar of the beat looks like, until it plays.
    *
    * @param {[number, number]} signature
-   * @param {{ note, velocity, position }[]} hits
+   * @param {{ bars: number, hits: number[][] }[]} loops as engine_describe_loops() lists them
    */
-  setBeat([beats, unit], hits) {
-    if (beats !== this.beats)
-      this.marks = []; // They would move
-
-    this.beats = beats;
-    this.divisions = Math.max(1, 16 / unit); // Up to the sixteenths
-    this.preview = hits;
+  setBeat(signature, loops) {
+    this.model.setBeat(signature, loops);
     this.redraw();
   }
 
-  setBarDuration(seconds) {
-    this.barDuration = seconds;
+  /**
+   * Show right away what changes in the hits: their sizes, how far they can move, and the
+   * ones that come or go.
+   *
+   * @param {{ busyness: number, intensity: number, tightness: number }} feel from -1 to 1
+   */
+  setFeel(feel) {
+    this.model.setFeel(feel, secondsNow());
+    this.redraw();
   }
 
-  setState({ position, hits, playing }) {
-    const now = performance.now() / 1000;
-    this.position = position;
-    this.time = now;
-    this.playing = playing;
-    for (const hit of hits)
-      this.marks.push({ ...hit, time: now });
+  setTempo(bpm) {
+    this.model.setTempo(bpm, secondsNow());
+    this.redraw();
+  }
 
+  setState(state) {
+    this.model.setState(state, secondsNow());
     this.redraw();
   }
 
@@ -92,11 +92,11 @@ export class Dial {
   }
 
   draw() {
-    const { context, canvas, colors } = this;
+    const { context, canvas, colors, model } = this;
     if (!colors)
       return;
 
-    const now = performance.now() / 1000;
+    const now = secondsNow();
     const scale = canvas.width / 2;
     context.setTransform(scale, 0, 0, scale, scale, scale);
     context.clearRect(-1, -1, 2, 2);
@@ -113,30 +113,19 @@ export class Dial {
     // The names leave the place to the hits when it plays
     const change = Math.min(0.1, now - this.lastDraw) / 0.4;
     this.lastDraw = now;
-    this.namesOpacity = this.playing ? Math.max(0, this.namesOpacity - change) : Math.min(1, this.namesOpacity + change);
+    this.namesOpacity = model.playing ? Math.max(0, this.namesOpacity - change) : Math.min(1, this.namesOpacity + change);
 
-    const position = this.position + (now - this.time) / this.barDuration * this.beats;
-    const angle = position / this.beats * TURN;
-    if (this.playing)
+    const angle = model.handAt(now) / model.beats * TURN;
+    if (model.playing)
       this.drawTrail(angle);
 
-    // The marks last until the hand comes back
-    this.marks = this.marks.filter(({ time }) => now - time < this.barDuration);
-    if (this.playing || this.marks.length > 0) {
-      for (const mark of this.marks) {
-        const age = (now - mark.time) / this.barDuration;
-        const flash = this.calm.matches ? 0 : Math.max(0, 1 - (now - mark.time) / 0.18);
-        // The last bar stays behind the hand, as a hint of the next one
-        this.drawHit(mark, Math.max(0.35, Math.min(1, 2.2 - 2.4 * age)), flash);
-      }
-    } else {
-      for (const hit of this.preview)
-        this.drawHit(hit, 0.6, 0);
-    }
+    model.prune(now);
+    for (const dot of model.dots(now))
+      this.drawDot(dot);
 
     this.drawNames();
 
-    if (this.playing) {
+    if (model.playing) {
       context.save();
       context.rotate(angle);
       context.fillStyle = colors.text;
@@ -144,7 +133,7 @@ export class Dial {
       context.restore();
     }
 
-    if (this.playing || this.marks.length > 0 || this.namesOpacity < 1)
+    if (model.playing || model.marks.length > 0 || this.namesOpacity < 1)
       this.redraw();
   }
 
@@ -166,24 +155,28 @@ export class Dial {
   }
 
   drawTicks() {
-    const { context, colors } = this;
-    const count = this.beats * this.divisions;
+    const { context, colors, model: { beats, unit } } = this;
+    const divisions = Math.max(1, 16 / unit); // Up to the sixteenths
+    const count = beats * divisions;
     for (let tick = 0; tick < count; tick++) {
-      const onBeat = tick % this.divisions === 0;
+      const onBeat = tick % divisions === 0;
+      const isFirst = tick === 0; // The landmark to play along
       context.save();
       context.rotate(tick / count * TURN);
       context.fillStyle = onBeat ? colors.text : colors.edge;
-      if (onBeat)
-        context.fillRect(-0.006, -0.915, 0.012, 0.055);
+      if (isFirst)
+        context.fillRect(-0.013, -0.915, 0.026, 0.085);
+      else if (onBeat)
+        context.fillRect(-0.006, -0.9, 0.012, 0.04);
       else
         context.fillRect(-0.003, -0.895, 0.006, 0.03);
       context.restore();
     }
 
-    context.fillStyle = colors.soft;
-    this.setFont(0.06);
-    for (let beat = 0; beat < this.beats; beat++) {
-      const angle = beat / this.beats * TURN;
+    for (let beat = 0; beat < beats; beat++) {
+      const angle = beat / beats * TURN;
+      context.fillStyle = beat === 0 ? colors.text : colors.soft;
+      this.setFont(beat === 0 ? 0.095 : 0.06);
       this.drawText(beat + 1, 0.96 * Math.sin(angle), -0.96 * Math.cos(angle));
     }
   }
@@ -242,23 +235,49 @@ export class Dial {
     context.restore();
   }
 
-  drawHit({ note, velocity, position }, opacity, flash) {
+  // Where a hit can be when the beat is loose
+  drawReach(ring, { reachStart, reachEnd }, width) {
+    if (reachStart === reachEnd)
+      return;
+
+    const { context } = this;
+    const angleOf = (place) => place / this.model.beats * TURN - TURN / 4;
+    context.save();
+    context.globalAlpha *= 0.4;
+    context.strokeStyle = this.colors[ring.name];
+    context.lineWidth = width;
+    context.lineCap = 'round';
+    context.beginPath();
+    context.arc(0, 0, ring.radius, angleOf(reachStart), angleOf(reachEnd));
+    context.stroke();
+    context.restore();
+  }
+
+  drawDot(dot) {
+    const { note, position, velocity, opacity, flash, isHollow } = dot;
     const ring = ringOfNote.get(note);
     if (!ring)
       return;
 
     const { context } = this;
-    const place = position / this.beats * TURN;
+    const place = position / this.model.beats * TURN;
     const angle = place - TURN / 4;
-    const size = 0.012 + 0.024 * velocity + 0.02 * flash;
+    const size = 0.008 + 0.032 * velocity + (this.calm.matches ? 0 : 0.02 * flash);
     // Very faint behind a name
     const { start, end } = this.names.get(ring);
     const margin = size / ring.radius;
     const covered = place > start - margin && place < end + margin;
     context.globalAlpha = covered ? opacity * (1 - 0.8 * this.namesOpacity) : opacity;
+    this.drawReach(ring, dot, size);
     context.fillStyle = this.colors[ring.name];
     context.beginPath();
     context.arc(ring.radius * Math.cos(angle), ring.radius * Math.sin(angle), size, 0, TURN);
+    if (isHollow) {
+      context.strokeStyle = context.fillStyle;
+      context.lineWidth = HOLLOW;
+      context.stroke();
+      context.globalAlpha *= 0.3;
+    }
     context.fill();
     context.globalAlpha = 1;
   }

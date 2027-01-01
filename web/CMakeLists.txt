@@ -56,7 +56,7 @@ find_program(NODE_EXECUTABLE node REQUIRED)
 add_custom_target(site ALL
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/site" "${SITE_DIR}"
     COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/list-beats.mjs"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../beats" "${SITE_DIR}/beats"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../beats" "${SITE_DIR}"
     DEPENDS batteur_web
     VERBATIM
 )

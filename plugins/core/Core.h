@@ -1,6 +1,6 @@
 #pragma once
 
-#include "BeatDescription.h"
+#include "VariedBeat.h"
 #include "Host.h"
 #include "Player.h"
 #include "RetireQueue.h"
@@ -113,7 +113,7 @@ private:
     };
 
     struct LoadResult {
-        std::shared_ptr<const BeatDescription> beat;
+        std::shared_ptr<const VariedBeat> beat;
         std::shared_ptr<const BeatInfo> info;
         BeatOrigin origin = BeatOrigin::None;
         std::string idOrPath;
@@ -125,7 +125,7 @@ private:
     };
 
     struct ReadyBeat {
-        std::shared_ptr<const BeatDescription> beat;
+        std::shared_ptr<const VariedBeat> beat;
         std::shared_ptr<const BeatInfo> info;
         uint32_t serial = 0;
         SwapMode mode = SwapMode::Immediate;
@@ -133,7 +133,7 @@ private:
     };
 
     static std::shared_ptr<const BeatInfo> buildBeatInfo(
-        const BeatDescription& beat, BeatOrigin origin, const std::string& idOrPath);
+        const VariedBeat& beat, BeatOrigin origin, const std::string& idOrPath);
     LoadResult executeLoad(const LoadRequest& request) const;
     bool publishLoadResult(LoadResult& result);
     bool applyPendingReadyBeat(bool scheduleRetire, bool allowNextBarLine);
@@ -223,6 +223,7 @@ private:
     std::atomic<int> statePartIndex_ { 0 };
     std::atomic<int> stateFillIndex_ { 0 };
     std::atomic<float> stateBarPosition_ { 0.0f };
+    std::atomic<float> stateSequencePosition_ { 0.0f };
     std::atomic<float> stateEffectiveTempo_ { kDefaultTempo };
     std::atomic<bool> stateTempoCustomized_ { false };
     std::atomic<bool> stateMainHeld_ { false };

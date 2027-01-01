@@ -4,6 +4,11 @@
 #include "TapTempo.h"
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
+#include <cmath>
+#include <fstream>
+#include <string>
+#include <utility>
 #include <vector>
 
 #ifdef BATTEUR_TEST_MIDI_MAPPER
@@ -12,6 +17,51 @@
 
 using namespace batteur::ui;
 using namespace batteur::plugin;
+
+namespace {
+
+PlaybackState playingAt(float position, float tempo = 120.0f)
+{
+    PlaybackState state;
+    state.status = Status::Playing;
+    state.barPosition = std::fmod(position, 4.0f);
+    state.sequencePosition = position;
+    state.effectiveTempo = tempo;
+    return state;
+}
+
+batteur::VariedNote hitAt(double position, uint8_t number, float busyness = -1.0f)
+{
+    batteur::VariedNote note { batteur::Note { position, 0.1, number, 0.5f } };
+    note.busyness = busyness;
+    return note;
+}
+
+/// A bar with a kick, a snare that leaves early, and a kick to add up to 1.25 times the tempo,
+/// then the same bar
+std::vector<batteur::VariedSequence> loopToVary()
+{
+    batteur::VariedSequence loop;
+    for (double bar : { 0.0, 4.0 }) {
+        loop.push_back(hitAt(bar, 36));
+        loop.push_back(hitAt(bar + 1.0, 38, -0.5f));
+        loop.push_back(hitAt(bar + 2.5, 36, 0.5f));
+        loop.back().fastestSpeed = 1.25;
+    }
+    loop.totalBars = 2;
+    return { loop };
+}
+
+const DialDot* find(const std::vector<DialDot>& dots, uint8_t note, float position)
+{
+    for (const auto& dot : dots) {
+        if (dot.note == note && dot.position == Catch::Approx(position))
+            return &dot;
+    }
+    return nullptr;
+}
+
+} // namespace
 
 TEST_CASE("DialModel matches web dial ring mapping, durations, opacity, and fading", "[ui][dial]")
 {
@@ -27,9 +77,9 @@ TEST_CASE("DialModel matches web dial ring mapping, durations, opacity, and fadi
     REQUIRE(barDurationSeconds(4, 4, 120.0) == Catch::Approx(2.0));
     REQUIRE(barDurationSeconds(6, 8, 120.0) == Catch::Approx(1.5));
 
-    REQUIRE(hitRadius(0.0f, 0.0f) == Catch::Approx(0.012f));
-    REQUIRE(hitRadius(1.0f, 0.0f) == Catch::Approx(0.036f));
-    REQUIRE(hitRadius(1.0f, 1.0f) == Catch::Approx(0.056f));
+    REQUIRE(hitRadius(0.0f, 0.0f) == Catch::Approx(0.008f));
+    REQUIRE(hitRadius(1.0f, 0.0f) == Catch::Approx(0.04f));
+    REQUIRE(hitRadius(1.0f, 1.0f) == Catch::Approx(0.06f));
 
     REQUIRE(hitOpacity(0.0, 2.0) == Catch::Approx(1.0f));
     REQUIRE(hitOpacity(2.0, 2.0) == Catch::Approx(0.35f));
@@ -37,10 +87,9 @@ TEST_CASE("DialModel matches web dial ring mapping, durations, opacity, and fadi
     REQUIRE(hitFlash(0.2) == Catch::Approx(0.0f));
 
     DialModel model;
-    model.setBeat(4, 4, {});
-    model.setBarDuration(2.0);
-    model.setState(0.0f, true, 0.0);
-    model.addHit(36, 0.9f, 0.0f, 0.0);
+    model.setBeat(4, 4, 120.0, {});
+    model.setState(playingAt(0.0f), 0.0);
+    model.addHit({ 36, 0.9f, 0.0f }, 0.0);
     REQUIRE(model.marks().size() == 1);
     REQUIRE(model.interpolatedAngle(0.5) == Catch::Approx(kTurn * 0.25f));
 
@@ -51,6 +100,201 @@ TEST_CASE("DialModel matches web dial ring mapping, durations, opacity, and fadi
 
     model.pruneAndStep(2.1);
     REQUIRE(model.marks().empty());
+}
+
+TEST_CASE("The stopped dial shows what the feel changes", "[ui][dial]")
+{
+    DialModel model;
+    model.setBeat(4, 4, 120.0, loopToVary());
+    auto dots = model.dots(0.0);
+    REQUIRE(dots.size() == 2);
+    REQUIRE(dots[0].velocity == Catch::Approx(0.5f));
+    REQUIRE(dots[0].opacity == Catch::Approx(0.6f));
+    REQUIRE(dots[0].reachStart == dots[0].reachEnd);
+
+    REQUIRE(model.setFeel({ 1.0f, 1.0f, 0.0f }, 1.0));
+    REQUIRE(!model.setFeel({ 1.0f, 1.0f, 0.0f }, 1.0));
+    dots = model.dots(1.0);
+    REQUIRE(dots.size() == 3);
+    const auto* added = find(dots, 36, 2.5f);
+    REQUIRE(added);
+    REQUIRE(added->hollow);
+    REQUIRE(!dots[0].hollow);
+    REQUIRE(dots[0].velocity > 0.5f);
+
+    // Too fast for the added hit
+    PlaybackState state;
+    state.effectiveTempo = 180.0f;
+    model.setState(state, 1.0);
+    REQUIRE(model.dots(1.0).size() == 2);
+
+    model.setFeel({ -1.0f, 0.0f, 0.0f }, 2.0);
+    dots = model.dots(2.0);
+    REQUIRE(find(dots, 36, 0.0f)->opacity == Catch::Approx(0.6f));
+    REQUIRE(find(dots, 38, 1.0f)->opacity == Catch::Approx(0.12f));
+}
+
+TEST_CASE("The dial shows where the hits of a loose beat can be", "[ui][dial]")
+{
+    auto loops = loopToVary();
+    for (auto& note : loops[0])
+        note.looseShift = 0.1;
+
+    DialModel model;
+    model.setBeat(4, 4, 120.0, loops);
+    model.setFeel({ 0.0f, 0.0f, -0.5f }, 0.0);
+    const auto dots = model.dots(0.0);
+    const auto* first = find(dots, 36, 0.0f);
+    REQUIRE(first->reachStart == 0.0f); // Never before the bar
+    REQUIRE(first->reachEnd == Catch::Approx(0.05f));
+    const auto* snare = find(dots, 38, 1.0f);
+    REQUIRE(snare->reachStart == Catch::Approx(0.95f));
+    REQUIRE(snare->reachEnd == Catch::Approx(1.05f));
+
+    // The positions are in beats, also when they are eighths
+    model.setBeat(8, 8, 120.0, loops);
+    REQUIRE(find(model.dots(0.0), 38, 2.0f)->reachEnd == Catch::Approx(2.1f));
+}
+
+TEST_CASE("The playing dial shows the hits that are about to come or leave", "[ui][dial]")
+{
+    DialModel model;
+    model.setBeat(4, 4, 120.0, loopToVary());
+    model.setState(playingAt(0.0f), 0.0);
+    model.addHit({ 36, 0.5f, 0.0f }, 0.0);
+    model.setState(playingAt(1.0f), 0.5);
+    model.addHit({ 38, 0.5f, 1.0f }, 0.5);
+    model.setState(playingAt(1.5f), 0.75);
+    REQUIRE(model.dots(0.75).size() == 2);
+
+    model.setFeel({ 1.0f, 0.0f, 0.0f }, 0.75);
+    auto dots = model.dots(0.75);
+    REQUIRE(find(dots, 36, 2.5f)->hollow);
+    REQUIRE(dots.size() == 3);
+
+    // The sizes follow the slider, also for what was played before
+    model.setFeel({ 1.0f, 1.0f, 0.0f }, 0.8);
+    REQUIRE(find(model.dots(0.8), 38, 1.0f)->velocity > 0.5f);
+
+    model.setFeel({ -1.0f, 0.0f, 0.0f }, 0.9);
+    dots = model.dots(0.9);
+    REQUIRE(!find(dots, 36, 2.5f));
+    REQUIRE(find(dots, 38, 1.0f)->opacity == Catch::Approx(0.12f));
+    REQUIRE(find(dots, 36, 0.0f)->opacity > 0.3f);
+}
+
+TEST_CASE("The dial shows the same as the one of the web site", "[ui][dial]")
+{
+    // web/tests/dial.test.mjs goes through the same cases
+    std::ifstream file { "tests/files/dial.json" };
+    REQUIRE(file);
+    const auto content = nlohmann::json::parse(file);
+    for (const auto& test : content.at("cases")) {
+        INFO(test.at("name").get<std::string>());
+        const int beats = test.at("signature")[0];
+        const int unit = test.at("signature")[1];
+        const double bpm = test.at("bpm");
+        std::vector<batteur::VariedSequence> loops;
+        for (const auto& loop : test.at("loops")) {
+            auto& sequence = loops.emplace_back();
+            sequence.totalBars = loop.at("bars");
+            for (const auto& hit : loop.at("hits")) {
+                // As engine_describe_loops() lists them, in beats of the signature
+                batteur::VariedNote note { batteur::Note { hit[0].get<double>() * 4.0 / unit, 0.1, hit[1], hit[2] } };
+                note.busyness = hit[3];
+                if (!hit[4].is_null())
+                    note.fastestSpeed = hit[4].get<double>() / bpm;
+
+                note.accent = hit[5];
+                note.tightVelocity = hit[6];
+                note.looseShift = hit[7].get<double>() * 4.0 / unit;
+                sequence.push_back(note);
+            }
+        }
+
+        DialModel model;
+        model.setBeat(beats, unit, bpm, loops);
+        PlaybackState state;
+        for (const auto& step : test.at("steps")) {
+            const double time = step.at("time");
+            CAPTURE(time);
+            if (step.contains("tempo"))
+                state.effectiveTempo = step["tempo"];
+
+            if (step.contains("feel")) {
+                const auto& feel = step["feel"];
+                model.setFeel({ feel.at("busyness"), feel.at("intensity"), feel.at("tightness") }, time);
+            }
+            if (step.contains("state")) {
+                const auto& next = step["state"];
+                state.barPosition = next.at("position");
+                state.sequencePosition = next.at("sequencePosition");
+                state.partIndex = next.at("part");
+                state.status = next.at("looping") ? Status::Playing : next.at("playing") ? Status::Fill : Status::Stopped;
+                model.setState(state, time);
+                for (const auto& hit : next.at("hits"))
+                    model.addHit({ hit.at("note"), hit.at("velocity"), hit.at("position") }, time);
+            } else if (step.contains("tempo")) {
+                model.setState(state, time); // While it is stopped
+            }
+            if (!step.contains("dots"))
+                continue;
+
+            const auto dots = model.dots(time);
+            REQUIRE(dots.size() == step["dots"].size());
+            for (size_t i = 0; i < dots.size(); ++i) {
+                CAPTURE(i);
+                const auto& expected = step["dots"][i];
+                CHECK(dots[i].note == expected.at("note"));
+                CHECK(dots[i].hollow == expected.at("isHollow"));
+                const std::pair<const char*, float> values[] {
+                    { "position", dots[i].position },
+                    { "velocity", dots[i].velocity },
+                    { "opacity", dots[i].opacity },
+                    { "flash", dots[i].flash },
+                    { "reachStart", dots[i].reachStart },
+                    { "reachEnd", dots[i].reachEnd },
+                };
+                for (const auto& [key, value] : values) {
+                    CAPTURE(key);
+                    CHECK(value == Catch::Approx(expected.at(key).get<float>()).margin(1e-3));
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("The dial shows what comes in the second bar of a loop without an explicit length", "[ui][dial]")
+{
+    std::error_code error;
+    const auto written = batteur::BeatDescription::buildFromString("test.json", R"({ "name": "Test", "bpm": 120, "parts": [ {
+        "sequence": { "notes": [[0, 0.1, 36, 0.8], [1, 0.1, 42, 0.6], [5.5, 0.1, 42, 0.6], [6, 0.1, 42, 0.6]] } } ] })", error);
+    REQUIRE(written);
+    const batteur::VariedBeat beat { *written };
+    DialModel model;
+    model.setBeat(4, 4, 120.0, { beat.parts[0].loop });
+    model.setState(playingAt(4.5f), 0.0);
+    model.setFeel({ 0.0f, 0.1f, 0.0f }, 0.0);
+    model.setFeel({ -0.01f, 0.1f, 0.0f }, 0.0);
+    REQUIRE(find(model.dots(0.0), 42, 1.5f));
+    REQUIRE(find(model.dots(0.0), 42, 2.0f));
+}
+
+TEST_CASE("The dial explains what it shows of the slider that moves", "[ui][dial]")
+{
+    const auto hint = [](ParamId param, float value, float change, Status status) { return std::string(feelHint(param, value, change, status)); };
+    const std::string added { "Hollow hits will be added" };
+    const std::string removed { "Faint hits will drop out" };
+    REQUIRE(hint(ParamId::Busyness, 0.5f, 0.1f, Status::Playing) == added);
+    REQUIRE(hint(ParamId::Busyness, 0.5f, -0.1f, Status::Playing) == removed);
+    REQUIRE(hint(ParamId::Busyness, 0.5f, -0.1f, Status::Stopped) == added);
+    REQUIRE(hint(ParamId::Busyness, -0.5f, 0.1f, Status::Stopped) == removed);
+    REQUIRE(hint(ParamId::Busyness, 0.0f, 0.1f, Status::Stopped).empty());
+    REQUIRE(hint(ParamId::Tightness, -0.5f, 0.1f, Status::Intro) == "Arcs show timing variation");
+    REQUIRE(hint(ParamId::Tightness, 0.5f, 0.1f, Status::Playing).empty());
+    REQUIRE(hint(ParamId::Intensity, 0.5f, 0.1f, Status::Playing).empty());
+    for (const auto status : { Status::Fill, Status::Next, Status::Ending })
+        REQUIRE(hint(ParamId::Busyness, 0.5f, 0.1f, status).empty());
 }
 
 TEST_CASE("TapTempo matches web site.test.mjs timings including 6/8", "[ui][tap]")
@@ -293,7 +537,7 @@ TEST_CASE("MidiMapper handles default CC 64, learn, stealing, channel filter, de
     REQUIRE(MidiMapper::describe(def) == "CC 64 (sustain)");
     REQUIRE(MidiMapper::describe(std::nullopt) == "Not set");
 
-    std::array<MidiMapper::Trigger, 4> trigs {};
+    MidiMapper::Triggers trigs {};
     size_t count = 0;
     const uint8_t sustainOn[3] = { 0xb0, 64, 127 };
     const uint8_t sustainOff[3] = { 0xb0, 64, 0 };
@@ -341,5 +585,56 @@ TEST_CASE("MidiMapper handles default CC 64, learn, stealing, channel filter, de
     REQUIRE(!restored.mapping(MidiMapper::Control::Main).has_value());
     REQUIRE(restored.mapping(MidiMapper::Control::Accent).has_value());
     REQUIRE(MidiMapper::describe(restored.mapping(MidiMapper::Control::Accent)) == "Note C2, channel 10");
+}
+
+TEST_CASE("MidiMapper moves the sliders over a range", "[ui][midi]")
+{
+    using batteur::standalone::MidiMapper;
+    using Control = MidiMapper::Control;
+    MidiMapper mapper;
+    MidiMapper::Triggers trigs {};
+    size_t count = 0;
+    const auto send = [&](MidiMapper& target, uint8_t status, uint8_t number, uint8_t value) {
+        const uint8_t data[3] = { status, number, value };
+        return target.handleMessage(data, trigs, count);
+    };
+
+    // Only a controller can move a slider, at any value
+    mapper.beginLearn(Control::Intensity);
+    REQUIRE(!send(mapper, 0x90, 60, 100).learned);
+    REQUIRE(!send(mapper, 0xb0, 123, 0).learned); // All notes off
+    REQUIRE(send(mapper, 0xb2, 11, 0).learned);
+    REQUIRE(count == 1);
+    REQUIRE(trigs[0].control == Control::Intensity);
+    REQUIRE(trigs[0].position == -1.0f);
+
+    mapper.setRange(Control::Intensity, -20, 60);
+    MidiMapper restored;
+    restored.fromJson(mapper.toJson());
+    for (const auto& [value, expected] : { std::pair { 0, -0.2f }, { 127, 0.6f }, { 64, 0.2031f }, { 32, 0.0f } }) {
+        CAPTURE(value);
+        send(restored, 0xb2, 11, static_cast<uint8_t>(value));
+        REQUIRE(count == 1);
+        REQUIRE(std::abs(trigs[0].position - expected) < 1e-3f);
+    }
+    REQUIRE(!send(restored, 0xb0, 11, 127).matched); // Another channel
+
+    // The ends can be the other way around, and another controller keeps them
+    mapper.setRange(Control::Intensity, 100, 0);
+    mapper.beginLearn(Control::Intensity);
+    REQUIRE(send(mapper, 0xb0, 1, 0).learned);
+    REQUIRE(trigs[0].position == 1.0f);
+
+    // Both values around the middle stand for it
+    mapper.setRange(Control::Intensity, -100, 100);
+    for (const uint8_t value : { 63, 64 }) {
+        send(mapper, 0xb0, 1, value);
+        REQUIRE(trigs[0].position == 0.0f);
+    }
+
+    // A switch that learns the controller takes it from the slider
+    mapper.beginLearn(Control::Accent);
+    send(mapper, 0xb0, 1, 127);
+    REQUIRE(!mapper.mapping(Control::Intensity).has_value());
 }
 #endif

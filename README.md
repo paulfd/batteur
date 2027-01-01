@@ -108,6 +108,34 @@ Each part can also have an accent, a note to play on demand on top of it such as
 
 The velocity is optional.
 
+## Changing the feel of a beat
+
+Three settings of the player change any beat while it plays, all from -1 to 1. At 0 the
+beat plays as written.
+
+- `batteur_set_busyness()`: going down takes hits out of the main loop, from the ghost notes to
+  the offbeats, until only the pulse is left. Going up adds ghost notes around the backbeat, kicks
+  that lead to the ones of the beat, and the next subdivision of the hat or the ride if a hand can
+  play it at the tempo of the beat. The hits to add and to remove are chosen when the beat loads,
+  always in the same way, and follow its swing. They come and go in small steps, spaced
+  evenly from one end to the other. Going down also simplifies the fills, the transitions and the
+  break: the ghost notes leave first, then the hits between the eighth notes, except for the accents
+  and for the first and the last hit. Going up adds nothing to them, and the intro and the ending
+  always stay as they are.
+- `batteur_set_intensity()`: how hard the drummer hits. Going up leans on the accents, such as the
+  backbeat and the kicks on the beats, and leaves the ghost notes and the offbeats behind. The fills
+  follow too.
+- `batteur_set_tightness()`: how regular the drummer is. Going down moves the hits around by up to
+  45 ms and varies their velocities, differently each time the loop plays, while the first beat, the
+  backbeat and the kicks on the beats stay within 12 ms. Going up brings the hits to the grid of the
+  beat, with its swing, and evens out their velocities. The fills follow too, but keep most of their
+  shape.
+
+They can be heard in the [web demo](web), or with the `--busyness`, `--intensity` and `--tightness`
+options of the [render demo](#render-demo).
+
+## Serializing beats
+
 There is a development tool that serialize a JSON with midi files to a *monolithic* JSON file in `tools/serialize`:
 
 ```sh
@@ -168,13 +196,14 @@ Both plugins share the same engine (`plugins/core/`) and behavior:
 - After a fill, a transition or the intro, the part starts from its beginning on the next bar. Without a transition, the next part starts on the next bar too.
 - The accent switch plays the accent of the current part, or the note set by the "Accent note" control if the part has none.
 - The break switch plays the break of the beat, if it has one. As for a fill, the main loop comes back afterwards.
+- **Feel** (`busy`, `intensity`, `tightness` / `Busy`, `Intensity`, `Tightness`): from -1 to 1, make the beat simpler or busier, softer or harder, looser or tighter, also while it plays. At 0, the hits and their strength are as written, and the timing is slightly loose. A tightness of 0.2 plays the written timing.
 - **Transport sync** (`transportsync` / `Transport Sync`): optionally auto-starts without intro on host transport play and stops on host transport stop.
 - **MIDI trigger keyswitches** (`miditriggers` / `MIDI Triggers`, notes 12–20 = C0–G#0): control the main switch, start, start-without-intro, fill, break, next part, accent, ending, and immediate stop. Non-trigger notes pass through when MIDI passthrough (`midithru` / `MIDI Passthrough`) is enabled.
 
 ### LV2 extensions
 
 The LV2 plugin (`plugins/lv2/`, bundle `batteur.lv2`) keeps ports 0–15 backward-compatible,
-adds optional ports 16–18 (`transportsync`, `miditriggers`, `midithru`), and supports:
+adds optional ports 16–18 (`transportsync`, `miditriggers`, `midithru`) and 19–21 (`busy`, `intensity`, `tightness`), and supports:
 - `pset:Bank` / `pset:Preset` grouped by beat genre
 - `state:mapPath` / `state:freePath` / `state:threadSafeRestore` / `state:StateChanged`
 - `work:schedule` background beat loading with coalescing and off-thread retirement
@@ -189,8 +218,8 @@ The native CLAP plugin (`plugins/clap/`, `batteur.clap`) is a note-generator / n
 plugin supporting:
 - **Preset Discovery** (`CLAP_PRESET_DISCOVERY_FACTORY_ID`): factory soundpacks for all bundled beats plus an optional user beat directory (`~/.local/share/batteur/beats`, `~/Library/Application Support/batteur/beats`, `%APPDATA%/batteur/beats`) for `.json`, `.sty`, and `.prs` files
 - **Note Names** (`clap.note-name`) advertising trigger keyswitches and active beat drum names
-- **Remote Controls** (`clap.remote-controls`) with `Main` and `Settings` pages
-- **Parameters** including direct trigger actions (`Trigger Start`, `Fill`, `Next Part`, `Ending`, `Stop Now`), tempo/transport sync, MIDI triggers/passthrough, and output channel
+- **Remote Controls** (`clap.remote-controls`) with `Main`, `Settings` and `Feel` pages
+- **Parameters** including direct trigger actions (`Trigger Start`, `Fill`, `Next Part`, `Ending`, `Stop Now`), tempo/transport sync, MIDI triggers/passthrough, output channel, and the feel (`Busy`, `Intensity`, `Tightness`)
 - **Versioned JSON state** (`clap.state`) and background worker thread
 
 The plugins and standalone app ship with a Visage-based UI (`plugins/ui/`) designed
@@ -304,6 +333,8 @@ the standalone `batteur` executable is built from `plugins/standalone/`. It host
 `ClapPlugin` with `sfizz` (bundled AVL Drumkits Balanced kits copied next to the binary
 or into the `.app` bundle), `miniaudio`, `libremidi`, and the shared Visage UI. Its window
 has a fixed size, unlike the plug-ins which follow the one of their host.
+Its MIDI dialog learns the notes and controllers for the switches, and a controller for each of the three feel
+sliders, over a range such as from −20% to +60%. In a plug-in, this is up to the host.
 
 ```sh
 cmake --preset linux-ci

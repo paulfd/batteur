@@ -1,12 +1,24 @@
-// Copies the beats next to the page, with an index of what the page shows of them.
-// Usage: node list-beats.mjs <beats folder> <output folder>
+// Copies the beats next to the page, with an index of what the page shows of them,
+// including the hits of their loops for the dial.
+// Usage: node list-beats.mjs <beats folder> <folder of the page, with batteur.wasm>
 
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { beatEntry } from './site/beat.js';
 
-const [source, destination] = process.argv.slice(2);
+const [source, site] = process.argv.slice(2);
+const destination = join(site, 'beats');
 const files = (await readdir(source)).filter((file) => file.endsWith('.json')).sort();
+
+const { default: createBatteur } = await import(pathToFileURL(resolve(site, 'batteur.js')));
+const wasm = new WebAssembly.Module(await readFile(join(site, 'batteur.wasm')));
+const batteur = await createBatteur({
+  instantiateWasm: (imports, done) => {
+    done(new WebAssembly.Instance(wasm, imports), wasm);
+    return {};
+  },
+});
 
 await mkdir(destination, { recursive: true });
 const beats = await Promise.all(files.map(async (file) => {
@@ -14,6 +26,9 @@ const beats = await Promise.all(files.map(async (file) => {
   const beat = JSON.parse(text);
   // Without the indentation, the beats are several times smaller
   await writeFile(join(destination, file), JSON.stringify(beat));
-  return beatEntry(file, beat);
+  return {
+    ...beatEntry(file, beat),
+    loops: JSON.parse(batteur.ccall('engine_describe_loops', 'string', ['string', 'string'], [file, text])),
+  };
 }));
 await writeFile(join(destination, 'index.json'), JSON.stringify(beats));

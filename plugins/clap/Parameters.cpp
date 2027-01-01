@@ -1,5 +1,4 @@
 #include "Parameters.h"
-#include "Types.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -30,7 +29,12 @@ namespace {
         { kParamTriggerNextPart, "Trigger Next Part", "Triggers", 0.0, 1.0, 0.0, kSteppedFlags, ParamKind::Toggle },
         { kParamTriggerEnding, "Trigger Ending", "Triggers", 0.0, 1.0, 0.0, kSteppedFlags, ParamKind::Toggle },
         { kParamTriggerStopNow, "Trigger Stop Now", "Triggers", 0.0, 1.0, 0.0, kSteppedFlags, ParamKind::Toggle },
+        { kParamBusyness, "Busy", "Feel", -1.0, 1.0, 0.0, kContinuousFlags, ParamKind::Feel },
+        { kParamIntensity, "Intensity", "Feel", -1.0, 1.0, 0.0, kContinuousFlags, ParamKind::Feel },
+        { kParamTightness, "Tightness", "Feel", -1.0, 1.0, 0.0, kContinuousFlags, ParamKind::Feel },
     } };
+
+    constexpr const char* kDefault = "Default";
 
     constexpr const char* kNoteNames[12] = {
         "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
@@ -112,6 +116,29 @@ int32_t paramIndexForId(clap_id id) noexcept
     return -1;
 }
 
+std::optional<plugin::ParamId> coreParamForId(clap_id id) noexcept
+{
+    if (id < kParamTriggerStart)
+        return static_cast<plugin::ParamId>(id);
+
+    switch (id) {
+    case kParamBusyness: return plugin::ParamId::Busyness;
+    case kParamIntensity: return plugin::ParamId::Intensity;
+    case kParamTightness: return plugin::ParamId::Tightness;
+    default: return {};
+    }
+}
+
+clap_id idForCoreParam(plugin::ParamId param) noexcept
+{
+    switch (param) {
+    case plugin::ParamId::Busyness: return kParamBusyness;
+    case plugin::ParamId::Intensity: return kParamIntensity;
+    case plugin::ParamId::Tightness: return kParamTightness;
+    default: return static_cast<clap_id>(param);
+    }
+}
+
 bool formatParamValue(const ParamSpec& spec, double value, char* text, uint32_t size) noexcept
 {
     if (!text || size == 0)
@@ -135,6 +162,15 @@ bool formatParamValue(const ParamSpec& spec, double value, char* text, uint32_t 
     case ParamKind::Channel:
         std::snprintf(text, size, "Ch %d", static_cast<int>(std::lround(clamped)));
         return true;
+    case ParamKind::Feel: {
+        const int percentage = static_cast<int>(std::lround(100.0 * clamped));
+        if (percentage == 0)
+            std::snprintf(text, size, "%s", kDefault);
+        else
+            std::snprintf(text, size, "%+d%%", percentage);
+
+        return true;
+    }
     }
 
     std::snprintf(text, size, "%.2f", clamped);
@@ -180,12 +216,18 @@ bool parseParamText(const ParamSpec& spec, const char* text, double* value) noex
         }
     }
 
+    if (spec.kind == ParamKind::Feel && iequals(text, kDefault)) {
+        *value = 0.0;
+        return true;
+    }
+
     char* end = nullptr;
     const double parsed = std::strtod(text, &end);
     if (end == text || !std::isfinite(parsed))
         return false;
 
-    *value = std::clamp(parsed, spec.minValue, spec.maxValue);
+    const double scale = spec.kind == ParamKind::Feel ? 0.01 : 1.0;
+    *value = std::clamp(scale * parsed, spec.minValue, spec.maxValue);
     return true;
 }
 

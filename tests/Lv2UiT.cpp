@@ -1,6 +1,7 @@
 #include "Lv2TestHost.h"
 #include "Lv2UiBridge.h"
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <lv2/atom/util.h>
 #include <vector>
 
@@ -94,6 +95,27 @@ TEST_CASE("Lv2UiBridge round-trips state, beat info, hits, actions, and touch wi
     REQUIRE(ctx.touches[0].port == batteur::lv2::PORT_TEMPO);
     REQUIRE(ctx.touches[0].grabbed);
     REQUIRE(!ctx.touches[1].grabbed);
+
+    // The feel has its own ports, and the dial gets the loops that it changes
+    bridge.setParam(batteur::plugin::ParamId::Busyness, 0.5f);
+    REQUIRE(inst.control(19) == 0.5f);
+    bridge.setParam(batteur::plugin::ParamId::Intensity, -0.5f);
+    REQUIRE(inst.control(20) == -0.5f);
+    bridge.setParam(batteur::plugin::ParamId::Tightness, 0.25f);
+    REQUIRE(inst.control(21) == 0.25f);
+    const auto& loops = bridge.beatInfo()->loops;
+    REQUIRE(loops.size() == bridge.beatInfo()->parts.size());
+    REQUIRE(loops[0].totalBars > 1);
+    bool hasAdded = false;
+    bool hasReach = false;
+    for (const auto& note : loops[0]) {
+        hasAdded = hasAdded || (note.busyness > 0.0f && std::isfinite(note.fastestSpeed));
+        hasReach = hasReach || note.looseShift > 0.0;
+        if (note.busyness <= 0.0f)
+            REQUIRE(std::isinf(note.fastestSpeed));
+    }
+    REQUIRE(hasAdded);
+    REQUIRE(hasReach);
 
     // Start playback and receive state + live hits
     bridge.triggerAction(batteur::plugin::Action::StartWithoutIntro);

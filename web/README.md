@@ -12,6 +12,13 @@ starting on 1. Tap on 1 and 4 for Rock Ballad, or 1, 4, 7 and 10 for Slow Blues.
 
 In browsers with [Web MIDI](https://caniuse.com/midi), you can use a MIDI
 pedal or keyboard for these controls. "Learn" maps the next note or controller to the selected control.
+The sliders below learn controllers only, such as an expression pedal (CC 11), the modulation wheel (CC 1) or a knob.
+Each has a range, such as from −20% to +60%, for the two ends of the controller.
+
+Three controls change the feel of any beat while it plays: its busyness, its intensity and its tightness. In the
+middle, the beat plays with its own hits and strength, and a slightly loose timing. The dial shows what they change right away, with hollow dots for the hits
+that are about to come, and arcs for how far the hits of a loose beat can move. Its center tells so while a slider moves.
+On phones, "Feel" opens the sliders in the place of the dial, so that the switches do not move.
 
 A beat that is chosen while another one plays starts on the next bar line, without its intro. "Stop" and Escape silence the page
 at once.
@@ -70,8 +77,9 @@ npm test
 | `site/processor.js` | Runs them on the audio thread, and reads the gestures on the switches |
 | `site/engine.js` | Downloads and decodes the kits, and talks to the audio thread |
 | `site/beat.js` | Builds beat index entries and reads and writes beat links |
-| `site/main.js`, `site/dial.js`, `site/midi.js` | The page, the drawing of the bar, and the MIDI input |
-| `list-beats.mjs` | Copies the beats to the site, with their index |
+| `site/main.js`, `site/midi.js` | The page, and the MIDI input |
+| `site/dial.js`, `site/dial-model.js` | The drawing of the bar, and what it shows. `tests/files/dial.json` checks that the plugins show the same |
+| `list-beats.mjs` | Copies the beats to the site, with their index and the hits that the dial shows |
 
 ## Publication
 

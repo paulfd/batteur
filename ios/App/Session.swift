@@ -15,15 +15,20 @@ struct Beat: Identifiable {
     }
 }
 
-struct Dot {
-    let phase, velocity: Double
+// What the dial draws, computed by the engine as for the plug-ins.
+struct Dot: Equatable {
+    let phase, radius, opacity, flash: Double
+    let reach: ClosedRange<Double>
     let ring: Int
-    let time: TimeInterval
-    init(_ mark: BTMark, at time: TimeInterval = 0) {
-        phase = Double(mark.phase)
-        velocity = Double(mark.velocity)
-        ring = Int(mark.ring)
-        self.time = time
+    let hollow: Bool
+    init(_ dot: BTDot) {
+        phase = Double(dot.phase)
+        radius = Double(dot.radius)
+        opacity = Double(dot.opacity)
+        flash = Double(dot.flash)
+        reach = Double(dot.reachStart)...Double(max(dot.reachStart, dot.reachEnd))
+        ring = Int(dot.ring)
+        hollow = dot.hollow
     }
 }
 
@@ -117,6 +122,15 @@ struct SwitchFeedback: Equatable {
     var denominator = 4
     var hasBreak = false
     var tempo = 120.0
+    var feel = Feel() {
+        didSet { btFeel(player.handle, Float(feel.busyness), Float(feel.intensity), Float(feel.tightness)) }
+    }
+    var movingSlider: (id: String, change: Double)?
+    var feelHint: String? {
+        guard let moving = movingSlider, feedback.releaseTitle == nil,
+              let control = Feel.controls.first(where: { $0.id == moving.id }) else { return nil }
+        return Feel.hint(moving.id, value: feel[keyPath: control.value], change: moving.change, state: state)
+    }
     var phase = 0.0
     var status = "Ready"
     var dots: [Dot] = []
@@ -129,6 +143,7 @@ struct SwitchFeedback: Equatable {
         try? JSONDecoder().decode(PedalMap.self, from: $0)
     } ?? PedalMap()
     private var held: Set<PedalAction> = []
+    private var hintTimer: Timer?
     var input: MIDIEndpointRef = 0 {
         didSet {
             guard input != oldValue else { return }
@@ -157,7 +172,6 @@ struct SwitchFeedback: Equatable {
     private var outPort: MIDIPortRef = 0
     private var interrupted = false
     private var taps = TapTempo()
-    private var preview: [Dot] = []
     private var lastFrame = 0.0
     private var observers: [NSObjectProtocol] = []
     private var timer: Timer?
@@ -251,7 +265,28 @@ struct SwitchFeedback: Equatable {
         releasePedals()
         pedalMap.assign(action, input: message)
         learning = nil
+        savePedalMap()
+    }
+
+    func setRange(_ action: PedalAction, _ range: SliderRange) {
+        pedalMap.setRange(action, range)
+        savePedalMap()
+    }
+
+    private func savePedalMap() {
         UserDefaults.standard.set(try? JSONEncoder().encode(pedalMap), forKey: "pedalMap")
+    }
+
+    // Without a finger on the slider, what it does stays on the dial for a moment.
+    private func slide(_ control: Feel.Control, to position: Double) {
+        let change = position - feel[keyPath: control.value]
+        guard change != 0 else { return }
+        feel[keyPath: control.value] = position
+        movingSlider = (control.id, change)
+        hintTimer?.invalidate()
+        hintTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.movingSlider = nil }
+        }
     }
 
     private func releasePedals() {
@@ -264,16 +299,23 @@ struct SwitchFeedback: Equatable {
     private func receive(_ status: UInt8, _ number: UInt8, _ value: UInt8) {
         guard input != 0 else { return }
         let message = PedalInput(controller: status >> 4 == 11, number: number, channel: status & 15)
+        guard !message.isCommand else { return }
         let down = message.controller ? value >= 64 : value > 0
-        if down {
-            lastMessage = message.description
-            if let learning {
+        if down || message.controller { lastMessage = message.description }
+        if let learning {
+            if learning.slider != nil {
+                if message.controller { map(learning, to: message) }
+            } else if down {
                 map(learning, to: message)
                 return
             }
         }
         guard let action = pedalMap.action(for: message) else {
             if !message.controller { note(number, value) }
+            return
+        }
+        if let slider = action.slider {
+            slide(slider, to: pedalMap.range(action).position(of: value))
             return
         }
         guard down != held.contains(action) else { return }
@@ -414,9 +456,7 @@ struct SwitchFeedback: Equatable {
     private func update() {
         let p = player.handle
         let s = btPoll(p)
-        var mark = BTMark()
         let nextID = String(cString: s.id)
-        let oldState = lastState
         lastState = Int(s.state)
         if state != lastState {
             state = lastState
@@ -446,19 +486,10 @@ struct SwitchFeedback: Equatable {
             denominator = Int(s.denominator)
             hasBreak = s.hasBreak
             parts = (0..<s.count).map { String(cString: btPart(p, $0)) }
-            preview = []
-            while btPreview(p, Int32(preview.count), &mark) { preview.append(Dot(mark)) }
-            dots = []
         }
-        let now = ProcessInfo.processInfo.systemUptime
-        let bar = barDuration
-        if state == 0 {
-            if changed || oldState != 0 { dots = preview }
-            while btHit(p, &mark) {}
-            return
-        }
-        if oldState == 0 { dots = [] }
-        dots.removeAll { now - $0.time > bar }
-        while btHit(p, &mark) { dots.append(Dot(mark, at: now)) }
+        var dot = BTDot()
+        var nextDots: [Dot] = []
+        while btDot(p, Int32(nextDots.count), &dot) { nextDots.append(Dot(dot)) }
+        if dots != nextDots { dots = nextDots }
     }
 }

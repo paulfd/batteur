@@ -12,6 +12,10 @@ struct PerformanceOptions {
     double sampleRate { 48000.0 };
     /// In beats per minute; 0 for the tempo of the beat
     double tempo { 0.0 };
+    /// The knobs of the player, from -1 to 1
+    float busyness { 0.0f };
+    float intensity { 0.0f };
+    float tightness { 0.0f };
     /// The ending comes once all the parts were played and this much time went by
     double minimumSeconds { 60.0 };
     /// Two performances with the same seed are identical

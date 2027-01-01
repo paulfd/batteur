@@ -59,7 +59,7 @@ async function unpack(query) {
   }
 }
 
-export function noteValues(note) {
+function noteValues(note) {
   return Array.isArray(note) ? note : [note.time, note.duration, note.number, note.velocity];
 }
 

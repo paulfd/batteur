@@ -30,4 +30,4 @@ standalone App -> ClapPlugin -> sfizz (KitManager) -> miniaudio (AudioOutput)
   the audio thread and must never allocate, touch files, throw, or block.
 - Beat parsing, SFZ kit loading, and retired object destruction happen exclusively on
   background threads (LV2 `work:schedule` / CLAP `Worker` / `KitManager` loader thread).
-- Existing LV2 port indices 0–18, CLAP parameter IDs 0–14, and plugin URIs/IDs must never change.
+- Existing LV2 port indices 0–21, CLAP parameter IDs 0–17, and plugin URIs/IDs must never change.
