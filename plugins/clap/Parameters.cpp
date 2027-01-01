@@ -34,7 +34,7 @@ namespace {
         { kParamTightness, "Tightness", "Feel", -1.0, 1.0, 0.0, kContinuousFlags, ParamKind::Feel },
     } };
 
-    constexpr const char* kAsWritten = "As written";
+    constexpr const char* kDefault = "Default";
 
     constexpr const char* kNoteNames[12] = {
         "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
@@ -165,7 +165,7 @@ bool formatParamValue(const ParamSpec& spec, double value, char* text, uint32_t 
     case ParamKind::Feel: {
         const int percentage = static_cast<int>(std::lround(100.0 * clamped));
         if (percentage == 0)
-            std::snprintf(text, size, "%s", kAsWritten);
+            std::snprintf(text, size, "%s", kDefault);
         else
             std::snprintf(text, size, "%+d%%", percentage);
 
@@ -216,7 +216,7 @@ bool parseParamText(const ParamSpec& spec, const char* text, double* value) noex
         }
     }
 
-    if (spec.kind == ParamKind::Feel && iequals(text, kAsWritten)) {
+    if (spec.kind == ParamKind::Feel && iequals(text, kDefault)) {
         *value = 0.0;
         return true;
     }

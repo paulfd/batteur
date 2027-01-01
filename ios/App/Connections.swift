@@ -289,7 +289,7 @@ struct Connections: View {
 
     private var credits: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("A drummer that follows your foot.").font(.instrument(22, strong: true))
+            Text("A drummer that follows your lead.").font(.instrument(22, strong: true))
             Text("Batteur by Paul Ferrand and contributors · sfizz by the SFZTools contributors")
             Link("Privacy policy", destination: URL(string: "https://paulfd.github.io/batteur/ios/privacy.html")!)
             Link("Support", destination: URL(string: "https://paulfd.github.io/batteur/ios/support.html")!)

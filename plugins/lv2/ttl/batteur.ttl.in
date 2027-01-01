@@ -339,7 +339,7 @@ mod:preferMomentaryOnByDefault a lv2:PortProperty .
             rdfs:label "Loosest" ;
             rdf:value -1.0
         ] , [
-            rdfs:label "As written" ;
+            rdfs:label "Natural" ;
             rdf:value 0.0
         ] , [
             rdfs:label "Tightest" ;

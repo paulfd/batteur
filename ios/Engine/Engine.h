@@ -50,7 +50,7 @@ bool btLoad(BTPlayer*, const char* id, bool file);
 // Single producer (UI thread, including forwarded MIDI).
 void btCancel(BTPlayer*);
 void btTempo(BTPlayer*, float bpm);
-// From -1 to 1. At 0, the beat plays as written. Any thread.
+// From -1 to 1, and 0 by default. Any thread.
 void btFeel(BTPlayer*, float busyness, float intensity, float tightness);
 void btNote(BTPlayer*, uint8_t key, uint8_t velocity);
 bool btOutput(BTPlayer*, BTNote* note);

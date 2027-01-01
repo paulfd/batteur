@@ -304,54 +304,6 @@ void ResetButton::draw(Canvas& canvas)
     canvas.stroke(path, (width() - size) * 0.5f, (height() - size) * 0.5f, size, size, 2.0f * unit);
 }
 
-// --- FeelButton ---
-
-void FeelButton::setState(bool open, bool changed)
-{
-    if (open == open_ && changed == changed_)
-        return;
-
-    open_ = open;
-    changed_ = changed;
-    redraw();
-}
-
-void FeelButton::draw(Canvas& canvas)
-{
-    const float w = width();
-    const float h = height();
-    if (open_ || hovered_)
-        paintOutlineBox(canvas, 0.0f, 0.0f, w, h, 6.0f * scale_, theme::kRaised, 0u, 0.0f);
-
-    const float unit = scale_; // Of a 24 by 24 icon
-    const float left = w * 0.5f - 12.0f * unit;
-    const float top = h * 0.5f - 12.0f * unit;
-    canvas.setColor(open_ || hovered_ ? theme::kText : theme::kSoft);
-    const auto drawGear = [&](float center, float radius, float line, float teethRadius, int teeth) {
-        const float x = left + center * unit;
-        const float y = top + center * unit;
-        const float outer = (radius + line * 0.5f) * unit;
-        canvas.ring(x - outer, y - outer, 2.0f * outer, line * unit);
-        const float inside = (teethRadius - line * 0.5f) * unit;
-        const float outside = (teethRadius + line * 0.5f) * unit;
-        const float thickness = kPi * teethRadius / static_cast<float>(teeth) * unit;
-        for (int i = 0; i < teeth; ++i) {
-            const float angle = 2.0f * kPi * (static_cast<float>(i) + 0.25f) / static_cast<float>(teeth);
-            const float dx = std::cos(angle);
-            const float dy = std::sin(angle);
-            canvas.segment(x + inside * dx, y + inside * dy, x + outside * dx, y + outside * dy, thickness, false);
-        }
-    };
-    drawGear(8.5f, 4.0f, 2.2f, 5.9f, 8);
-    drawGear(17.5f, 2.3f, 1.6f, 3.7f, 6);
-
-    if (changed_) {
-        const float dot = 8.0f * scale_;
-        canvas.setColor(theme::kHats);
-        canvas.circle(w - dot - 2.0f * scale_, 2.0f * scale_, dot);
-    }
-}
-
 // --- RangeSlider ---
 
 RangeSlider::RangeSlider(float minVal, float maxVal, float step)

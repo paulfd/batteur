@@ -303,7 +303,7 @@ TEST_CASE("Direct actions, accent fallback, and hit queue work", "[plugin][core]
     REQUIRE(core.playbackState().status == Status::Stopped);
 }
 
-TEST_CASE("The feel changes what plays, and 0 plays the beat as written", "[plugin][core]")
+TEST_CASE("The feel changes what plays", "[plugin][core]")
 {
     const auto notesWith = [](float busyness, float intensity, float tightness) {
         MockHost host;
@@ -337,18 +337,25 @@ TEST_CASE("The feel changes what plays, and 0 plays the beat as written", "[plug
         return a.delay == b.delay && a.note == b.note && a.velocity == b.velocity;
     };
 
-    const auto written = notesWith(0.0f, 0.0f, 0.0f);
-    REQUIRE(notesWith(1.0f, 0.0f, 0.0f).size() > written.size());
-    REQUIRE(notesWith(-1.0f, 0.0f, 0.0f).size() < written.size());
+    const auto normal = notesWith(0.0f, 0.0f, 0.0f);
+    REQUIRE(notesWith(1.0f, 0.0f, 0.0f).size() > normal.size());
+    REQUIRE(notesWith(-1.0f, 0.0f, 0.0f).size() < normal.size());
 
     const auto soft = notesWith(0.0f, -1.0f, 0.0f);
-    REQUIRE(soft.size() == written.size());
-    REQUIRE(total(soft) < total(written));
-    REQUIRE(total(notesWith(0.0f, 1.0f, 0.0f)) > total(written));
+    REQUIRE(soft.size() == normal.size());
+    REQUIRE(total(soft) < total(normal));
+    REQUIRE(total(notesWith(0.0f, 1.0f, 0.0f)) > total(normal));
+
+    // The default is a bit loose, and the written timing is a bit tighter
+    REQUIRE(feelOf(0.0f, 0.0f, 0.2f).tightness == 0.0f);
+    REQUIRE(feelOf(0.0f, 0.0f, 1.0f).tightness == 1.0f);
+    REQUIRE(feelOf(0.0f, 0.0f, -1.0f).tightness == -1.0f);
+    const auto exact = notesWith(0.0f, 0.0f, 0.2f);
+    REQUIRE(!std::equal(exact.begin(), exact.end(), normal.begin(), normal.end(), isSame));
 
     const auto loose = notesWith(0.0f, 0.0f, -1.0f);
-    REQUIRE(loose.size() > written.size() / 2);
-    REQUIRE(!std::equal(loose.begin(), loose.end(), written.begin(), written.end(), isSame));
+    REQUIRE(loose.size() > normal.size() / 2);
+    REQUIRE(!std::equal(loose.begin(), loose.end(), normal.begin(), normal.end(), isSame));
 }
 
 TEST_CASE("The accent follows the intensity", "[plugin][core]")

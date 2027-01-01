@@ -193,7 +193,7 @@ Both plugins share the same engine (`plugins/core/`) and behavior:
 - After a fill, a transition or the intro, the part starts from its beginning on the next bar. Without a transition, the next part starts on the next bar too.
 - The accent switch plays the accent of the current part, or the note set by the "Accent note" control if the part has none.
 - The break switch plays the break of the beat, if it has one. As for a fill, the main loop comes back afterwards.
-- **Feel** (`busy`, `intensity`, `tightness` / `Busy`, `Intensity`, `Tightness`): from -1 to 1, make the beat simpler or busier, softer or harder, looser or tighter, also while it plays. At 0, it plays as written.
+- **Feel** (`busy`, `intensity`, `tightness` / `Busy`, `Intensity`, `Tightness`): from -1 to 1, make the beat simpler or busier, softer or harder, looser or tighter, also while it plays. At 0, the hits and their strength are as written, and the timing is slightly loose. A tightness of 0.2 plays the written timing.
 - **Transport sync** (`transportsync` / `Transport Sync`): optionally auto-starts without intro on host transport play and stops on host transport stop.
 - **MIDI trigger keyswitches** (`miditriggers` / `MIDI Triggers`, notes 12–20 = C0–G#0): control the main switch, start, start-without-intro, fill, break, next part, accent, ending, and immediate stop. Non-trigger notes pass through when MIDI passthrough (`midithru` / `MIDI Passthrough`) is enabled.
 

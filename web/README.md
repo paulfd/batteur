@@ -14,7 +14,7 @@ In browsers with [Web MIDI](https://caniuse.com/midi), you can use a MIDI
 pedal or keyboard for these controls. "Learn" maps the next note or controller to the selected control.
 
 Three controls change the feel of any beat while it plays: its busyness, its intensity and its tightness. In the
-middle, the beat plays as written. The dial shows what they change right away, with hollow dots for the hits
+middle, the beat plays with its own hits and strength, and a slightly loose timing. The dial shows what they change right away, with hollow dots for the hits
 that are about to come, and arcs for how far the hits of a loose beat can move.
 
 A beat that is chosen while another one plays starts on the next bar line, without its intro. "Stop" and Escape silence the page

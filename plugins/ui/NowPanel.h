@@ -45,7 +45,7 @@ protected:
     void mouseUp(const visage::MouseEvent& event) override;
 
 private:
-    /// The middle plays the beat as written
+    /// The middle is the default
     struct FeelControl {
         plugin::ParamId param;
         const char* low;
@@ -69,6 +69,7 @@ private:
         float titleRowH = 0.0f;
         float titleY = 0.0f; // Of its last line
         float feelRowH = 0.0f;
+        bool wordsBelow = true; // Or else on each side of the sliders
         float feelY = 0.0f;
         std::vector<std::string> titleLines;
     };
@@ -76,7 +77,6 @@ private:
     Layout computeLayout() const;
     float bpmTextX(const Layout& l) const;
     void beginBpmEdit();
-    void openFeel(bool open);
     void resetFeel();
     void updateCursor(float x, float y);
 
@@ -98,9 +98,7 @@ private:
     OutlineButton quickerBtn_;
     ResetButton resetBtn_;
     OutlineButton tapBtn_;
-    FeelButton feelBtn_;
     OutlineButton resetFeelBtn_;
-    bool feelOpen_ = false;
     std::array<FeelControl, 3> feel_ { {
         { plugin::ParamId::Busyness, "Simpler", "Busier" },
         { plugin::ParamId::Intensity, "Softer", "Harder" },

@@ -44,11 +44,11 @@ struct PerformanceTests {
         precondition(Feel.value(at: 0) == -1 && Feel.value(at: 1) == 1 && Feel.value(at: 1.2) == 1)
         precondition(Feel.value(at: 0.52) == 0 && Feel.value(at: 0.75) == 0.5)
         var feel = Feel()
-        precondition(feel.isAsWritten && Feel.controls.map(\.low) == ["Simpler", "Softer", "Looser"])
+        precondition(feel.isDefault && Feel.controls.map(\.low) == ["Simpler", "Softer", "Looser"])
         feel[keyPath: Feel.controls[2].value] = -0.4
-        precondition(feel.tightness == -0.4 && !feel.isAsWritten)
+        precondition(feel.tightness == -0.4 && !feel.isDefault)
         precondition(Feel.description(of: feel.tightness, Feel.controls[2]) == "Looser, 40%")
-        precondition(Feel.description(of: 0, Feel.controls[0]) == "As written")
+        precondition(Feel.description(of: 0, Feel.controls[0]) == "Default")
 
         precondition(beatTitle("Rock 6-8") == "Rock 6/8")
         precondition(beatTitle("Hip-Hop") == "Hip-Hop")

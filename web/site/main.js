@@ -624,14 +624,24 @@ bpmReadout.addEventListener('lostpointercapture', (event) => endTempoScrub(event
 $('volume').addEventListener('input', () => engine.setVolume(Number($('volume').value)));
 $('volume').addEventListener('change', () => remember({ volume: Number($('volume').value) }));
 
-// The feel of the beat: 0 plays it as written
+// The feel of the beat. The middle of the sliders is the default: the hits and the strength
+// of the beat as written, by a drummer who is not as regular as a machine.
 
 const FEEL = ['busyness', 'intensity', 'tightness'];
-const FEEL_SNAP = 0.06; // Around the middle, to find the beat as written again
+const FEEL_SNAP = 0.06; // Around the middle, to find it again
+const NATURAL_LOOSENESS = 0.25;
+
+// As feelOf() in plugins/core/Types.h: the tightness of the engine is at 0 for the written timing
+function currentFeel() {
+  const [busyness, intensity, tightness] = FEEL.map((id) => $(id).valueAsNumber);
+  const range = tightness < 0 ? 1 - NATURAL_LOOSENESS : 1 + NATURAL_LOOSENESS;
+  return { busyness, intensity, tightness: tightness * range - NATURAL_LOOSENESS };
+}
 
 function sendFeel() {
+  const { busyness, intensity, tightness } = currentFeel();
   if (audioReady)
-    engine.send('setFeel', ...FEEL.map((id) => $(id).valueAsNumber));
+    engine.send('setFeel', busyness, intensity, tightness);
 }
 
 function showFeel(id, value) {
@@ -643,7 +653,7 @@ function showFeel(id, value) {
   high.classList.toggle('active', input.valueAsNumber > 0);
   const percentage = Math.round(100 * Math.abs(input.valueAsNumber));
   const word = (input.valueAsNumber < 0 ? low : high).textContent;
-  input.setAttribute('aria-valuetext', percentage === 0 ? 'As written' : `${word}, ${percentage}%`);
+  input.setAttribute('aria-valuetext', percentage === 0 ? 'Default' : `${word}, ${percentage}%`);
 }
 
 /** @param {Object<string, number>} values the sliders that change */
@@ -652,10 +662,10 @@ function setFeel(values) {
     showFeel(id, value);
 
   const changed = FEEL.some((name) => $(name).valueAsNumber !== 0);
-  dial.setFeel(Object.fromEntries(FEEL.map((name) => [name, $(name).valueAsNumber])));
-  $('reset-feel').disabled = !changed;
+  dial.setFeel(currentFeel());
+  $('reset-feel').hidden = !changed;
   $('open-feel').classList.toggle('changed', changed); // To tell it with the sliders hidden
-  $('open-feel').setAttribute('aria-label', changed ? 'Change the feel, not as written' : 'Change the feel');
+  $('open-feel').setAttribute('aria-label', changed ? 'Feel, changed' : 'Feel');
   sendFeel();
 }
 
@@ -665,14 +675,13 @@ for (const id of FEEL) {
     setFeel({ [id]: withPointer && Math.abs(value) < FEEL_SNAP ? 0 : value });
   });
   $(id).addEventListener('dblclick', () => setFeel({ [id]: 0 }));
+  $(id).addEventListener('keydown', ({ key }) => key === '0' && setFeel({ [id]: 0 }));
 }
-const AS_WRITTEN = Object.fromEntries(FEEL.map((id) => [id, 0]));
-setFeel(AS_WRITTEN); // The browsers can restore the sliders
-$('reset-feel').addEventListener('click', () => setFeel(AS_WRITTEN));
+const DEFAULT_FEEL = Object.fromEntries(FEEL.map((id) => [id, 0]));
+setFeel(DEFAULT_FEEL); // The browsers can restore the sliders
+$('reset-feel').addEventListener('click', () => setFeel(DEFAULT_FEEL));
 $('open-feel').addEventListener('click', () => {
-  const open = $('feel').hidden;
-  $('feel').hidden = !open;
-  $('reset-feel').hidden = !open;
+  const open = $('feel').classList.toggle('open');
   $('open-feel').setAttribute('aria-expanded', open);
 });
 

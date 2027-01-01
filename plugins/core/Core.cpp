@@ -65,6 +65,7 @@ Core::Core(Host& host)
     params_[static_cast<size_t>(ParamId::OutputChannel)].store(0.0f, std::memory_order_relaxed);
 
     sinceMainDownSamples_ = static_cast<int64_t>(kDoubleTapSeconds * sampleRate_) + 1;
+    player_.setTightness(feelOf(0.0f, 0.0f, 0.0f).tightness);
 
     player_.setSampleRate(sampleRate_);
     player_.setNoteCallback([this](int delay, uint8_t number, float value) {
@@ -245,7 +246,7 @@ void Core::setParam(ParamId id, float value)
         player_.setIntensity(value);
         break;
     case ParamId::Tightness:
-        player_.setTightness(value);
+        player_.setTightness(feelOf(0.0f, 0.0f, value).tightness);
         break;
     case ParamId::kCount:
         break;

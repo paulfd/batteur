@@ -223,11 +223,11 @@ static int testFeel()
     float left[480], right[480];
     btRender(p, left, right, 480);
     const auto written = dotsWith(0, 0, 0);
-    CHECK(written.all > 0 && written.hollow == 0 && written.faint == 0 && written.reach == 0);
+    CHECK(written.all > 0 && written.hollow == 0 && written.faint == 0);
     CHECK(dotsWith(1, 0, 0).hollow > 0);
     CHECK(dotsWith(-1, 0, 0).faint > 0);
     CHECK(dotsWith(0, 1, 0).size > written.size && dotsWith(0, -1, 0).size < written.size);
-    CHECK(dotsWith(0, 0, -1).reach > 0 && dotsWith(0, 0, 1).reach == 0);
+    CHECK(written.reach > 0 && dotsWith(0, 0, -1).reach > 2 * written.reach && dotsWith(0, 0, 1).reach == 0);
 
     // The hits that play follow it as well.
     auto hitsWith = [&](float busyness) {

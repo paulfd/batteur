@@ -19,7 +19,7 @@ The UI depends only on `EditorHost` (`EditorHost.h`), optional
   tap tempo (`TapTempo.h`, `T`), and parts strip highlighting current & coming parts.
   In compound meters such as 6/8, 9/8 and 12/8, tap every third eighth note starting on 1.
   The display still shows quarter notes per minute.
-  The gears next to the title open the three sliders of the feel (`ParamId::Busyness`, `Intensity`, `Tightness`),
+  Three sliders under the title change the feel (`ParamId::Busyness`, `Intensity`, `Tightness`),
   as in the web UI.
 - **Gesture switch bar** (`GestureLogic.h`, `SwitchBar.cpp`): main single-switch gesture pad (`Space`)
   with press/hold/double-press legends, tempo-clamped stepped hold sweep (0.75 s initial hold,

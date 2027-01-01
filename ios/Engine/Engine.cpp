@@ -217,8 +217,8 @@ static void updateDial(BTPlayer* p, const PlaybackState& state, bool beatChanged
     if (beatChanged)
         p->dial.setBeat(p->info->timeNum, p->info->timeDenom, p->info->bpm, p->info->loops);
 
-    p->dial.setFeel({ p->core.paramValue(ParamId::Busyness), p->core.paramValue(ParamId::Intensity),
-                        p->core.paramValue(ParamId::Tightness) },
+    p->dial.setFeel(feelOf(p->core.paramValue(ParamId::Busyness), p->core.paramValue(ParamId::Intensity),
+                        p->core.paramValue(ParamId::Tightness)),
         now);
     p->dial.setState(state, now);
     HitEvent hit;

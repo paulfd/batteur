@@ -48,7 +48,7 @@ enum StageLayout {
     }
 }
 
-// How the beat is played, from -1 to 1. At 0, it plays as written.
+// How the beat is played, from -1 to 1, and 0 by default.
 struct Feel: Equatable {
     struct Control {
         let id: String
@@ -61,12 +61,12 @@ struct Feel: Equatable {
         Control(id: "intensity", low: "Softer", high: "Harder", value: \.intensity),
         Control(id: "tightness", low: "Looser", high: "Tighter", value: \.tightness)
     ]
-    static let snap = 0.06 // Around the middle, to find the beat as written again
+    static let snap = 0.06 // Around the middle, to find it again
 
     var busyness = 0.0
     var intensity = 0.0
     var tightness = 0.0
-    var isAsWritten: Bool { self == Feel() }
+    var isDefault: Bool { self == Feel() }
 
     // The position goes from 0 to 1 over the slider.
     static func value(at position: Double) -> Double {
@@ -76,7 +76,7 @@ struct Feel: Equatable {
 
     static func description(of value: Double, _ control: Control) -> String {
         let percentage = Int((100 * abs(value)).rounded())
-        return percentage == 0 ? "As written" : "\(value < 0 ? control.low : control.high), \(percentage)%"
+        return percentage == 0 ? "Default" : "\(value < 0 ? control.low : control.high), \(percentage)%"
     }
 }
 

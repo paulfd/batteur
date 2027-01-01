@@ -226,40 +226,31 @@ test('changes the feel of the beat', () => open(async (page) => {
     await page.mouse.move(x + width * ratio, y + height / 2, { steps: 5 });
     await page.mouse.up();
   };
-  const gears = page.getByRole('button', { name: 'Change the feel' });
   await reset.waitFor({ state: 'hidden' });
-  await page.locator('#feel').waitFor({ state: 'hidden' });
-  await page.getByRole('button', { name: 'Blues Shuffle' }).click(); // A long name
-  await page.locator('#beat-name', { hasText: 'Blues Shuffle' }).waitFor();
-  const title = await page.locator('#beat-name').boundingBox();
-  await gears.click();
-  assert.deepEqual(await page.locator('#beat-name').boundingBox(), title, 'the title stays in place');
-  assert.ok(await reset.isDisabled());
+  await page.locator('#open-feel').waitFor({ state: 'hidden' }); // There is room for the sliders
   await drag('busyness', 1); // Before the audio starts
   await page.locator('.feel .active', { hasText: 'Busier' }).waitFor();
   await page.locator('#main').click();
   await status(page, 'Intro');
-  assert.deepEqual(await feel(), [1, 0, 0]);
+  assert.deepEqual(await feel(), [1, 0, -0.25], 'a bit loose by default');
   await drag('tightness', 0);
   assert.deepEqual(await feel(), [1, 0, -1]);
   await drag('tightness', 0.51); // The middle is easy to find
-  assert.deepEqual(await feel(), [1, 0, 0]);
+  assert.deepEqual(await feel(), [1, 0, -0.25]);
   await drag('tightness', 0.9);
   await page.locator('#tightness').dblclick({ position: { x: 20, y: 10 } });
-  assert.deepEqual(await feel(), [1, 0, 0]);
+  assert.deepEqual(await feel(), [1, 0, -0.25]);
   await page.locator('#intensity').focus();
   await page.keyboard.press('ArrowUp');
-  assert.deepEqual(await feel(), [1, 0.01, 0]);
+  assert.deepEqual(await feel(), [1, 0.01, -0.25]);
   assert.equal(await page.locator('#intensity').getAttribute('aria-valuetext'), 'Harder, 1%');
-  await gears.click(); // Hidden, the feel stays
-  await reset.waitFor({ state: 'hidden' });
-  assert.deepEqual(await feel(), [1, 0.01, 0]);
-  await page.getByRole('button', { name: 'Change the feel, not as written' }).click();
+  await page.keyboard.press('0');
+  assert.deepEqual(await feel(), [1, 0, -0.25]);
   const sent = await page.evaluate(() => window.feels.length);
   await reset.click();
-  assert.deepEqual(await feel(), [0, 0, 0]);
+  assert.deepEqual(await feel(), [0, 0, -0.25]);
   assert.equal(await page.evaluate(() => window.feels.length), sent + 1);
-  assert.ok(await reset.isDisabled());
+  await reset.waitFor({ state: 'hidden' });
 }, {}, (page) => page.addInitScript(() => {
   window.feels = [];
   const { postMessage } = MessagePort.prototype;
@@ -270,6 +261,22 @@ test('changes the feel of the beat', () => open(async (page) => {
     return postMessage.call(this, message, ...rest);
   };
 })));
+
+test('opens the sliders on a small screen', () => open(async (page) => {
+  const sliders = page.locator('#feel');
+  const reset = page.locator('#reset-feel');
+  await sliders.waitFor({ state: 'hidden' });
+  const title = await page.locator('#beat-name').boundingBox();
+  await page.getByRole('button', { name: 'Feel', exact: true }).click();
+  await sliders.waitFor();
+  assert.deepEqual(await page.locator('#beat-name').boundingBox(), title, 'the title stays in place');
+  await reset.waitFor({ state: 'hidden' });
+  await page.locator('#busyness').press('End');
+  await page.getByRole('button', { name: 'Feel, changed' }).click();
+  await sliders.waitFor({ state: 'hidden' });
+  await reset.click(); // Without opening them again
+  await page.getByRole('button', { name: 'Feel', exact: true }).waitFor();
+}, { viewport: { width: 390, height: 844 } }));
 
 test('plays the hits that the sliders ask for', () => open(async (page) => {
   const { loops: [hits] } = JSON.parse(await read('beats/index.json')).find(({ name }) => name === 'Motown Soul');
@@ -299,7 +306,6 @@ test('plays the hits that the sliders ask for', () => open(async (page) => {
 
   await page.getByRole('button', { name: 'Motown Soul' }).click();
   await page.locator('#beat-name', { hasText: 'Motown Soul' }).waitFor();
-  await page.getByRole('button', { name: 'Change the feel' }).click();
   await page.locator('#main').click();
   await faster(page);
   await status(page, 'Playing');
@@ -325,7 +331,6 @@ test('plays a softer accent when the beat is softer', () => open(async (page) =>
     await page.waitForFunction(() => window.played.length > 0);
     return page.evaluate(() => window.played[0].velocity);
   };
-  await page.locator('#open-feel').click();
   const written = await accent();
   await page.locator('#intensity').press('Home');
   await page.waitForTimeout(200);
@@ -333,7 +338,6 @@ test('plays a softer accent when the beat is softer', () => open(async (page) =>
 }, {}, recordHits));
 
 test('shows on the dial what the feel changes', () => open(async (page) => {
-  await page.locator('#open-feel').click();
   // The pixels of the kicks, in red, or of the hats, in blue
   const area = (color, id, setting) => page.evaluate(async ([channel, name, value]) => {
     const input = document.getElementById(name);

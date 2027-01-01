@@ -86,7 +86,7 @@ void HeaderBar::draw(Canvas& canvas)
     canvas.text("batteur", titleFont, Font::kLeft, 0.0f, 0.0f, 180.0f * scale_, 24.0f * scale_);
 
     canvas.setColor(theme::kSoft);
-    canvas.text("A drummer that follows your foot.", subFont, Font::kLeft, 0.0f, 24.0f * scale_, 260.0f * scale_, 19.0f * scale_);
+    canvas.text("A drummer that follows your lead.", subFont, Font::kLeft, 0.0f, 24.0f * scale_, 260.0f * scale_, 19.0f * scale_);
 
     const std::string aboutText = "About and credits";
     const float aboutW = textWidth(aboutText, subFont) + 2.0f * scale_;
@@ -213,7 +213,7 @@ namespace {
     class AboutDialog final : public DialogFrame {
     public:
         AboutDialog(std::shared_ptr<const plugin::BeatInfo> beat, size_t numBeats, float scale)
-            : DialogFrame("A drummer that follows your foot")
+            : DialogFrame("A drummer that follows your lead")
             , beat_(std::move(beat))
             , numBeats_(numBeats)
         {

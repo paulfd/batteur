@@ -507,8 +507,8 @@ namespace {
                 updateErrorBanner();
             }
 
-            const Settings feel { host_.paramValue(plugin::ParamId::Busyness),
-                host_.paramValue(plugin::ParamId::Intensity), host_.paramValue(plugin::ParamId::Tightness) };
+            const Settings feel = plugin::feelOf(host_.paramValue(plugin::ParamId::Busyness),
+                host_.paramValue(plugin::ParamId::Intensity), host_.paramValue(plugin::ParamId::Tightness));
             nowPanel_.setFeel(host_);
             dial_.setFeel(feel, now);
             const bool playing = (pb.status != plugin::Status::Stopped);

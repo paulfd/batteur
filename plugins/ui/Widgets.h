@@ -77,19 +77,6 @@ protected:
     void draw(visage::Canvas& canvas) override;
 };
 
-/// The double gear of web/site/index.html. It opens the feel, and tells when it is not as written.
-class FeelButton final : public OutlineButton {
-public:
-    void setState(bool open, bool changed);
-
-protected:
-    void draw(visage::Canvas& canvas) override;
-
-private:
-    bool open_ = false;
-    bool changed_ = false;
-};
-
 class RangeSlider : public visage::Frame {
 public:
     RangeSlider(float minVal = 0.0f, float maxVal = 1.0f, float step = 0.0f);

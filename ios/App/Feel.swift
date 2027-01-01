@@ -1,55 +1,65 @@
 import SwiftUI
 
-// The double gear next to the title. The dot tells that the beat isn't as written
-// while the sliders are hidden.
+// Opens the sliders on the small screens. The dot tells that they have moved while they
+// are hidden.
 struct FeelButton: View {
     let session: Session
     @Binding var open: Bool
 
     var body: some View {
         Button { open.toggle() } label: {
-            Image(systemName: "gearshape.2")
-                .font(.system(size: 17))
-                .frame(width: 36, height: 36)
-                .background(open ? Color.raised : .clear, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(alignment: .topTrailing) {
-                    if !session.feel.isAsWritten {
-                        Circle().fill(Color.sky).frame(width: 8, height: 8).padding(2)
-                    }
+            HStack(spacing: 5) {
+                Image(systemName: "slider.horizontal.3").font(.system(size: 15))
+                Text("Feel").font(.instrument(15, strong: true)).lineLimit(1)
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 34)
+            .background(open ? Color.raised : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.edge, lineWidth: 1))
+            .overlay(alignment: .topTrailing) {
+                if !session.feel.isDefault {
+                    Circle().fill(Color.sky).frame(width: 8, height: 8).offset(x: 3, y: -3)
                 }
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .foregroundStyle(open ? Color.ink : .soft)
-        .accessibilityLabel(session.feel.isAsWritten ? "Change the feel" : "Change the feel, not as written")
+        .fixedSize()
+        .foregroundStyle(Color.ink)
+        .accessibilityLabel(session.feel.isDefault ? "Feel" : "Feel, changed")
         .accessibilityValue(open ? "Expanded" : "Collapsed")
     }
 }
 
+enum FeelLayout {
+    case rows // The words on each side of the sliders
+    case stacked // The words below, for a narrow column
+    case columns // Side by side when there isn't enough height for a slider per line
+}
+
 struct FeelSliders: View {
     let session: Session
-    // Side by side when there isn't enough height for a slider per line
-    let columns: Bool
+    let arrangement: FeelLayout
 
     var body: some View {
-        let layout = columns ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 0))
+        let layout = arrangement == .columns ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: arrangement == .stacked ? 7 : 0))
         layout {
             ForEach(Feel.controls, id: \.id) { control in
                 let value = session.feel[keyPath: control.value]
-                if columns {
+                if arrangement == .rows {
+                    HStack(spacing: 6) {
+                        word(control.low, active: value < 0).frame(width: 56, alignment: .leading)
+                        slider(control, height: 36)
+                        word(control.high, active: value > 0).frame(width: 56, alignment: .trailing)
+                    }
+                } else {
                     VStack(spacing: 0) {
-                        slider(control, height: 28)
+                        slider(control, height: arrangement == .stacked ? 24 : 28)
                         HStack(spacing: 2) {
                             word(control.low, active: value < 0)
                             Spacer(minLength: 0)
                             word(control.high, active: value > 0)
                         }
-                    }
-                } else {
-                    HStack(spacing: 6) {
-                        word(control.low, active: value < 0).frame(width: 56, alignment: .leading)
-                        slider(control, height: 36)
-                        word(control.high, active: value > 0).frame(width: 56, alignment: .trailing)
                     }
                 }
             }
@@ -57,7 +67,7 @@ struct FeelSliders: View {
     }
 
     private func word(_ text: String, active: Bool) -> some View {
-        Text(text).font(.instrument(columns ? 13 : 15, strong: active))
+        Text(text).font(.instrument(arrangement == .columns ? 13 : 15, strong: active))
             .foregroundStyle(active ? Color.ink : .soft)
             .lineLimit(1).minimumScaleFactor(0.7)
             // Shrink for lack of width only, so that all the words have the same size
@@ -73,7 +83,7 @@ struct FeelSliders: View {
     }
 }
 
-// The middle is the beat as written.
+// The middle is the default.
 private struct FeelSlider: View {
     let control: Feel.Control
     @Binding var value: Double

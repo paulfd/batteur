@@ -284,7 +284,7 @@ TEST_CASE("CLAP feel parameters are apart from the triggers, and saved with the 
     REQUIRE(plugin.paramsTextToValue(16, text, &parsed));
     REQUIRE(parsed == -0.25);
     REQUIRE(plugin.paramsValueToText(16, 0.0, text, sizeof(text)));
-    REQUIRE(std::string(text) == "As written");
+    REQUIRE(std::string(text) == "Default");
 
     MemoryStream stream;
     auto os = stream.ostream();
