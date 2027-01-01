@@ -347,7 +347,7 @@ TEST_CASE("The feel changes what plays", "[plugin][core]")
     REQUIRE(total(notesWith(0.0f, 1.0f, 0.0f)) > total(normal));
 
     // The default is a bit loose, and the written timing is a bit tighter
-    REQUIRE(feelOf(0.0f, 0.0f, 0.2f).tightness == 0.0f);
+    REQUIRE(std::abs(feelOf(0.0f, 0.0f, 0.2f).tightness) < 1e-6f); // Some processors round it differently
     REQUIRE(feelOf(0.0f, 0.0f, 1.0f).tightness == 1.0f);
     REQUIRE(feelOf(0.0f, 0.0f, -1.0f).tightness == -1.0f);
     const auto exact = notesWith(0.0f, 0.0f, 0.2f);
