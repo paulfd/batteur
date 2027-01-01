@@ -5,7 +5,8 @@ export function beatEntry(file, beat) {
     name: beat.name,
     group: beat.group,
     bpm: beat.bpm ?? 120,
-    signature: beat.quarters_per_bar !== undefined ? [beat.quarters_per_bar, 4] : beat.signature ?? [4, 4],
+    signature: beat.quarters_per_bar !== undefined ? [beat.quarters_per_bar, 4]
+      : beat.signature ?? [4, 4],
     author: beat.author,
     license: beat.license,
     source: beat.source,
@@ -16,6 +17,7 @@ export function beatEntry(file, beat) {
 
 // Keep the JSON passed to the audio worklet small, even for compressed links.
 const MAX_BYTES = 64 * 1024;
+const GZ_PREFIX = 'gz.';
 
 export async function beatQuery(text, bpm) {
   const json = JSON.stringify({ ...JSON.parse(text), bpm });
@@ -28,18 +30,19 @@ export async function beatQuery(text, bpm) {
 
   const stream = blob.stream().pipeThrough(new CompressionStream('gzip'));
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-  if (3 + Math.ceil(bytes.length * 4 / 3) > MAX_BYTES) // Prefix and base64url
+  if (GZ_PREFIX.length + Math.ceil(bytes.length * 4 / 3) > MAX_BYTES)
     throw new Error('Beat too large');
 
   const base64 = btoa(String.fromCharCode(...bytes));
-  return 'gz.' + base64.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+  return GZ_PREFIX + base64.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 
 async function unpack(query) {
-  const base64 = query.slice(3).replaceAll('-', '+').replaceAll('_', '/');
+  const base64 = query.slice(GZ_PREFIX.length).replaceAll('-', '+').replaceAll('_', '/');
   const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
   const reader = stream.getReader();
+  // Read chunk by chunk into a buffer capped at MAX_BYTES, so a zip bomb cannot force a larger allocation
   const output = new Uint8Array(MAX_BYTES);
   let length = 0;
   while (true) {
@@ -85,13 +88,14 @@ function validPart(part) {
 }
 
 export async function sharedBeat(query) {
-  if (!query?.startsWith('gz.') && !query?.trimStart().startsWith('{'))
+  const link = query?.trimStart();
+  if (!link?.startsWith(GZ_PREFIX) && !link?.startsWith('{'))
     return null; // A bundled beat, by name
 
-  if (query.length > MAX_BYTES)
+  if (link.length > MAX_BYTES)
     throw new Error('Beat too large');
 
-  const beat = JSON.parse(query.startsWith('gz.') ? await unpack(query) : query);
+  const beat = JSON.parse(link.startsWith(GZ_PREFIX) ? await unpack(link) : link);
   if (typeof beat.name !== 'string' || !beat.name.trim()
       || !Array.isArray(beat.parts) || !beat.parts.length || !beat.parts.every(validPart)
       || ![beat.intro, beat.break, beat.ending].every((seq) => seq === undefined || validSequence(seq)))
@@ -108,5 +112,6 @@ export async function sharedBeat(query) {
   if (new Blob([text]).size > MAX_BYTES)
     throw new Error('Beat too large');
 
+  // The original query, so the address round-trips unchanged
   return { ...entry, group: 'Shared beat', text, query };
 }

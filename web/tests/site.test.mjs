@@ -543,6 +543,22 @@ test('copies the current beat and tempo into a playable link', () => open(async 
   await page.waitForFunction(() => window.peak() > 0.01);
 }));
 
+test('disables the copy link while another beat waits for the bar line', () => open(async (page) => {
+  const copy = page.locator('#copy-beat');
+  const name = page.locator('#beat-name');
+  await setBpm(page, 60); // Bars of 4 seconds
+  await page.locator('#main').click();
+  await status(page, 'Intro');
+  assert.ok(await copy.isEnabled());
+
+  await page.getByRole('button', { name: 'Jazz Waltz' }).click();
+  await page.locator('#beat-next').getByText('Next: Jazz Waltz').waitFor();
+  assert.ok(await copy.isDisabled()); // The link would describe the beat still playing
+
+  await name.getByText('Jazz Waltz').waitFor(); // The switch lands on the bar line
+  assert.ok(await copy.isEnabled());
+}));
+
 test('recovers from a broken beat link with the last bundled beat', () => open(async (page) => {
   await page.getByRole('button', { name: 'Jazz Waltz' }).click();
   await page.locator('#beat-name', { hasText: 'Jazz Waltz' }).waitFor();
