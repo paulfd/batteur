@@ -133,8 +133,8 @@ main {
 
 /* The settings */
 
-.now { grid-area: now; display: grid; grid-template: 'feel' auto 'beat' auto 'tempo' auto 'parts' auto / minmax(0, 1fr); gap: 1rem; align-content: end; margin-bottom: 1.5rem; }
-.now .beat { grid-area: beat; display: grid; grid-template-columns: minmax(0, auto) auto 1fr; align-items: center; column-gap: 0.5rem; }
+.now { grid-area: now; display: grid; grid-template: 'beat' auto 'feel' auto 'tempo' auto 'parts' auto / minmax(0, 1fr); gap: 1rem; align-content: end; margin-bottom: 1.5rem; }
+.now .beat { grid-area: beat; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 0.5rem; }
 .now .beat h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .now .beat p { grid-column: 1 / -1; }
 label { display: block; color: var(--soft); }
@@ -213,12 +213,12 @@ input[type='range']::-moz-range-thumb {
   background: var(--text);
 }
 
-/* The feel: the middle of the sliders is the beat as written.
-   They open away from the beat and its gears, which stay in place. */
+/* The feel: each slider has the whole width, above its words */
 
-.feel { grid-area: feel; }
-.feel .control { display: grid; grid-template-columns: 3.5rem 1fr 3.5rem; align-items: center; gap: 0.375rem; }
-.feel span { color: var(--soft); font-size: 0.9375rem; }
+.feel { grid-area: feel; display: grid; gap: 0.375rem; }
+.feel .control { display: grid; grid-template: 'input input' auto 'low high' auto / auto auto; }
+.feel .control input { grid-area: input; height: 1.375rem; }
+.feel span { color: var(--soft); font-size: 0.9375rem; line-height: 1.2rem; }
 .feel span:last-child { text-align: right; }
 .feel span.active { color: var(--text); font-weight: 600; }
 .feel input {
@@ -228,12 +228,11 @@ input[type='range']::-moz-range-thumb {
     linear-gradient(var(--soft), var(--soft)) center / 0.125rem 0.875rem no-repeat,
     linear-gradient(var(--groove), var(--groove)) center / 100% 0.25rem no-repeat;
 }
-#open-feel { position: relative; flex: none; width: 2.25rem; height: 2.25rem; padding: 0.375rem; border: 0; border-radius: 0.375rem; background: none; color: var(--soft); }
-#open-feel:hover, #open-feel[aria-expanded='true'] { background: var(--raised); color: var(--text); }
-#open-feel svg { display: block; fill: none; stroke: currentcolor; }
-#open-feel.changed::after { content: ''; position: absolute; top: 0.125rem; right: 0.125rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--hats); }
+#open-feel { display: none; position: relative; flex: none; align-items: center; gap: 0.375rem; min-height: 2.25rem; padding: 0.25rem 0.625rem; font-size: 0.9375rem; }
+#open-feel[aria-expanded='true'] { background: var(--raised); }
+#open-feel svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; }
+#open-feel.changed::after { content: ''; position: absolute; top: -0.1875rem; right: -0.1875rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--hats); }
 #reset-feel { margin-left: auto; }
-#reset-feel:disabled { opacity: 0.5; text-decoration: none; cursor: default; }
 
 select {
   width: 100%;
@@ -398,7 +397,12 @@ dialog td button + button { margin-left: 0.5rem; }
   #parts { grid-area: parts; display: flex; flex-wrap: wrap; row-gap: 0.25rem; margin: 0 0 0.75rem -0.4375rem; font-size: 0.9375rem; }
   #parts li { padding: 0 0.4375rem; }
   .tempo { grid-area: tempo; grid-template: 'bpm reset tap' auto / auto auto auto; justify-content: start; margin-bottom: 0.75rem; }
-  .now .feel { margin-bottom: 0.5rem; }
+  #open-feel { display: flex; }
+  /* They open away from the beat and its button, which stay in place */
+  .now .feel { gap: 0; margin-bottom: 0.5rem; }
+  .feel:not(.open) { display: none; }
+  .feel .control { grid-template: 'low input high' auto / 3.5rem 1fr 3.5rem; align-items: center; gap: 0.375rem; }
+  .feel .control input { height: 2rem; }
   .bpm-readout { min-width: 3.75rem; }
   .bpm-field { font-size: 1.125rem; }
   #stop { grid-area: stop; place-self: center end; margin-bottom: 0.75rem; }
@@ -457,9 +461,9 @@ dialog td button + button { margin-left: 0.5rem; }
 
 /* Not enough height for a slider per line */
 @media (max-width: 62rem) and (max-height: 40rem) {
-  .now .feel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
+  .now .feel { grid-template-columns: repeat(3, 1fr); gap: 0.75rem; }
   .feel .control { grid-template: 'input input' auto 'low high' auto / auto auto; gap: 0; }
-  .feel .control input { grid-area: input; height: 1.25rem; }
+  .feel .control input { height: 1.25rem; }
 }
 
 @media (max-width: 23rem) {
